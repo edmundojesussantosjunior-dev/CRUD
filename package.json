@@ -7,7 +7,8 @@
     "dev": "concurrently --kill-others -n server,client \"tsx watch server/index.ts\" \"vite\"",
     "typecheck": "tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "build": "tsc -p tsconfig.server.json && vite build",
-    "start": "node server-dist/index.js"
+    "start": "node server-dist/index.js",
+    "test:smoke": "node tests/smoke/prepare.mjs && playwright test"
   },
   "dependencies": {
     "express": "^5.1.0",
@@ -15,6 +16,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/express": "^5.0.3",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",

@@ -6,4 +6,6 @@ server-dist/
 *.sqlite-shm
 *.sqlite-journal
 backups/
+test-results/
+playwright-report/
 .DS_Store

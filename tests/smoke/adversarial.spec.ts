@@ -1,0 +1,933 @@
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+
+/*
+ * Adversarial E2E (Round 2) — tentativas de quebra contra o sandbox 127.0.0.1:3935.
+ * workers=1: testes em ordem, DB do sandbox compartilhado, nome/CPF únicos por teste.
+ * Cada teste e um ataque independente. Assercoes NAO sao afrouxadas para passar:
+ * onde o produto aceita entrada abusiva, o teste falha registrando a evidencia.
+ * Semeadura via API do sandbox (POST /api/persons) so onde indicado no titulo/comentario,
+ * para velocidade; mutacoes reais de UI continuam sendo exercitadas pela tela.
+ */
+
+const RUN = String(Date.now()).slice(-6);
+const BIRTH = '1990-05-20';
+const CELL = '11987654321';
+const LANDLINE = '1132654321';
+
+function cpfDigitsFromBase9(base9: string): string {
+  const d = base9.split('').map(Number);
+  const check = (upTo: number): number => {
+    let total = 0;
+    for (let i = 0; i < upTo; i++) total += d[i] * (upTo + 1 - i);
+    const r = total % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  d.push(check(9));
+  d.push(check(10));
+  return d.join('');
+}
+function formatCpf(digits: string): string {
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+let cpfSeq = 0;
+function nextCpfDigits(): string {
+  cpfSeq += 1;
+  const base9 = `9${RUN}${String(cpfSeq).padStart(2, '0')}`.slice(0, 9);
+  return cpfDigitsFromBase9(base9);
+}
+const uName = (tag: string) => `Aadv${RUN} ${tag}`;
+
+const nomeInput = (page: Page) => page.getByLabel('Nome *', { exact: true });
+const cpfInput = (page: Page) => page.getByLabel('CPF *', { exact: true });
+const birthInput = (page: Page) => page.getByLabel('Data de nascimento *', { exact: true });
+const searchInput = (page: Page) => page.getByLabel('Busca (nome ou CPF)');
+const saveButton = (page: Page) => page.getByRole('button', { name: /Salvar pessoa/ });
+const rowByName = (page: Page, name: string) =>
+  page.locator('tbody tr').filter({ has: page.getByRole('cell', { name, exact: true }) }).first();
+const contactRow = (page: Page, idx = 1) => page.locator('.contact-row').nth(idx - 1);
+const addressRow = (page: Page, idx = 1) => page.locator('.address-row').nth(idx - 1);
+
+/* ---------- coleta de console/pageerror/dialog ---------- */
+interface Watch {
+  pageErrors: string[];
+  consoleErrors: string[];
+  dialogs: string[];
+}
+function watch(page: Page): Watch {
+  const w: Watch = { pageErrors: [], consoleErrors: [], dialogs: [] };
+  page.on('pageerror', (err) => w.pageErrors.push(String(err?.stack ?? err)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') w.consoleErrors.push(`${msg.text()} @${msg.location().url}`);
+  });
+  page.on('dialog', async (dialog) => {
+    w.dialogs.push(dialog.message());
+    await dialog.dismiss().catch(() => undefined);
+  });
+  return w;
+}
+function relevantConsole(w: Watch): string[] {
+  // "Failed to load resource" e o log de rede do browser para status HTTP
+  // (ViaCEP bloqueado; 409/404/400 da 2a tentativa nos duplos cliques — esses
+  // status sao afirmados explicitamente nos testes 5a/5b/6c). Erros JS de
+  // console continuam contando como defeito.
+  return w.consoleErrors.filter((c) => !/Failed to load resource|viacep\.com\.br|ERR_FAILED|ERR_INTERNET|ERR_ABORTED/i.test(c));
+}
+async function expectClean(w: Watch): Promise<void> {
+  expect(w.dialogs, 'nenhum dialog/alert pode disparar').toEqual([]);
+  expect(w.pageErrors, 'sem pageerror nao tratado').toEqual([]);
+  expect(relevantConsole(w), 'sem erro de console (exceto ViaCEP bloqueado)').toEqual([]);
+}
+
+/* ---------- API do sandbox (semeadura declarada) ---------- */
+async function searchPersonsApi(request: APIRequestContext, term: string): Promise<any> {
+  const res = await request.get(`/api/persons?search=${encodeURIComponent(term)}`);
+  expect(res.ok(), `GET /api/persons?search=${term} -> ${res.status()}`).toBeTruthy();
+  return res.json();
+}
+async function getPersonApi(request: APIRequestContext, id: number): Promise<any> {
+  const res = await request.get(`/api/persons/${id}`);
+  expect(res.ok(), `GET /api/persons/${id} -> ${res.status()}`).toBeTruthy();
+  return res.json();
+}
+function seedPayload(name: string, cpfDigits: string, contacts: any[], addresses: any[]): any {
+  return {
+    name,
+    cpf: cpfDigits,
+    birthDate: BIRTH,
+    additionalInfo: 'seed via API do sandbox (Round 2 adversarial)',
+    contacts,
+    addresses,
+  };
+}
+const addrPayload = (number: string, street = 'Avenida Paulista') => ({
+  zipCode: '01310100', street, number, complement: '', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP',
+});
+const cellPayload = { type: 'CellPhone', value: '(11) 98765-4321', digitsValue: CELL };
+async function seedPerson(
+  request: APIRequestContext, name: string, cpfDigits: string, contacts: any[], addresses: any[],
+): Promise<any> {
+  const res = await request.post('/api/persons', { data: seedPayload(name, cpfDigits, contacts, addresses) });
+  const body = await res.json().catch(() => ({}));
+  expect(res.ok(), `seed POST /api/persons ${name} -> ${res.status()} ${JSON.stringify(body)}`).toBeTruthy();
+  return body;
+}
+
+/* ---------- helpers de UI (mesmos seletores do Round 1) ---------- */
+async function expandIfClosed(page: Page, name: RegExp): Promise<void> {
+  const btn = page.getByRole('button', { name });
+  await btn.scrollIntoViewIfNeeded();
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
+}
+async function openNewPerson(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nova pessoa', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+}
+async function fillPersonal(page: Page, name: string, cpfFormattedOrDigits: string, birth = BIRTH): Promise<void> {
+  await nomeInput(page).fill(name);
+  await cpfInput(page).fill(cpfFormattedOrDigits);
+  await birthInput(page).fill(birth);
+}
+async function confirmContactRow(page: Page, idx: number, typeLabel: string, value: string): Promise<void> {
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel(`Tipo do contato ${idx} *`).selectOption({ label: typeLabel });
+  await page.getByLabel(`Valor do contato ${idx} *`).fill(value);
+  await contactRow(page, idx).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, idx).getByText('Confirmado nesta tela')).toBeVisible();
+}
+async function fillAddressRow(page: Page, idx: number, opts: { number?: string; street?: string; cep?: string } = {}): Promise<void> {
+  await expandIfClosed(page, /Endereços \(/);
+  await page.getByLabel(`CEP do endereço ${idx} *`).fill(opts.cep ?? '01310100');
+  await page.getByLabel(`Número do endereço ${idx} *`).fill(opts.number ?? '1000');
+  await page.getByLabel(`Logradouro do endereço ${idx} *`).fill(opts.street ?? 'Avenida Paulista');
+  await page.getByLabel(`Bairro do endereço ${idx} *`).fill('Bela Vista');
+  await page.getByLabel(`Cidade do endereço ${idx} *`).fill('São Paulo');
+  await page.getByLabel(`UF do endereço ${idx} *`).selectOption('SP');
+}
+async function confirmAddressRow(page: Page, idx: number, opts: { number?: string; street?: string; cep?: string } = {}): Promise<void> {
+  await fillAddressRow(page, idx, opts);
+  await addressRow(page, idx).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(addressRow(page, idx).getByText('Confirmado nesta tela')).toBeVisible();
+}
+/** Formulario valido completo (1 celular + 1 endereco manual, sem rede) pronto para Salvar. */
+async function fillValidPerson(page: Page, name: string, cpfDigits: string, birth = BIRTH): Promise<void> {
+  await fillPersonal(page, name, formatCpf(cpfDigits), birth);
+  await confirmContactRow(page, 1, 'Celular', CELL);
+  await confirmAddressRow(page, 1);
+}
+async function expectPersonInList(page: Page, name: string): Promise<void> {
+  await page.goto('/');
+  await searchInput(page).fill(name.toLowerCase());
+  await expect(rowByName(page, name)).toBeVisible();
+}
+async function openEditByName(page: Page, name: string): Promise<void> {
+  await page.goto('/');
+  await searchInput(page).fill(name.toLowerCase());
+  await expect(rowByName(page, name)).toBeVisible();
+  await rowByName(page, name).getByRole('button', { name: 'Editar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+}
+/**
+ * Clica Salvar e exige erro inline (nao aceita sucesso silencioso).
+ * Se o produto salvar mesmo assim, o poll registra 'unexpected-success' na falha.
+ */
+async function expectRejectedInlineOnSave(page: Page, errorLocator: Locator): Promise<void> {
+  await saveButton(page).scrollIntoViewIfNeeded();
+  await saveButton(page).click();
+  // Loop manual ate o PRIMEIRO desfecho (o toast de sucesso dura 5s; expect.poll
+  // com .toBe seguiria ate ele expirar e mascararia o desfecho real).
+  let outcome = 'pending';
+  const deadline = Date.now() + 8_000;
+  while (Date.now() < deadline && outcome === 'pending') {
+    if ((await errorLocator.count()) > 0) outcome = 'inline-error';
+    else if ((await page.getByText('Pessoa cadastrada com sucesso.').count()) > 0) outcome = 'unexpected-success';
+    else if ((await page.getByText('Alterações salvas com sucesso.').count()) > 0) outcome = 'unexpected-success';
+    else await page.waitForTimeout(200);
+  }
+  expect(outcome).toBe('inline-error');
+  await expect(saveButton(page)).toBeVisible(); // formulario continua aberto
+}
+async function createPersonViaUi(page: Page, name: string, cpfDigits: string): Promise<void> {
+  await openNewPerson(page);
+  await fillValidPerson(page, name, cpfDigits);
+  await saveButton(page).click();
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nova pessoa', exact: true })).toBeVisible();
+}
+
+/* ================= 1. Inputs abusivos no cadastro ================= */
+
+test('1a. nome com <script>alert(1)</script> e rejeitado inline, sem dialog e sem criar', async ({ page }) => {
+  const w = watch(page);
+  const name = `<script>alert(1)</script> ${uName('XssScript')}`;
+  await openNewPerson(page);
+  await fillValidPerson(page, name, nextCpfDigits());
+  await expectRejectedInlineOnSave(page, page.locator('#person-name-error'));
+  expect(w.dialogs).toEqual([]);
+  expect((await searchPersonsApi(page.request, name)).total).toBe(0);
+});
+
+test('1b. nome com <img onerror> e rejeitado inline, sem executar e sem criar', async ({ page }) => {
+  const w = watch(page);
+  const name = `<img src=x onerror="alert(1)"> ${uName('XssImg')}`;
+  await openNewPerson(page);
+  await fillValidPerson(page, name, nextCpfDigits());
+  await expectRejectedInlineOnSave(page, page.locator('#person-name-error'));
+  expect(w.dialogs).toEqual([]);
+  expect(await page.locator('img').count()).toBe(0);
+  expect((await searchPersonsApi(page.request, name)).total).toBe(0);
+});
+
+test('1c. nome gigante (~5000 chars) e rejeitado inline sem criar lixo', async ({ page }) => {
+  const w = watch(page);
+  const name = `${'A'.repeat(5000)}${RUN}`;
+  await openNewPerson(page);
+  await fillValidPerson(page, name, nextCpfDigits());
+  await expectRejectedInlineOnSave(page, page.locator('#person-name-error'));
+  await expectClean(w);
+});
+
+test('1d. nome so com espacos e rejeitado inline (Informe o nome.)', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillValidPerson(page, '     ', nextCpfDigits());
+  await saveButton(page).click();
+  await expect(page.getByText('Informe o nome.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  await expectClean(w);
+});
+
+test('1e. nome com acentos e emoji e aceito e aparece correto na lista', async ({ page }) => {
+  const w = watch(page);
+  const name = `José Áéí ${uName('AcentEmoji')} 😀`;
+  await createPersonViaUi(page, name, nextCpfDigits());
+  await expectPersonInList(page, name);
+  expect((await searchPersonsApi(page.request, name)).total).toBe(1);
+  await expectClean(w);
+});
+
+test('1f. CPF 111.111.111-11 (digitos iguais) e rejeitado inline', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('CpfRepetido'), nextCpfDigits());
+  await cpfInput(page).fill('111.111.111-11');
+  await saveButton(page).click();
+  await expect(page.getByText('CPF inválido.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  await expectClean(w);
+});
+
+test('1g. CPF curto e rejeitado inline (11 digitos)', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('CpfCurto'), nextCpfDigits());
+  await cpfInput(page).fill('12345');
+  await saveButton(page).click();
+  await expect(page.getByText('O CPF deve ter 11 dígitos.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  await expectClean(w);
+});
+
+test('1h. CPF com letras e rejeitado inline', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('CpfLetras'), nextCpfDigits());
+  await cpfInput(page).fill('12a34b56c');
+  await saveButton(page).click();
+  await expect(page.locator('#person-cpf-error')).toBeVisible();
+  await expect(page.getByText('O CPF deve ter 11 dígitos.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  await expectClean(w);
+});
+
+test('1i. nascimento futuro e rejeitado inline', async ({ page }) => {
+  const w = watch(page);
+  const future = `${new Date().getFullYear() + 1}-01-01`;
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('NascFuturo'), nextCpfDigits(), future);
+  await saveButton(page).click();
+  await expect(page.getByText('A data de nascimento não pode ser futura.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  await expectClean(w);
+});
+
+test('1j. nascimento em ano muito antigo (1800) e rejeitado inline', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('NascAntigo'), nextCpfDigits(), '1800-01-01');
+  await expectRejectedInlineOnSave(page, page.locator('#person-birthdate-error'));
+  await expectClean(w);
+});
+
+test('1k. e-mail malformado no tipo E-mail: Confirmar e Salvar mostram E-mail invalido', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillPersonal(page, uName('EmailRuim'), formatCpf(nextCpfDigits()));
+  await confirmAddressRow(page, 1);
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel('Tipo do contato 1 *').selectOption({ label: 'E-mail' });
+  await page.getByLabel('Valor do contato 1 *').fill('nao-e-email');
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 1).getByText('E-mail inválido.')).toBeVisible();
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toHaveCount(0);
+  await saveButton(page).click();
+  await expect(contactRow(page, 1).getByText('E-mail inválido.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  await expectClean(w);
+});
+
+test('1l. celular com letras: Confirmar mostra erro tipado de tamanho', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel('Valor do contato 1 *').fill('11abc98765xyz');
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 1).getByText('Celular deve ter DDD + 9 dígitos.')).toBeVisible();
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toHaveCount(0);
+  await expectClean(w);
+});
+
+test('1m. Telefone fixo com 9 digitos de assinante (valor de celular) e rejeitado ao confirmar', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel('Tipo do contato 1 *').selectOption({ label: 'Telefone (fixo)' });
+  await page.getByLabel('Valor do contato 1 *').fill(CELL);
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 1).getByText('Telefone fixo deve ter DDD + 8 dígitos.')).toBeVisible();
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toHaveCount(0);
+  await expectClean(w);
+});
+
+test('1n. contato Outro so com espacos e rejeitado; texto valido confirma em seguida', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel('Tipo do contato 1 *').selectOption({ label: 'Outro' });
+  await page.getByLabel('Valor do contato 1 *').fill('   ');
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 1).getByText('Informe o contato.')).toBeVisible();
+  await page.getByLabel('Valor do contato 1 *').fill('WhatsApp da loja');
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
+  await expectClean(w);
+});
+
+/* ================= 2. Linhas multiplas e bordas de linha ================= */
+
+test('2a. dois contatos (Celular+E-mail) e dois enderecos salvos e conferidos via API', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('MultiLinhas');
+  const email = `multi${RUN}@exemplo.com`;
+  await openNewPerson(page);
+  await fillPersonal(page, name, formatCpf(nextCpfDigits()));
+  await confirmContactRow(page, 1, 'Celular', CELL);
+  await expect(page.getByRole('button', { name: 'Adicionar contato' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Adicionar contato' }).click();
+  await confirmContactRow(page, 2, 'E-mail', email);
+  await confirmAddressRow(page, 1);
+  await expect(page.getByRole('button', { name: 'Adicionar endereço' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Adicionar endereço' }).click();
+  await confirmAddressRow(page, 2, { number: '2000', street: 'Rua Augusta' });
+  await expect(page.getByText('Contatos confirmados 2/2')).toBeVisible();
+  await expect(page.getByText('Endereços confirmados 2/2')).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+  const found = await searchPersonsApi(request, name);
+  expect(found.total).toBe(1);
+  const detail = await getPersonApi(request, found.items[0].id);
+  expect(detail.contacts.map((c: any) => c.type).sort()).toEqual(['CellPhone', 'Email']);
+  expect(detail.contacts.map((c: any) => c.value)).toContain(email);
+  expect(detail.addresses).toHaveLength(2);
+  expect(detail.addresses.map((a: any) => a.street)).toContain('Rua Augusta');
+  await expectClean(w);
+});
+
+test('2b. remover linha preenchida e Desfazer restaura contato e endereco', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillPersonal(page, uName('UndoLinhas'), formatCpf(nextCpfDigits()));
+  await confirmContactRow(page, 1, 'Celular', CELL);
+  await contactRow(page, 1).getByRole('button', { name: 'Remover' }).click();
+  await expect(page.getByText('Contato removido.')).toBeVisible();
+  await expect(page.locator('.contact-row')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.locator('.contact-row')).toHaveCount(1);
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
+  await expect(page.getByLabel('Valor do contato 1 *')).toHaveValue(/98765/);
+
+  await confirmAddressRow(page, 1);
+  await addressRow(page, 1).getByRole('button', { name: 'Remover' }).click();
+  await expect(page.getByText('Endereço removido.')).toBeVisible();
+  await expect(page.locator('.address-row')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.locator('.address-row')).toHaveCount(1);
+  await expect(page.getByLabel('Logradouro do endereço 1 *')).toHaveValue('Avenida Paulista');
+  await expectClean(w);
+});
+
+test('2c. remover TODOS os contatos: Salvar bloqueia com erro de secao e nao cria', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('SemContatos');
+  await openNewPerson(page);
+  await fillValidPerson(page, name, nextCpfDigits());
+  await contactRow(page, 1).getByRole('button', { name: 'Remover' }).click();
+  await expect(page.locator('.contact-row')).toHaveCount(0);
+  await saveButton(page).click();
+  await expect(page.getByText('Cadastre ao menos 1 contato válido.')).toBeVisible();
+  await expect(page.getByText(/Contatos — 1 erro/)).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+  // Sonda por trecho SEM digitos: digitos na busca casam CPF por design (OR nome/CPF).
+  expect((await searchPersonsApi(request, 'SemContatos')).total).toBe(0);
+  await expectClean(w);
+});
+
+test('2d. linha nova sem Confirmar bloqueia o Salvar apontando contato 2 e endereco 2', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('NaoConfirmadas');
+  await openNewPerson(page);
+  await fillPersonal(page, name, formatCpf(nextCpfDigits()));
+  await confirmContactRow(page, 1, 'Celular', CELL);
+  await page.getByRole('button', { name: 'Adicionar contato' }).click();
+  await page.getByLabel('Tipo do contato 2 *').selectOption({ label: 'E-mail' });
+  await page.getByLabel('Valor do contato 2 *').fill(`naoconf${RUN}@exemplo.com`);
+  await confirmAddressRow(page, 1);
+  await saveButton(page).click();
+  await expect(page.getByText('Confirme o contato 2 antes de salvar a pessoa.')).toBeVisible();
+  await expect(saveButton(page)).toBeVisible();
+
+  // Corrige o contato 2, deixa endereco 2 preenchido sem confirmar: bloqueia de novo.
+  await contactRow(page, 2).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 2).getByText('Confirmado nesta tela')).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar endereço' }).click();
+  await fillAddressRow(page, 2, { number: '3000', street: 'Rua Oscar Freire' });
+  await saveButton(page).click();
+  await expect(page.getByText('Confirme o endereço 2 antes de salvar a pessoa.')).toBeVisible();
+  expect((await searchPersonsApi(request, 'NaoConfirmadas')).total).toBe(0);
+  await expectClean(w);
+});
+
+test('2e. confirmar e-mail com pontos duplos mostra erro tipado (E-mail invalido.)', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel('Tipo do contato 1 *').selectOption({ label: 'E-mail' });
+  await page.getByLabel('Valor do contato 1 *').fill('a..b@exemplo.com');
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(contactRow(page, 1).getByText('E-mail inválido.')).toBeVisible();
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toHaveCount(0);
+  await expectClean(w);
+});
+
+/* ================= 3. Rede/ViaCEP hostil (route interception) ================= */
+
+async function viaCepFallbackSaves(page: Page, name: string, cep: string): Promise<void> {
+  await fillPersonal(page, name, formatCpf(nextCpfDigits()));
+  await confirmContactRow(page, 1, 'Celular', CELL);
+  await expandIfClosed(page, /Endereços \(/);
+  await page.getByLabel('CEP do endereço 1 *').fill(cep);
+  await page.getByLabel('Número do endereço 1 *').fill('1000');
+  await addressRow(page, 1).getByRole('button', { name: 'Buscar' }).click();
+  await expect(page.getByText('Não foi possível buscar o CEP. Preencha logradouro, bairro, cidade e UF manualmente.')).toBeVisible();
+  // searching nao pode travar: o botao volta a Buscar/habilitado
+  await expect(addressRow(page, 1).getByRole('button', { name: 'Buscar' })).toBeEnabled();
+  await page.getByLabel('Logradouro do endereço 1 *').fill('Avenida Paulista');
+  await page.getByLabel('Bairro do endereço 1 *').fill('Bela Vista');
+  await page.getByLabel('Cidade do endereço 1 *').fill('São Paulo');
+  await page.getByLabel('UF do endereço 1 *').selectOption('SP');
+  await addressRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(addressRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+}
+
+test('3a. ViaCEP abortado (route.abort): toast de fallback, manual salva, searching destrava', async ({ page }) => {
+  const w = watch(page);
+  await page.route('**/viacep.com.br/**', async (route) => { await route.abort('failed'); });
+  await openNewPerson(page);
+  await viaCepFallbackSaves(page, uName('ViaCepAbort'), '01310100');
+  await expectClean(w);
+});
+
+test('3b. ViaCEP erro:true (CEP 99999999 simulado): mesmo fallback manual e salva', async ({ page }) => {
+  const w = watch(page);
+  await page.route('**/viacep.com.br/**', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ erro: true }) });
+  });
+  await openNewPerson(page);
+  await viaCepFallbackSaves(page, uName('ViaCepInexistente'), '99999999');
+  await expectClean(w);
+});
+
+/* ================= 4. Storage (localStorage) adulterado ================= */
+
+const DRAFT_KEY = 'cadastro-pessoas:draft:v1:new';
+
+test('4a. rascunho lixo nao-JSON e JSON com tipos errados no topo degradam para formulario limpo', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await page.evaluate((key) => localStorage.setItem(key, '{{{ nao-json ###'), DRAFT_KEY);
+  await page.getByRole('button', { name: 'Nova pessoa', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+  await expect(nomeInput(page)).toHaveValue('');
+  await expect(birthInput(page)).toHaveValue('');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.getByRole('button', { name: 'Nova pessoa', exact: true })).toBeVisible();
+
+  const wrongTop = JSON.stringify({ name: 123, cpf: [], birthDate: null, additionalInfo: {}, contacts: 'x', addresses: 42 });
+  await page.evaluate((payload: string) => localStorage.setItem('cadastro-pessoas:draft:v1:new', payload), wrongTop);
+  await page.getByRole('button', { name: 'Nova pessoa', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+  await expect(nomeInput(page)).toHaveValue('');
+  await nomeInput(page).fill(uName('DraftLimpo'));
+  await expect(nomeInput(page)).toHaveValue(uName('DraftLimpo'));
+  await expectClean(w);
+});
+
+test('4b. rascunho JSON valido com linhas SEM campos nao trava a tela ao abrir nem ao Confirmar', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  const draft = JSON.stringify({
+    name: uName('DraftSemCampos'), cpf: formatCpf(nextCpfDigits()), birthDate: BIRTH, additionalInfo: '',
+    contacts: [{}], addresses: [{}],
+  });
+  await page.evaluate((payload: string) => localStorage.setItem('cadastro-pessoas:draft:v1:new', payload), draft);
+  await page.getByRole('button', { name: 'Nova pessoa', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(w.pageErrors, 'abrir form com linhas sem campos nao pode gerar pageerror').toEqual([]);
+  await expandIfClosed(page, /Contatos \(/);
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await page.waitForTimeout(700);
+  expect(w.pageErrors, 'Confirmar contato com value ausente nao pode lancar excecao nao tratada').toEqual([]);
+  await expect(contactRow(page, 1).locator('.field__error').first()).toBeVisible();
+  await expectClean(w);
+});
+
+test('4c. rascunho JSON valido com tipos errados nas linhas (value numero etc) nao trava ao Confirmar', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  const draft = JSON.stringify({
+    name: uName('DraftTiposErrados'), cpf: formatCpf(nextCpfDigits()), birthDate: BIRTH, additionalInfo: '',
+    contacts: [{ key: 900001, type: 'CellPhone', value: 11987654321, saved: false, touched: true }],
+    addresses: [{ key: 900002, zipCode: 1310100, number: 1000, complement: null, street: 123, neighborhood: true, city: 456, state: 'SP', saved: false, searching: false, touched: true }],
+  });
+  await page.evaluate((payload: string) => localStorage.setItem('cadastro-pessoas:draft:v1:new', payload), draft);
+  await page.getByRole('button', { name: 'Nova pessoa', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(w.pageErrors, 'abrir form com tipos errados nao pode gerar pageerror').toEqual([]);
+  await expandIfClosed(page, /Contatos \(/);
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await page.waitForTimeout(700);
+  expect(w.pageErrors, 'Confirmar contato com value numerico nao pode lancar excecao nao tratada').toEqual([]);
+  await expect(contactRow(page, 1).locator('.field__error').first()).toBeVisible();
+  await expectClean(w);
+});
+
+/* ================= 5. Cliques repetidos / duplo submit ================= */
+
+test('5a. duplo clique rapido em Salvar cria UMA pessoa (sem duplicar em silencio)', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('DuploSalvar');
+  const cpf = nextCpfDigits();
+  let postCount = 0;
+  await page.route('**/api/persons', async (route) => {
+    if (route.request().method() === 'POST') postCount += 1;
+    await route.continue();
+  });
+  await openNewPerson(page);
+  await fillValidPerson(page, name, cpf);
+  await saveButton(page).evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+  await page.waitForTimeout(1000);
+  await test.info().attach('adv-5a-double-save-post-count', {
+    body: `POST /api/persons disparados pelo duplo clique: ${postCount}\n`,
+    contentType: 'text/plain',
+  });
+  expect((await searchPersonsApi(request, cpf)).total).toBe(1);
+  expect((await searchPersonsApi(request, 'DuploSalvar')).total).toBe(1);
+  await expectClean(w);
+});
+
+test('5b. duplo clique em Excluir pessoa no modal exclui uma unica vez', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('DuploExcluir');
+  const seeded = await seedPerson(request, name, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const statuses: number[] = [];
+  await page.route('**/api/persons/**', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      const resp = await route.fetch();
+      statuses.push(resp.status());
+      await route.fulfill({ response: resp });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  await searchInput(page).fill(name.toLowerCase());
+  await expect(rowByName(page, name)).toBeVisible();
+  await rowByName(page, name).getByRole('button', { name: 'Excluir', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Excluir pessoa', exact: true }).evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(page.getByText(`Pessoa “${name}” excluída com sucesso.`)).toBeVisible();
+  await page.waitForTimeout(800);
+  await test.info().attach('adv-5b-delete-statuses', {
+    body: `DELETE statuses=${JSON.stringify(statuses)}\n`, contentType: 'text/plain',
+  });
+  expect(statuses.filter((s) => s >= 200 && s < 300)).toHaveLength(1);
+  const detail = await request.get(`/api/persons/${seeded.id}`);
+  expect(detail.status()).toBe(404);
+  await expectClean(w);
+});
+
+test('5c. duplo clique em Confirmar do contato e idempotente (uma linha, confirmada)', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await expandIfClosed(page, /Contatos \(/);
+  await page.getByLabel('Valor do contato 1 *').fill(CELL);
+  await contactRow(page, 1).getByRole('button', { name: 'Confirmar' }).evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
+  await expect(page.locator('.contact-row')).toHaveCount(1);
+  await expect(page.getByLabel('Valor do contato 1 *')).toHaveValue(/98765/);
+  await expectClean(w);
+});
+
+test('5d. Enter repetido no Nome nao submete nem altera o valor', async ({ page }) => {
+  const w = watch(page);
+  const name = uName('EnterRepetido');
+  await openNewPerson(page);
+  await nomeInput(page).fill(name);
+  for (let i = 0; i < 5; i += 1) await nomeInput(page).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+  await expect(nomeInput(page)).toHaveValue(name);
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toHaveCount(0);
+  await expectClean(w);
+});
+
+/* ================= 6. Restauracao abusiva ================= */
+
+test('6a. contato removido na edicao volta pela Restaurar individual da Auditoria', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('RestoreIndiv');
+  const email = `restore${RUN}@exemplo.com`;
+  const seeded = await seedPerson(
+    request, name, nextCpfDigits(),
+    [cellPayload, { type: 'Email', value: email, digitsValue: null }],
+    [addrPayload('1000')],
+  );
+  await openEditByName(page, name);
+  await expandIfClosed(page, /Contatos \(/);
+  await expect(page.locator('.contact-row')).toHaveCount(2);
+  await contactRow(page, 2).getByRole('button', { name: 'Remover' }).click();
+  await expect(page.getByText('Contato removido.')).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  let detail = await getPersonApi(request, seeded.id);
+  expect(detail.contacts.map((c: any) => c.value)).not.toContain(email);
+
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expandIfClosed(page, /Restaurar individual/);
+  const restoreRow = page.locator('.restore-row').filter({ hasText: email }).first();
+  await expect(restoreRow).toBeVisible();
+  await restoreRow.getByRole('button', { name: 'Restaurar item' }).click();
+  await expect(page.getByText('Item restaurado com sucesso.')).toBeVisible();
+  detail = await getPersonApi(request, seeded.id);
+  expect(detail.contacts.map((c: any) => c.value)).toContain(email);
+  await expectClean(w);
+});
+
+test('6b. item de pessoa EXCLUIDA nao aparece na Restaurar individual e a API bloqueia (404)', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('RestoreDeExcluida');
+  const email = `blocked${RUN}@exemplo.com`;
+  const seeded = await seedPerson(
+    request, name, nextCpfDigits(),
+    [cellPayload, { type: 'Email', value: email, digitsValue: null }],
+    [addrPayload('1000')],
+  );
+  const emailContactId = seeded.contacts.find((c: any) => c.value === email).id as number;
+  // Remove o e-mail individualmente (UI), depois exclui a pessoa inteira (UI).
+  await openEditByName(page, name);
+  await expandIfClosed(page, /Contatos \(/);
+  await contactRow(page, 2).getByRole('button', { name: 'Remover' }).click();
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  await page.goto('/');
+  await searchInput(page).fill(name.toLowerCase());
+  await rowByName(page, name).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir pessoa', exact: true }).click();
+  await expect(page.getByText(`Pessoa “${name}” excluída com sucesso.`)).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expandIfClosed(page, /Restaurar individual/);
+  await expect(page.locator('.restore-row').filter({ hasText: email })).toHaveCount(0);
+  // Sondagem declarada: a API tambem deve bloquear a restauracao individual.
+  const blocked = await request.post(`/api/restores/items/contacts/${emailContactId}`);
+  expect(blocked.status()).toBe(404);
+  expect(await blocked.json()).toMatchObject({ message: 'Item não encontrado para restauração individual.' });
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  await expectClean(w);
+});
+
+test('6c. Restaurar total em duplo clique: um unico 200, 2a tentativa rejeitada sem quebrar a tela', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('RestoreTotalDuas');
+  const seeded = await seedPerson(request, name, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const del = await request.delete(`/api/persons/${seeded.id}`);
+  expect(del.ok()).toBeTruthy();
+  const statuses: number[] = [];
+  await page.route('**/restore-total', async (route) => {
+    if (route.request().method() !== 'POST') { await route.continue(); return; }
+    const resp = await route.fetch();
+    statuses.push(resp.status());
+    await route.fulfill({ response: resp });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expandIfClosed(page, /Restaurar total/);
+  const row = page.locator('.restore-row').filter({ hasText: name }).first();
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Restaurar', exact: true }).evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(page.getByText(`Pessoa “${name}” restaurada com sucesso.`)).toBeVisible();
+  await page.waitForTimeout(1000);
+  await test.info().attach('adv-6c-restore-total-statuses', {
+    body: `POST restore-total statuses=${JSON.stringify(statuses)}\n`, contentType: 'text/plain',
+  });
+  expect(statuses.filter((s) => s >= 200 && s < 300)).toHaveLength(1);
+  for (const s of statuses) expect([200, 400, 404]).toContain(s);
+  const detail = await getPersonApi(request, seeded.id);
+  expect(detail.name).toBe(name);
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  await expectClean(w);
+});
+
+/* ================= 7. Duas abas ================= */
+
+test('7. mesma pessoa editada em duas abas: ultimo Salvar vence, sem corrupcao nem auditoria fantasma', async ({ browser, request }) => {
+  const ctx = await browser.newContext();
+  const p1 = await ctx.newPage();
+  const p2 = await ctx.newPage();
+  const w1 = watch(p1);
+  const w2 = watch(p2);
+  try {
+    const name = uName('DuasAbas');
+    const nameA = uName('DuasAbasA');
+    const nameB = uName('DuasAbasUltima');
+    const seeded = await seedPerson(
+      request, name, nextCpfDigits(),
+      [cellPayload, { type: 'Email', value: `duasabas${RUN}@exemplo.com`, digitsValue: null }],
+      [addrPayload('1000')],
+    );
+    for (const p of [p1, p2]) {
+      await p.goto('/');
+      await searchInput(p).fill(name.toLowerCase());
+      await expect(rowByName(p, name)).toBeVisible();
+      await rowByName(p, name).getByRole('button', { name: 'Editar', exact: true }).click();
+      await expect(p.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+      await expect(nomeInput(p)).toHaveValue(name);
+    }
+    await nomeInput(p1).fill(nameA);
+    await saveButton(p1).click();
+    await expect(p1.getByText('Alterações salvas com sucesso.')).toBeVisible();
+
+    await nomeInput(p2).fill(nameB);
+    await saveButton(p2).click();
+    await expect(p2.getByText('Alterações salvas com sucesso.')).toBeVisible();
+
+    const detail = await getPersonApi(request, seeded.id);
+    expect(detail.name).toBe(nameB);
+    expect(detail.contacts).toHaveLength(2);
+    expect(detail.addresses).toHaveLength(1);
+    const audit = await (await request.get('/api/audit')).json();
+    const nameUpdates = audit.filter((r: any) => r.personId === seeded.id && r.fieldName === 'Name' && r.operation === 'Update');
+    expect(nameUpdates.map((r: any) => r.newValue).sort()).toEqual([nameA, nameB].sort());
+    for (const r of audit.filter((r: any) => r.personId === seeded.id)) {
+      expect(typeof r.fieldName).toBe('string');
+      expect(r.fieldName.length).toBeGreaterThan(0);
+    }
+    await test.info().attach('adv-7-duas-abas-final', {
+      body: `final=${detail.name} contacts=${detail.contacts.length} addresses=${detail.addresses.length} nameUpdates=${nameUpdates.length}\n`,
+      contentType: 'text/plain',
+    });
+    await expectClean(w1);
+    await expectClean(w2);
+  } finally {
+    await ctx.close();
+  }
+});
+
+/* ================= 8. Busca hostil ================= */
+
+test('8. busca hostil: aspas/script, CPF parcial pontuado, acento x sem acento, limpar restaura', async ({ page, request }) => {
+  const w = watch(page);
+  const accented = `José Águia ${uName('Busca')}`;
+  const accentedCpf = nextCpfDigits();
+  await seedPerson(request, accented, accentedCpf, [cellPayload], [addrPayload('1000')]);
+  // Dado hostil em repouso semeado via API do sandbox: a renderizacao deve escapar.
+  const payload = `<img src=x onerror="alert(1)"> ${uName('BuscaImg')}`;
+  await seedPerson(request, payload, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+
+  await page.goto('/');
+  await searchInput(page).fill('jose');
+  await expect(rowByName(page, accented)).toBeVisible();
+  await searchInput(page).fill('ÁGUIA');
+  await expect(rowByName(page, accented)).toBeVisible();
+  await searchInput(page).fill(formatCpf(accentedCpf).slice(0, 9));
+  await expect(rowByName(page, accented)).toBeVisible();
+
+  // Sem digitos de proposito: digitos no termo casam CPF por design (busca OR nome/CPF).
+  await searchInput(page).fill('"<script>alert</script>');
+  await expect(page.getByText(/Nenhuma pessoa encontrada para/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  expect(w.dialogs).toEqual([]);
+
+  await searchInput(page).fill('onerror');
+  await expect(page.getByText(payload, { exact: true })).toBeVisible();
+  expect(await page.locator('img').count()).toBe(0);
+  expect(w.dialogs).toEqual([]);
+
+  await searchInput(page).fill('');
+  await expect(searchInput(page)).toHaveValue('');
+  await expect(page.getByText(/Nenhuma pessoa encontrada para/)).toHaveCount(0);
+  await expect(page.locator('tbody tr').first()).toBeVisible();
+  await expectClean(w);
+});
+
+/* ================= 9. Teclado + 320px ================= */
+
+async function tabUntil(page: Page, needle: string, exactText = false): Promise<void> {
+  const n = needle.toLowerCase();
+  for (let i = 0; i < 150; i += 1) {
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return {
+        id: el?.id ?? '',
+        aria: el?.getAttribute('aria-label') ?? '',
+        text: (el?.textContent ?? '').trim().replace(/\s+/g, ' '),
+      };
+    });
+    const matched = exactText
+      ? focused.text.toLowerCase() === n
+      : `${focused.id} ${focused.aria} ${focused.text}`.toLowerCase().includes(n);
+    if (matched) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`tabUntil: elemento nao focado com teclado: ${needle}`);
+}
+async function noHorizontalOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0));
+}
+
+test('9. viewport 320x640: criar pessoa so com Tab/Enter/teclado ate salvar, sem overflow horizontal', async ({ page }) => {
+  const w = watch(page);
+  const name = uName('Teclado');
+  const cpf = nextCpfDigits();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  expect(await noHorizontalOverflow(page)).toBeLessThanOrEqual(320);
+
+  await tabUntil(page, 'Nova pessoa', true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Nova pessoa' })).toBeVisible();
+  await expect(nomeInput(page)).toBeFocused();
+  await page.keyboard.type(name);
+
+  await tabUntil(page, 'person-cpf');
+  await page.keyboard.type(cpf);
+  await tabUntil(page, 'person-birthdate');
+  // Chrome do sistema (UI pt-BR) usa segmentos DD/MM/AAAA mesmo com Intl em en-US
+  // sob o Playwright — a 1a rodada isolada digitou MMDD e o input leu 1990-02-05.
+  await page.keyboard.type('20051990');
+  await expect(birthInput(page)).toHaveValue(BIRTH);
+
+  await tabUntil(page, 'Contatos');
+  await page.keyboard.press('Enter');
+  await tabUntil(page, 'Tipo do contato 1');
+  await tabUntil(page, 'Valor do contato 1');
+  await page.keyboard.type(CELL);
+  await tabUntil(page, 'Confirmar', true);
+  await page.keyboard.press('Enter');
+  await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
+
+  await tabUntil(page, 'Endereços');
+  await page.keyboard.press('Enter');
+  await tabUntil(page, 'CEP do endereço 1');
+  await page.keyboard.type('01310100');
+  await tabUntil(page, 'Número do endereço 1');
+  await page.keyboard.type('1000');
+  await tabUntil(page, 'Logradouro do endereço 1');
+  await page.keyboard.type('Avenida Paulista');
+  await tabUntil(page, 'Bairro do endereço 1');
+  await page.keyboard.type('Bela Vista');
+  await tabUntil(page, 'Cidade do endereço 1');
+  await page.keyboard.type('São Paulo');
+  await tabUntil(page, 'UF do endereço 1');
+  await page.keyboard.type('SP');
+  await expect.poll(async () => page.getByLabel('UF do endereço 1 *').inputValue()).toBe('SP');
+  await tabUntil(page, 'Confirmar', true);
+  await page.keyboard.press('Enter');
+  await expect(addressRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
+
+  expect(await noHorizontalOverflow(page)).toBeLessThanOrEqual(320);
+  await tabUntil(page, 'Salvar pessoa');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+  expect(await noHorizontalOverflow(page)).toBeLessThanOrEqual(320);
+  await expectPersonInList(page, name);
+  await expectClean(w);
+});

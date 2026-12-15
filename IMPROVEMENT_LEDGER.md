@@ -609,3 +609,18 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 - **Prova runtime (CDP, validador Tier 1):** 7/7 cenários PASS — atrasos ViaCEP interceptados de 4,5–5 s (edição durante voo, busca-sobre-busca, remoção+Desfazer, independência entre linhas) e quota simulada (1 toast, sem repetição em 6,5 s+, rearma após recuperação, reload restaura). Hash do DB real idêntico; portas próprias encerradas.
 - **Efeito colateral estratégico:** criado o repositório git (`git init` + `.gitignore` + commit baseline `6b81e88` + commit do build) — metade do Tier 0 quitada; backup automático do DB segue pendente.
 - **Status:** VERIFIED (inspeção + runtime). Arquivo tocado: somente `client/src/App.tsx`.
+
+---
+
+## IMP-030 — Caça a defeitos com Playwright (Rounds 1–2): lote de correções proposto (2026-12-15)
+
+- **Método:** suíte Playwright durável no projeto (`playwright.config.ts` canal chrome do sistema, `tests/smoke/prepare.mjs` sandbox TEMP porta 3935, `npm run test:smoke`; `@playwright/test` 1.66.0 devDependency). Round 1 (autor `ses_d85c8bb43ffeiZDqO3h8B66cxk`): 8 smokes do caminho feliz → 7 PASS / 1 FAIL real. Round 2 (adversário `ses_d85c0150effeGU28RiDnFmVMzE`, 34 ataques, `tests/smoke/adversarial.spec.ts`): sistema resistiu a quase tudo (validações, ViaCEP abort/erro, duplo submit contido pelo servidor, duas abas, busca hostil escapada, teclado a 320px isolado). Suíte vermelha pinando os defeitos (smoke 7/8, adversarial 27/34) — comportamento desejado até a correção.
+- **Defeitos confirmados pela coordenação:**
+  - **D0 (Round 1, smoke t4):** restaurar pela Auditoria (total) não sinaliza o `App` — lista de Pessoas fica stale até busca/página/reload (toast diz restaurado, pessoa não reaparece). `AuditPanel.handleRestoreTotal` recarrega só o painel; `reloadKey` do App (App.tsx:2146/2239) não é tocado.
+  - **D1:** nome aceito sem limite de tamanho/conteúdo (payloads `<script>`/`<img onerror>` persistidos como texto inerte — React escapa, sem execução) e ~5.000 chars salvos.
+  - **D2:** nome gigante → `scrollWidth=56380` a 320px na lista (célula sem quebra); é a causa do "9 QUEBROU na suíte" (isolado, PASSA).
+  - **D3:** rascunho adulterado com linhas malformadas (`contacts:[{}]`, `value` numérico) → `loadFormDraft` (App.tsx:363) valida só o topo e faz cast; `contactRowError` quebra em `row.value.trim()` (App.tsx:183) ao Confirmar (pageerror sem tratamento).
+  - **D4:** nascimento ano 1800 aceito (idade 226 anos) — piso de data inexistente no cliente/servidor.
+  - **D5:** duplo clique emite 2 requisições (servidor contém: 409/404/400) — sem guarda síncrona no handler.
+- **Lote de correção proposto:** D0 callback `onRestored` → `reloadKey++`; D1 nome máx. 200 (erro inline + servidor 400, mesmo texto); D2 CSS quebra de palavra na célula do nome; D3 saneamento por linha no `loadFormDraft` (shape guard/coerção, degrada sem crash); D4 piso de nascimento ano ≥1900 (cliente+servidor); D5 refs síncronas de guarda em salvar/excluir/restaurar. Aceite: suítes smoke+adversarial 100% verdes, typecheck/build 0, re-revisão.
+- **Status:** IDENTIFIED — aguardando autorização do dono p/ o lote (D4/piso e teto de nome são decisões de produto incluídas na proposta).
