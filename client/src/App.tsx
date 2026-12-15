@@ -10,11 +10,13 @@ import type {
 } from './lib/types';
 import {
   BRAZIL_UFS,
+  MAX_AGE_YEARS,
   calculateAge,
   formatAge,
   formatCpf,
   formatDateLocal,
   formatPhoneInput,
+  isBirthDateValid,
   normalizeCpfDigits,
   phoneDigits,
   validateAddress,
@@ -205,6 +207,15 @@ function todayIsoLocal(): string {
   const n = new Date();
   const p = (v: number) => String(v).padStart(2, '0');
   return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+}
+
+/** Primeiro dia em que a idade completa ainda é `MAX_AGE_YEARS` (um dia após completar MAX+1). */
+function birthDateMinIsoLocal(): string {
+  const n = new Date();
+  const p = (v: number) => String(v).padStart(2, '0');
+  const d = new Date(n.getFullYear() - (MAX_AGE_YEARS + 1), n.getMonth(), n.getDate());
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -1065,7 +1076,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     }
   };
 
-  const age = birthDate ? calculateAge(birthDate) : null;
+  const age = birthDate && isBirthDateValid(birthDate) ? calculateAge(birthDate) : null;
   const confirmedContacts = contacts.filter((r) => r.saved).length;
   const confirmedAddresses = addresses.filter((r) => r.saved).length;
   const contactsBadge =
@@ -1198,6 +1209,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
             <input
               id="person-birthdate"
               type="date"
+              min={birthDateMinIsoLocal()}
               max={todayIsoLocal()}
               required
               aria-required="true"
@@ -2537,7 +2549,7 @@ export default function App() {
                           <td data-label="Nome">{item.name}</td>
                           <td data-label="CPF">{formatCpf(item.cpf)}</td>
                           <td data-label="Nascimento">{formatDateLocal(item.birthDate)}</td>
-                          <td data-label="Idade">{formatAge(calculateAge(item.birthDate))}</td>
+                          <td data-label="Idade">{isBirthDateValid(item.birthDate) ? formatAge(calculateAge(item.birthDate)) : '—'}</td>
                           <td data-label="Ações">
                             <span className="row-actions">
                               <button

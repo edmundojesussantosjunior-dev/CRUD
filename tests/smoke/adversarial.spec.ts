@@ -326,7 +326,36 @@ test('1j. nascimento em ano muito antigo (1800) e rejeitado inline', async ({ pa
   const w = watch(page);
   await openNewPerson(page);
   await fillValidPerson(page, uName('NascAntigo'), nextCpfDigits(), '1800-01-01');
+  await expect(page.locator('#person-age')).toContainText('—');
   await expectRejectedInlineOnSave(page, page.locator('#person-birthdate-error'));
+  await expectClean(w);
+});
+
+test('1j2. idade de exatamente 115 anos e aceita', async ({ page }) => {
+  const w = watch(page);
+  const now = new Date();
+  const p2 = (v: number) => String(v).padStart(2, '0');
+  const fmt = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const d115 = fmt(new Date(now.getFullYear() - 115, now.getMonth(), now.getDate()));
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('Limite115'), nextCpfDigits(), d115);
+  await expect(page.locator('#person-age')).toContainText('115 anos');
+  await saveButton(page).click();
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+  await expectClean(w);
+});
+
+test('1j3. idade de 116 anos e rejeitada inline (limite de 115)', async ({ page }) => {
+  const w = watch(page);
+  const now = new Date();
+  const p2 = (v: number) => String(v).padStart(2, '0');
+  const fmt = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const d116 = fmt(new Date(now.getFullYear() - 116, now.getMonth(), now.getDate()));
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('Acima115'), nextCpfDigits(), d116);
+  await expect(page.locator('#person-age')).toContainText('—');
+  await expectRejectedInlineOnSave(page, page.locator('#person-birthdate-error'));
+  await expect(page.getByText('idade de até 115 anos')).toBeVisible();
   await expectClean(w);
 });
 
@@ -863,7 +892,10 @@ test('8. busca hostil: aspas/script, CPF parcial pontuado, acento x sem acento, 
   await expect(rowByName(page, accented)).toBeVisible();
   await searchInput(page).fill('ÁGUIA');
   await expect(rowByName(page, accented)).toBeVisible();
-  await searchInput(page).fill(formatCpf(accentedCpf).slice(0, 9));
+  // Parcial longo (base9 completa pontuada): o sequencial único no fim da base
+  // evita colisão com os demais CPFs da suíte, que empurraria a pessoa p/ a
+  // pagina 2 da paginacao (10/pagina) — fragilidade da sonda, nao do produto.
+  await searchInput(page).fill(formatCpf(accentedCpf).slice(0, 12));
   await expect(rowByName(page, accented)).toBeVisible();
 
   // Sem digitos de proposito: digitos no termo casam CPF por design (busca OR nome/CPF).

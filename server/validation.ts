@@ -89,6 +89,8 @@ export function validateCpf(raw: unknown): string {
   return digits;
 }
 
+const MAX_AGE_YEARS = 115;
+
 export function parseBirthDate(raw: unknown): string {
   const s = asString(raw);
   if (s === null || s.trim() === "") throw new HttpError(400, "Data de nascimento é obrigatória.");
@@ -106,9 +108,12 @@ export function parseBirthDate(raw: unknown): string {
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
     throw new HttpError(400, "Data de nascimento inválida.");
   }
-  if (y < 1900) throw new HttpError(400, "A data de nascimento deve ser a partir de 1900.");
   const iso = `${y}-${pad2(mo)}-${pad2(d)}`;
   if (iso > todayLocalIso()) throw new HttpError(400, "Data de nascimento não pode ser futura.");
+  const [ty, tm, td] = todayLocalIso().split("-").map(Number);
+  let age = ty - y;
+  if (tm < mo || (tm === mo && td < d)) age--;
+  if (age > MAX_AGE_YEARS) throw new HttpError(400, `A data de nascimento deve corresponder a uma idade de até ${MAX_AGE_YEARS} anos.`);
   return iso;
 }
 

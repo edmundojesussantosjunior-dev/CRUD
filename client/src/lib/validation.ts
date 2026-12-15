@@ -119,17 +119,23 @@ export function validateName(name: MaybeString): string | null {
   return null;
 }
 
+/** Idade máxima aceita em anos completos (limite do dono, 2026-12-15; substitui o piso fixo de ano do IMP-030/D4). */
+export const MAX_AGE_YEARS = 115;
+
 /**
- * Data de nascimento obrigatória, real, não futura e com ano ≥ 1900
- * (IMP-030/D4; texto do piso espelhado em `server/validation.ts`).
+ * Data de nascimento obrigatória, real, não futura e com idade completa
+ * de no máximo `MAX_AGE_YEARS` anos (textos espelhados em `server/validation.ts`).
  * @returns mensagem pt-BR ou `null` se válida.
  */
 export function validateBirthDate(birthDate: MaybeString): string | null {
   if (!str(birthDate).trim()) return 'Informe a data de nascimento.';
   const birth = parseDateOnly(birthDate);
   if (!birth) return 'Data de nascimento inválida.';
-  if (birth.y < 1900) return 'A data de nascimento deve ser a partir de 1900.';
   if (cmpDate(birth, todayLocal()) > 0) return 'A data de nascimento não pode ser futura.';
+  const iso = `${birth.y}-${String(birth.m).padStart(2, '0')}-${String(birth.d).padStart(2, '0')}`;
+  if (calculateAge(iso) > MAX_AGE_YEARS) {
+    return `A data de nascimento deve corresponder a uma idade de até ${MAX_AGE_YEARS} anos.`;
+  }
   return null;
 }
 
