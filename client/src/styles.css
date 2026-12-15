@@ -74,6 +74,8 @@ body {
   color: var(--ink);
   font-family: var(--font);
   font-size: 15px;
+  /* IMP-038: fallback escala pelo x-height da Geist — troca de fonte sem saltar o layout. */
+  font-size-adjust: from-font;
   line-height: 1.45;
 }
 
@@ -245,7 +247,7 @@ input:disabled, select:disabled, textarea:disabled {
 }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.field label, .field__label-spacer { font-weight: 600; font-size: 13.5px; min-height: 20px; }
+.field label { font-weight: 600; font-size: 13.5px; min-height: 20px; }
 .field--grow { flex: 1; }
 
 .grid { display: grid; gap: 12px; }

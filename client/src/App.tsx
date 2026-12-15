@@ -879,10 +879,26 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
   };
 
   const fieldErrorFor = (fieldId: string) => formErrors.find((e) => e.fieldId === fieldId);
+  /* IMP-038 (Modern Web Guidance): aria-invalid="false" explícito até haver erro — atributo
+     ausente faz Firefox/Safari anunciarem required vazio como inválido desde o load. */
+  const autocompleteFor = (fieldId: string): string =>
+    fieldId === 'person-name'
+      ? 'name'
+      : fieldId === 'person-birthdate'
+        ? 'bday'
+        : fieldId.startsWith('address-zip-')
+          ? 'postal-code'
+          : fieldId.startsWith('address-street-')
+            ? 'address-line1'
+            : fieldId.startsWith('address-city-')
+              ? 'address-level2'
+              : fieldId.startsWith('address-state-')
+                ? 'address-level1'
+                : 'off'; // CPF, nº da casa, bairro: sem token específico — autofill desligado
   const fieldProps = (fieldId: string) =>
     fieldErrorFor(fieldId)
-      ? { 'aria-invalid': true as const, 'aria-describedby': `${fieldId}-error` }
-      : { 'aria-invalid': undefined, 'aria-describedby': undefined };
+      ? { 'aria-invalid': true as const, 'aria-describedby': `${fieldId}-error`, autoComplete: autocompleteFor(fieldId) }
+      : { 'aria-invalid': false as const, 'aria-describedby': undefined, autoComplete: autocompleteFor(fieldId) };
   /* IMP-035: o slot do erro é sempre renderizado (vazio = invisível, mas ocupando
      a altura de 1 linha via CSS) para o erro não empurrar o campo ao aparecer. */
   const fieldErrorText = (fieldId: string) => {
@@ -1306,6 +1322,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
                   inputMode={isPhoneType(row.type) ? 'tel' : undefined}
                   value={row.value}
                   {...fieldProps(`contact-value-${row.key}`)}
+                  autoComplete={row.type === 'Email' ? 'email' : isPhoneType(row.type) ? 'tel' : 'off'}
                   disabled={row.saved}
                   placeholder={
                     row.type === 'LandlinePhone'
@@ -1429,6 +1446,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
                     id={`address-complement-${row.key}`}
                     aria-label={`Complemento do endereço ${i + 1}`}
                     type="text"
+                    autoComplete="address-line2"
                     value={row.complement}
                     disabled={row.saved}
                     onChange={(e) => patchAddress(row.key, { complement: e.target.value })}

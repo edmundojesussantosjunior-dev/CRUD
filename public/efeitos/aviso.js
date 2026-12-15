@@ -42,6 +42,7 @@
     if (caixa && caixa.isConnected) return caixa;
     caixa = document.createElement("div"); caixa.className = "ef-avisos";
     caixa.setAttribute("aria-live", "polite"); caixa.setAttribute("aria-relevant", "additions");
+    caixa.setAttribute("role", "region"); caixa.setAttribute("aria-label", "Avisos");
     document.body.append(caixa);
     return caixa;
   };
@@ -70,7 +71,8 @@
     if (acao) {
       const botao = document.createElement("button");
       botao.type = "button"; botao.className = "ef-aviso-acao"; botao.textContent = acao.rotulo;
-      aviso.insertBefore(botao, aviso.querySelector(".ef-aviso-fechar"));
+      // IMP-038: ação DEPOIS do fechar no DOM (= ordem visual de leitura); o CSS a desce p/ a 2ª linha.
+      aviso.appendChild(botao);
     }
     linha.append(aviso);
     pegarCaixa().append(linha);
