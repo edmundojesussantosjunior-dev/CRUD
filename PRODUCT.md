@@ -124,6 +124,36 @@ Administrativo sóbrio “anti-cara de IA”: fundo claro neutro, texto escuro, 
 
 Login/permissões, acesso em rede/internet, modo escuro, instalador/serviço Windows, exportar/importar, backup automático, impressão/relatórios, anexos/fotos, reordenação de itens, contato/endereço “principal”, dados de exemplo em produção.
 
+## V2 — evolução decidida (grill-me, 2026-12-15)
+
+Emenda ao escopo da v1 acima ("exportar/importar, backup automático" saem do fora-de-escopo). Centro da V2: **aprofundar o cadastro de pessoas + vínculos entre pessoas**; sem atendimentos/protocolos, sem multiusuário/permissões (premissa mono-usuário local permanece). Ordem de entrega em **ondas**: **Onda 1** = os três blocos abaixo, nesta ordem — backup → vínculos → importação; **Onda 2** (candidatos, só com evidência de uso real da onda 1): anexos/documentos, lembretes de aniversário, fusão de duplicatas. V2 concluída = onda 1 entregue e provada (testes/restauração real), com suíte verde.
+
+### Backup (onda 1, primeiro)
+
+- Híbrido: **snapshot binário** do `database.sqlite` (via `VACUUM INTO`, súbase oficial) + **exportação JSON** lógica sob demanda (intercâmbio).
+- Automático **a cada abertura do servidor** (sem agendamento por relógio), mantendo as últimas **10** cópias datadas, em `backups/` ao lado do banco; botão manual de cópia/exportação.
+- Falha da cópia automática **avisa uma vez por abertura**, com a consequência nomeada (contrato do IMP-029/R1).
+- Restaurar: confirmação com metadados do snapshot → **cópia do banco atual antes** (rótulo pré-restauração) → troca o arquivo → servidor volta; falha do reinício automático orienta reabrir manualmente.
+
+### Vínculos entre pessoas (onda 1, segundo)
+
+- Tipos **fechados familiares**: cônjuge/companheiro, pai, mãe, filho, filha, irmão, irmã + **observação livre** opcional por vínculo; sem rótulo livre na onda 1.
+- **Reverso automático** com inversão (mãe↔filho, cônjuge simétrico): um lançamento, rede consistente dos dois lados.
+- **Um vínculo por par de pessoas**: duplicado ou tipo conflitante bloqueia nomeando o vínculo existente.
+- Exclusão de pessoa entra em **cascata com proveniência** (Cascata×Individual), como contatos/endereços; restauração total traz os vínculos; restauração individual de vínculo só com as **duas pessoas ativas**.
+- Superfície: **quinto accordion "Vínculos"** no formulário (cadastro novo — grava junto no Salvar — e edição), seletor com busca **só de pessoas ativas**; sem tela de rede/grafo na onda 1.
+- Auditoria **espelhada nas duas Histórias**, marcando em qual ficha o vínculo foi lançado/removido.
+
+### Importação em lote + conferência (onda 1, terceiro)
+
+- **Tela nova em fases**: selecionar → visualizar (validação) → confirmar → concluir. Nada grava antes da confirmação; gravação **atômica tudo-ou-nada**; linhas-problema identificadas em tela (linha, campo, motivo).
+- Entrada: **três CSVs em sequência** na fase selecionar — pessoas → contatos → endereços (gate por arquivo: presente e ≥1 linha de dados) — ligados pelo **CPF**. Modelos baixáveis com cabeçalho exato; conferência **por nome de coluna** (ordem livre; faltante bloqueia nomeando; extra avisa e ignora).
+- Leitura tolerante, significado estrito: CPF/CEP por dígitos (máscara ok); data ISO ou `dd/mm/aaaa`; UF em duas letras; `tipo` de contato lê os rótulos da tela com caixa/acento indiferentes. Validações de significado = as do formulário (checksum de CPF, e-mail, nascimento não futuro, teto de 115 anos etc.).
+- Cobertura mínima **por pessoa** cobrada na validação (≥1 contato e ≥1 endereço válidos); contato/endereço **órfão** (CPF fora da lista de pessoas) e **CPF duplicado** (banco ativo/excluído ou repetido no arquivo) são erros de linha nomeados que bloqueiam o confirmar. **Sem ViaCEP** em nenhuma fase.
+- Todo importado nasce **pendente de conferência** (alerta de incompletude por ser importado). Tela **Conferência de Importação**, acessível por botão com contagem no cabeçalho de Pessoas **só quando há pendentes**: triagem na lista (suspeito abre a ficha) + conferência em lote explícita e auditada; abrir-e-salvar ou marcar conferido quita o registro, com rastro.
+- Duplicatas prováveis **sinalizadas, sem bloquear e sem fundir**: nome normalizado igual ou telefone/e-mail igual (CPF diferente), com o motivo do par — texto "possível cadastro duplicado pelos registros:". Só na importação/conferência (cadastro manual segue com a busca como proteção). **Fusão de pessoas fica para a onda 2.**
+- Os 3 CSVs originais são **arquivados por operação** datada em `importacoes/<data-hora>/` ao lado do banco.
+
 ## Contrato de API (para os executores)
 
 Base `/api`. Erros: `{ "message": "..." }` com 400 validação, 404 não encontrado, 409 CPF duplicado.
