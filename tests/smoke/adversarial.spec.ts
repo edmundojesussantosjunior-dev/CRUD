@@ -1088,3 +1088,137 @@ test('11. aviso vanilla com acao: excluir mostra Restaurar em Auditoria e restau
   expect((await getPersonApi(request, seeded.id)).name).toBe(name);
   await expectClean(w);
 });
+
+/* IMP-035: erro não desloca o campo (slot reservado + alinhamento pelo topo). */
+test('12. erro em contato/endereco nao desloca campo (sem layout shift)', async ({ page }) => {
+  const w = watch(page);
+  // Offset DENTRO da linha (rect do campo − rect da linha): o bloco-resumo "Corrija os
+  // campos" pode empurrar o formulário inteiro p/ baixo (esperado), mas o campo não
+  // pode subir DENTRO da sua linha — esse é o defeito relatado (IMP-035).
+  const relTop = async (loc: ReturnType<typeof contactRow>, anchor: ReturnType<typeof contactRow>) => {
+    const [field, box] = await Promise.all([
+      loc.evaluate((el) => el.getBoundingClientRect().top),
+      anchor.evaluate((el) => el.getBoundingClientRect().top),
+    ]);
+    return field - box;
+  };
+  await openNewPerson(page);
+
+  await expandIfClosed(page, /Contatos \(/);
+  const valor = page.getByLabel('Valor do contato 1 *');
+  const tipo = page.getByLabel('Tipo do contato 1 *');
+  const confirmarC = contactRow(page, 1).getByRole('button', { name: 'Confirmar' });
+  await expect(contactRow(page, 1).locator('.field__error--empty')).toHaveCount(1);
+  const cValor = await relTop(valor, contactRow(page, 1));
+  const cTipo = await relTop(tipo, contactRow(page, 1));
+  const cBtn = await relTop(confirmarC, contactRow(page, 1));
+  await confirmarC.click();
+  await expect(contactRow(page, 1).locator('.field__error').first()).toBeVisible();
+  await expect(contactRow(page, 1).getByText('Informe o celular.')).toBeVisible();
+  expect(Math.abs((await relTop(valor, contactRow(page, 1))) - cValor), 'Valor do contato nao pode subir com o erro').toBeLessThanOrEqual(1);
+  expect(Math.abs((await relTop(tipo, contactRow(page, 1))) - cTipo), 'Tipo do contato nao pode se mover com o erro').toBeLessThanOrEqual(1);
+  expect(Math.abs((await relTop(confirmarC, contactRow(page, 1))) - cBtn), 'Confirmar nao pode se mover com o erro').toBeLessThanOrEqual(1);
+
+  await expandIfClosed(page, /Endereços \(/);
+  const cep = page.getByLabel('CEP do endereço 1 *');
+  const numero = page.getByLabel('Número do endereço 1 *');
+  const buscar = addressRow(page, 1).getByRole('button', { name: 'Buscar' });
+  const eCep = await relTop(cep, addressRow(page, 1));
+  const eNum = await relTop(numero, addressRow(page, 1));
+  const eBuscar = await relTop(buscar, addressRow(page, 1));
+  await addressRow(page, 1).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(addressRow(page, 1).getByText('Informe um CEP válido com 8 dígitos.')).toBeVisible();
+  await expect(addressRow(page, 1).getByText('Informe o número.')).toBeVisible();
+  expect(Math.abs((await relTop(cep, addressRow(page, 1))) - eCep), 'CEP nao pode subir com o erro').toBeLessThanOrEqual(1);
+  expect(Math.abs((await relTop(numero, addressRow(page, 1))) - eNum), 'Numero nao pode subir com o erro').toBeLessThanOrEqual(1);
+  expect(Math.abs((await relTop(buscar, addressRow(page, 1))) - eBuscar), 'Buscar nao pode se mover com o erro').toBeLessThanOrEqual(1);
+  await expectClean(w);
+});
+
+/* IMP-036 (toast): com nome longo + rótulo longo, o texto não pode ser espremido ao lado
+   do botão de ação — a ação vai p/ a linha de baixo (container do toast tem máx. 360px). */
+test('13. toast com acao em viewport estreita: texto largo e acao na linha de baixo', async ({ page }) => {
+  const w = watch(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    (window as any).Efeitos.avisar('Pessoa “Edmundo Jesus Santos Junior” excluída com sucesso.', {
+      tipo: 'ok',
+      tempo: 60000,
+      acao: { rotulo: 'Restaurar em Auditoria', aoClicar: () => {} },
+    });
+  });
+  const aviso = page.locator('.ef-aviso').first();
+  await expect(aviso).toBeVisible();
+  await aviso.hover();
+  const texto = await aviso.locator('.ef-aviso-texto').boundingBox();
+  const acao = await aviso.getByRole('button', { name: 'Restaurar em Auditoria' }).boundingBox();
+  expect(texto, 'boundingBox do texto').not.toBeNull();
+  expect(acao, 'boundingBox da ação').not.toBeNull();
+  expect(texto!.width, 'texto nao pode ficar espremido ao lado da acao').toBeGreaterThan(140);
+  expect(acao!.y, 'acao deve estar abaixo do texto').toBeGreaterThanOrEqual(texto!.y + texto!.height - 1);
+  await expectClean(w);
+});
+
+/* IMP-036: Buscar CEP exige CEP válido E número — sem os dois, nenhuma requisição sai. */
+test('14. Buscar CEP sem numero nao busca; com CEP+numero busca e preenche', async ({ page }) => {
+  const w = watch(page);
+  let viaCepHits = 0;
+  await page.route('**/viacep.com.br/**', async (route) => {
+    viaCepHits += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        cep: '01310-100', logradouro: 'Avenida Paulista', bairro: 'Bela Vista', localidade: 'São Paulo', uf: 'SP',
+      }),
+    });
+  });
+  await openNewPerson(page);
+  await expandIfClosed(page, /Endereços \(/);
+  const buscar = addressRow(page, 1).getByRole('button', { name: 'Buscar CEP' });
+
+  // Sem CEP e sem número: os dois erros aparecem e nada é buscado.
+  await buscar.click();
+  await expect(addressRow(page, 1).getByText('Informe um CEP válido com 8 dígitos.')).toBeVisible();
+  await expect(addressRow(page, 1).getByText('Informe o número.')).toBeVisible();
+  expect(viaCepHits, 'sem CEP+numero nenhuma busca pode disparar').toBe(0);
+
+  // CEP válido, número vazio: só o erro do número; busca continua bloqueada.
+  await page.getByLabel('CEP do endereço 1 *').fill('01310100');
+  await buscar.click();
+  await expect(addressRow(page, 1).getByText('Informe o número.')).toBeVisible();
+  expect(viaCepHits, 'sem numero a busca continua bloqueada').toBe(0);
+
+  // CEP + número: busca e preenche logradouro/bairro/cidade/UF.
+  await page.getByLabel('Número do endereço 1 *').fill('1000');
+  await buscar.click();
+  await expect(page.getByLabel('Logradouro do endereço 1 *')).toHaveValue('Avenida Paulista');
+  await expect(page.getByLabel('Bairro do endereço 1 *')).toHaveValue('Bela Vista');
+  await expect(page.getByLabel('Cidade do endereço 1 *')).toHaveValue('São Paulo');
+  await expect(page.getByLabel('UF do endereço 1 *')).toHaveValue('SP');
+  expect(viaCepHits).toBe(1);
+  await expectClean(w);
+});
+
+/* IMP-037: cabeçalho da História comprimido — sem overflow horizontal e chevron na 1ª linha do título. */
+test('15. cabecalho da auditoria comprimido: sem overflow e chevron alinhado ao topo', async ({ page }) => {
+  const w = watch(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  const trigger = page.locator('#audit-history-panel .accordion__trigger').first();
+  await expect(trigger).toBeVisible();
+  const titulo = trigger.locator('> span').first();
+  const chevron = trigger.locator('.accordion__chevron');
+  const tBox = await titulo.boundingBox();
+  const cBox = await chevron.boundingBox();
+  expect(tBox, 'boundingBox do titulo').not.toBeNull();
+  expect(cBox, 'boundingBox do chevron').not.toBeNull();
+  expect(Math.abs(cBox!.y - tBox!.y), 'chevron deve ancorar na 1a linha do titulo').toBeLessThanOrEqual(2);
+  const overflow = await trigger.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow, 'trigger sem overflow horizontal').toBeLessThanOrEqual(1);
+  const docOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(docOverflow, 'pagina sem overflow horizontal a 320px').toBeLessThanOrEqual(1);
+  await expectClean(w);
+});

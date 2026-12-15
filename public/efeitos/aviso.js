@@ -25,6 +25,7 @@
 .ef-aviso-acao { flex: none; background: none; border: 0; padding: 6px 4px; min-height: 44px; font: inherit; font-weight: 700; color: var(--ef-cor); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .ef-aviso-acao:focus-visible { outline: 2px solid var(--ef-cor); }
 .ef-aviso-tempo { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--ef-cor); opacity: .75; transform-origin: 0 50%; }
+.ef-aviso { flex-wrap: wrap; align-items: flex-start; } .ef-aviso-fechar { order: 3; } .ef-aviso-acao { order: 4; flex: 1 1 100%; text-align: right; }
 @media (max-width: 480px) { .ef-avisos { left: 12px; right: 12px; bottom: 12px; width: auto; } }`;
     document.head.append(s);
   }

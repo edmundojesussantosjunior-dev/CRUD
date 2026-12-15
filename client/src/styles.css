@@ -247,11 +247,13 @@ input:disabled, select:disabled, textarea:disabled {
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field label, .field__label-spacer { font-weight: 600; font-size: 13.5px; min-height: 20px; }
 .field--grow { flex: 1; }
-.field--action { justify-content: flex-end; }
 
 .grid { display: grid; gap: 12px; }
 .grid--2 { grid-template-columns: 1fr 1fr; }
-.grid--city-state { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+/* IMP-036: Cidade e UF na mesma linha dentro da coluna da direita; UF dimensionada a 5 caracteres (+ padding/seta). */
+.address-city-state { display: grid; grid-template-columns: minmax(0, 1fr) calc(5ch + 36px); gap: 12px; min-width: 0; }
+/* IMP-036: a UF a 5 caracteres quebra o erro em 2 linhas — reserva as 2 p/ zerar o shift. */
+.address-city-state .field:last-child .field__error { min-height: calc(1.35em * 2); }
 /* Toolbar / tabela / paginação */
 .toolbar {
   display: flex;
@@ -402,6 +404,8 @@ input:disabled, select:disabled, textarea:disabled {
   cursor: pointer;
   text-align: left;
 }
+/* IMP-037: título do acordeão encolhe e quebra limpo ao comprimir (sem empurrar o chevron). */
+.accordion__title { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
 .accordion__count { color: var(--ink-soft); font-weight: 600; }
 .accordion__badge {
   display: inline-block;
@@ -443,7 +447,9 @@ input:disabled, select:disabled, textarea:disabled {
 .form-required-legend { margin: 0 0 4px; font-size: 13px; color: var(--ink-soft); }
 .field__read-only { font: inherit; color: var(--ink); min-height: 40px; display: flex; align-items: center; margin: 0; padding-inline-start: 10px; }
 
-.field__error { margin: 0; color: var(--error-ink); font-size: 13px; font-weight: 600; }
+/* IMP-035: slot do erro sempre ocupa 1 linha (vazio = visibility:hidden) p/ não deslocar o campo. */
+.field__error { margin: 0; color: var(--error-ink); font-size: 13px; font-weight: 600; line-height: 1.35; min-height: 1.35em; }
+.field__error--empty { visibility: hidden; }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
   border-color: var(--error-border);
 }
@@ -461,22 +467,38 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .row-chip--saved { background: var(--success-bg); border-color: var(--success-border); color: var(--dark-green); }
 .row-chip--pending { background: #ffffff; border-color: var(--amber); color: var(--amber); }
 .row-chip--neutral { background: var(--surface); border-color: var(--border-strong); color: var(--ink-soft); }
-.accordion__chevron { color: var(--ink-soft); }
+/* IMP-037: chevron ancorado na 1ª linha do título (não flutua no meio quando o título quebra). */
+.accordion__chevron { flex: none; align-self: flex-start; color: var(--ink-soft); }
 .accordion__panel { padding: 14px; }
 
 .row-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
 
+/* IMP-035/036: grade com áreas — erro cresce p/ baixo sem subir rótulo/input; ao comprimir,
+   as ações descem p/ linha própria inteira (sem gap fantasma do offset). */
 .contact-row {
-  display: flex;
+  display: grid;
   gap: 12px;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  grid-template-columns: 200px minmax(0, 1fr) auto;
+  grid-template-areas: "tipo valor acoes";
+  align-items: start;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px;
   background: var(--surface-alt);
 }
-.contact-row .field:first-child { flex: 0 1 200px; }
+.contact-row > .field:first-child { grid-area: tipo; }
+.contact-row > .field--grow { grid-area: valor; }
+.contact-row > .row-actions { grid-area: acoes; }
+/* IMP-035: botões descem rótulo (20px) + gap (4px) p/ alinhar com os inputs, não com os rótulos. */
+@media (min-width: 901px) {
+  .contact-row > .row-actions { margin-top: 24px; }
+}
+@media (max-width: 900px) {
+  .contact-row {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-areas: "tipo valor" "acoes acoes";
+  }
+}
 
 .address-row {
   border: 1px solid var(--border);
@@ -488,12 +510,23 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   flex-direction: column;
   gap: 12px;
 }
+/* IMP-035: align-items pelo topo (era `end`, que subia CEP/Número quando o erro aparecia).
+   IMP-036: só CEP/Número — os botões da linha foram p/ .address-actions, depois da UF. */
 .address-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr auto auto;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
-  align-items: end;
+  align-items: start;
 }
+.address-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.address-actions .row-chip { margin-inline-start: auto; }
+/* IMP-036: lupa do "Buscar CEP" alinhada à linha de texto do botão. */
+.address-actions .btn svg { vertical-align: -3px; margin-right: 6px; }
 
 .form-footer {
   display: flex;
@@ -554,9 +587,9 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   align-items: baseline;
   margin-bottom: 4px;
 }
-.timeline__chapter-head time { color: var(--ink-soft); font-size: 13px; }
+.timeline__chapter-head time { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
 .audit-fields { margin: 0; padding-left: 18px; }
-.audit-fields li { margin: 2px 0; }
+.audit-fields li { margin: 2px 0; overflow-wrap: break-word; }
 /* IMP-022(1): registros filhos (Pessoa primeiro) dentro do grupo por operação+pessoa. */
 .audit-record { margin-top: 6px; }
 .audit-record__label { margin: 0 0 2px; font-weight: 650; font-size: 13.5px; color: var(--ink-soft); }
@@ -694,10 +727,14 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 
 /* Responsivo: até 320px os grids empilham */
 @media (max-width: 720px) {
-  .grid--2,
-  .grid--city-state { grid-template-columns: 1fr; }
+  .grid--2 { grid-template-columns: 1fr; }
+  .address-city-state { grid-template-columns: 1fr; }
   .address-grid { grid-template-columns: 1fr; }
-  .contact-row .field:first-child { flex: 1 1 100%; }
+  /* IMP-036: contato empilhado em 1 coluna (Tipo / Valor / ações). */
+  .contact-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "tipo" "valor" "acoes";
+  }
   .toolbar { flex-direction: column; align-items: stretch; }
   .app { padding: 0 10px 40px; }
   .app-header { margin: 0 -10px 0; padding: 14px 16px 12px; }

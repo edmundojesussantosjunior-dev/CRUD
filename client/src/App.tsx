@@ -152,7 +152,7 @@ function Accordion({ id, title, count, badge, defaultOpen = false, open: control
           aria-controls={panelId}
           onClick={toggle}
         >
-          <span>
+          <span className="accordion__title">
             {title}
             {count != null ? <span className="accordion__count"> ({count})</span> : null}
             {badge ? (
@@ -883,13 +883,19 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     fieldErrorFor(fieldId)
       ? { 'aria-invalid': true as const, 'aria-describedby': `${fieldId}-error` }
       : { 'aria-invalid': undefined, 'aria-describedby': undefined };
+  /* IMP-035: o slot do erro é sempre renderizado (vazio = invisível, mas ocupando
+     a altura de 1 linha via CSS) para o erro não empurrar o campo ao aparecer. */
   const fieldErrorText = (fieldId: string) => {
     const err = fieldErrorFor(fieldId);
-    return err ? (
-      <p id={`${fieldId}-error`} className="field__error">
-        {err.message}
+    return (
+      <p
+        id={`${fieldId}-error`}
+        className={`field__error${err ? '' : ' field__error--empty'}`}
+        aria-hidden={err ? undefined : true}
+      >
+        {err?.message ?? ''}
       </p>
-    ) : null;
+    );
   };
 
   /* Esc + trap de Tab + retorno de foco do modal de descarte: useModalFocusTrap (IMP-014/F12). */
@@ -941,15 +947,20 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
   };
 
   const searchCep = async (row: AddressRow) => {
+    /* IMP-036: resultado assertivo exige CEP válido E número preenchido — sem os dois,
+       a busca nem dispara; cada pré-condição faltante vira erro inline no seu campo. */
     const cep = phoneDigits(row.zipCode);
+    const prereqErrors: FormFieldError[] = [];
     if (cep.length !== 8) {
-      const fieldId = `address-zip-${row.key}`;
       const zipError = validateAddressFields(row).find((e) => e.field === 'zipCode');
-      if (zipError) {
-        const fieldErr: FormFieldError = { fieldId, section: 'addresses', message: zipError.message };
-        replaceFieldErrors([fieldErr], [fieldId]);
-        scheduleFocusError(fieldErr);
-      }
+      if (zipError)
+        prereqErrors.push({ fieldId: `address-zip-${row.key}`, section: 'addresses', message: zipError.message });
+    }
+    if (!row.number.trim())
+      prereqErrors.push({ fieldId: `address-number-${row.key}`, section: 'addresses', message: 'Informe o número.' });
+    if (prereqErrors.length > 0) {
+      replaceFieldErrors(prereqErrors, addressFieldIds(row.key));
+      scheduleFocusError(prereqErrors[0]);
       return;
     }
     /* R2 (a): iniciar a busca emite um novo token para a linha, invalidando
@@ -1395,47 +1406,6 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
                   />
                   {fieldErrorText(`address-number-${row.key}`)}
                 </div>
-                <div className="field field--action">
-                  <span className="field__label-spacer" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="btn btn--secondary"
-                    disabled={row.searching || row.saved}
-                    onClick={() => void searchCep(row)}
-                  >
-                    {row.searching ? 'Buscando...' : 'Buscar'}
-                  </button>
-                </div>
-                <div className="field field--action">
-                  <span className="field__label-spacer" aria-hidden="true" />
-                  <span className="row-actions">
-                    <span
-                      className={`row-chip ${
-                        row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
-                      }`}
-                    >
-                      {row.saved
-                        ? 'Confirmado nesta tela'
-                        : row.touched
-                          ? 'Falta confirmar'
-                          : 'Aguardando preenchimento'}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn--secondary"
-                      onClick={() => (row.saved ? patchAddress(row.key, { saved: false }) : saveAddressRow(row, i))}
-                    >
-                      {row.saved ? 'Editar' : 'Confirmar'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--danger-ghost"
-                      onClick={() => removeAddressRow(row, i)}
-                    >
-                      Remover
-                    </button>
-                  </span>
-                </div>
               </div>
               <div className="grid grid--2">
                 <div className="field">
@@ -1479,44 +1449,101 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
                   />
                   {fieldErrorText(`address-neighborhood-${row.key}`)}
                 </div>
-                <div className="grid grid--city-state">
-                  <div className="field">
-                    <label htmlFor={`address-city-${row.key}`}>Cidade *</label>
-                    <input
-                      id={`address-city-${row.key}`}
-                      aria-label={`Cidade do endereço ${i + 1} *`}
-                      required
-                      aria-required="true"
-                      type="text"
-                      value={row.city}
-                      {...fieldProps(`address-city-${row.key}`)}
-                      disabled={row.saved}
-                      onChange={(e) => patchAddress(row.key, { city: e.target.value })}
-                    />
-                    {fieldErrorText(`address-city-${row.key}`)}
-                  </div>
-                  <div className="field">
-                    <label htmlFor={`address-state-${row.key}`}>UF *</label>
-                    <select
-                      id={`address-state-${row.key}`}
-                      aria-label={`UF do endereço ${i + 1} *`}
-                      required
-                      aria-required="true"
-                      value={row.state}
-                      {...fieldProps(`address-state-${row.key}`)}
-                      disabled={row.saved}
-                      onChange={(e) => patchAddress(row.key, { state: e.target.value.toUpperCase() })}
-                    >
-                      <option value="">Selecione</option>
-                      {BRAZIL_UFS.map((uf) => (
-                        <option key={uf} value={uf}>
-                          {uf}
-                        </option>
-                      ))}
-                    </select>
-                    {fieldErrorText(`address-state-${row.key}`)}
-                  </div>
+                {/* IMP-036: 7 campos em 2 colunas — Cidade e UF dividem a coluna da direita, na mesma linha. */}
+                <div className="address-city-state">
+                <div className="field">
+                  <label htmlFor={`address-city-${row.key}`}>Cidade *</label>
+                  <input
+                    id={`address-city-${row.key}`}
+                    aria-label={`Cidade do endereço ${i + 1} *`}
+                    required
+                    aria-required="true"
+                    type="text"
+                    value={row.city}
+                    {...fieldProps(`address-city-${row.key}`)}
+                    disabled={row.saved}
+                    onChange={(e) => patchAddress(row.key, { city: e.target.value })}
+                  />
+                  {fieldErrorText(`address-city-${row.key}`)}
                 </div>
+                <div className="field">
+                  <label htmlFor={`address-state-${row.key}`}>UF *</label>
+                  <select
+                    id={`address-state-${row.key}`}
+                    aria-label={`UF do endereço ${i + 1} *`}
+                    required
+                    aria-required="true"
+                    value={row.state}
+                    {...fieldProps(`address-state-${row.key}`)}
+                    disabled={row.saved}
+                    onChange={(e) => patchAddress(row.key, { state: e.target.value.toUpperCase() })}
+                  >
+                    <option value="">Selecione</option>
+                    {BRAZIL_UFS.map((uf) => (
+                      <option key={uf} value={uf}>
+                        {uf}
+                      </option>
+                    ))}
+                  </select>
+                  {fieldErrorText(`address-state-${row.key}`)}
+                </div>
+                </div>
+              </div>
+              {/* IMP-036: ações da linha DEPOIS da UF — botões no meio do formulário não fazem sentido (pedido do dono). */}
+              <div className="address-actions">
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  title="Busca pelo CEP informado (requer CEP válido e número preenchido) e preenche logradouro, bairro, cidade e UF"
+                  disabled={row.searching || row.saved}
+                  onClick={() => void searchCep(row)}
+                >
+                  {row.searching ? (
+                    'Buscando...'
+                  ) : (
+                    <>
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="m20 20-3.5-3.5" />
+                      </svg>
+                      Buscar CEP
+                    </>
+                  )}
+                </button>
+                <span
+                  className={`row-chip ${
+                    row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
+                  }`}
+                >
+                  {row.saved
+                    ? 'Confirmado nesta tela'
+                    : row.touched
+                      ? 'Falta confirmar'
+                      : 'Aguardando preenchimento'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => (row.saved ? patchAddress(row.key, { saved: false }) : saveAddressRow(row, i))}
+                >
+                  {row.saved ? 'Editar' : 'Confirmar'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  onClick={() => removeAddressRow(row, i)}
+                >
+                  Remover
+                </button>
               </div>
             </fieldset>
           ))}
