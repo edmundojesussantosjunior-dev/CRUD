@@ -1,0 +1,102 @@
+{
+  "title": "Pick a look for Cadastro de Pessoas",
+  "question": "Another hand, no steer. Choose the look for your people registry.",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "Shipping label",
+      "kicker": "THE ROLL",
+      "lineage": "parcel shipping labels",
+      "thesis": "Like the label on a parcel: boxed segments and a tracking number for everything.",
+      "palette": ["#ffffff", "#171c24", "#1f4e73", "#a03a28"],
+      "materials": ["label stock", "stamped ink"],
+      "viewport": "A white label sheet: header strip, segmented people table, tracking footer with counts.",
+      "risk": "Parcel styling can feel playful if the metaphor is taken literally.",
+      "raised": [
+        { "from": "pop-culture-shelf-streaming-title-card-wall", "raise": "The focused segment reveals its detail; the rest of the sheet quiets." },
+        { "from": "aww2-zoo-gardens-guide-map", "raise": "One dominant area owns the screen; ground shifts divide it, boxes don't." },
+        { "from": "operate-b-exposure-record-zone-sheets", "raise": "Provisional states hatch — pattern, never colour alone." }
+      ],
+      "comp": ".impeccable/mocks/decision/assigned-r2.png",
+      "html": ".impeccable/mocks/decision/assigned-r2.html"
+    },
+    {
+      "id": "pick",
+      "kind": "pick",
+      "label": "Kitchen ticket",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "counter order tickets",
+      "thesis": "Like a kitchen ticket: lines added in order, checked off when settled.",
+      "palette": ["#ffffff", "#1c1c1c", "#9c3622", "#2456a6"],
+      "materials": ["thermal paper", "pen checks"],
+      "viewport": "A narrow ticket of people, each line checked or still open.",
+      "risk": "Taken literally it becomes a costume; the familiarity is the risk.",
+      "comp": ".impeccable/mocks/decision/pick-r2.png",
+      "html": ".impeccable/mocks/decision/pick-r2.html"
+    },
+    {
+      "id": "challenger-streaming",
+      "kind": "challenger",
+      "catalogId": "pop-culture-shelf-streaming-title-card-wall",
+      "label": "Streaming wall",
+      "verdict": "declined",
+      "lineage": "streaming catalog rows",
+      "thesis": "Like a streaming app: rows of tiles, the focused one grows.",
+      "palette": ["#14161a", "#e8eaf0", "#3b82f6"],
+      "materials": ["poster tiles", "deep ground"],
+      "viewport": "Rows of tiles scrolling sideways, one lifting as you land on it.",
+      "case": "The dark ground conflicts with the light-theme commitment; people are not posters.",
+      "kept": "Focus reveals detail while the rest quiets.",
+      "risk": "A dark wall where a sober desk sheet belongs.",
+      "hero": "https://impeccable.style/worlds/cards/pop-culture-shelf-streaming-title-card-wall-hero.webp"
+    },
+    {
+      "id": "challenger-zoo",
+      "kind": "challenger",
+      "catalogId": "aww2-zoo-gardens-guide-map",
+      "label": "Zoo guide map",
+      "verdict": "declined",
+      "lineage": "printed park guide maps",
+      "thesis": "Like a park guide map: colour lobes divided by their edges.",
+      "palette": ["#f5f1e4", "#8ed462", "#2c2e2a"],
+      "materials": ["flat colour lobes", "capsule chips"],
+      "viewport": "One swelling colour area owning the screen, edges doing the dividing.",
+      "case": "Playful lobes and overshoot motion fight a sober working screen.",
+      "kept": "One dominant area; boundaries by ground, not boxes.",
+      "risk": "Cartoon map where a registry sheet belongs.",
+      "hero": "https://impeccable.style/worlds/cards/aww2-zoo-gardens-guide-map-hero.webp"
+    },
+    {
+      "id": "challenger-exposure",
+      "kind": "challenger",
+      "catalogId": "operate-b-exposure-record-zone-sheets",
+      "label": "Darkroom record card",
+      "verdict": "declined",
+      "lineage": "printer's exposure records",
+      "thesis": "Like a darkroom record card: translucent sheets over a stepped ramp.",
+      "palette": ["#e9e9e7", "#232323", "#c2187a"],
+      "materials": ["translucent sheets", "zone ramp"],
+      "viewport": "Overlapping squared sheets, hatching marking load and conflict.",
+      "case": "Overlapping sheets and darkroom craft hide the task behind the tool.",
+      "kept": "Conflict hatches — pattern, never colour alone.",
+      "risk": "An instrument costume on a working screen.",
+      "hero": "https://impeccable.style/worlds/cards/operate-b-exposure-record-zone-sheets-hero.webp"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code", "toggle": true },
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "The usual",
+    "thesis": "The standard admin screen: plain table, one blue button.",
+    "palette": ["#ffffff", "#1d2129", "#2563eb", "#8a8a86"],
+    "materials": ["standard components", "clean grid"],
+    "viewport": "Tabs over a plain table — the arrangement everyone ships.",
+    "risk": "Indistinguishable from any other registry by design.",
+    "comp": ".impeccable/mocks/decision/canon-r2.png",
+    "html": ".impeccable/mocks/decision/canon-r2.html"
+  },
+  "steer": true
+}

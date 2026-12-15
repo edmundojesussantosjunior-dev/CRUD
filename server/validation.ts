@@ -1,0 +1,263 @@
+import { pad2, todayLocalIso } from "./db.js";
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const UFS = [
+  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG",
+  "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+];
+
+export interface CanonicalContact {
+  id?: number;
+  type: string;
+  formattedValue: string;
+  digitsValue: string | null;
+}
+
+export interface CanonicalAddress {
+  id?: number;
+  zipCode: string;
+  street: string;
+  number: string;
+  complement: string | null;
+  neighborhood: string;
+  city: string;
+  state: string;
+}
+
+export interface CanonicalPerson {
+  name: string;
+  cpfDigits: string;
+  birthDate: string;
+  additionalInfo: string | null;
+  contacts: CanonicalContact[];
+  addresses: CanonicalAddress[];
+}
+
+type Obj = Record<string, unknown>;
+
+function isObj(v: unknown): v is Obj {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asString(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return String(v);
+  return null;
+}
+
+function requiredTrimmed(v: unknown, message: string): string {
+  const s = asString(v);
+  if (s === null || s.trim() === "") throw new HttpError(400, message);
+  return s.trim();
+}
+
+export function normalizeText(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function validateCpf(raw: unknown): string {
+  const s = asString(raw);
+  if (s === null || s.trim() === "") throw new HttpError(400, "CPF é obrigatório.");
+  const trimmed = s.trim();
+  if (!/^[0-9.\-\s]+$/.test(trimmed)) throw new HttpError(400, "CPF inválido.");
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length !== 11) throw new HttpError(400, "CPF deve ter 11 dígitos.");
+  if (/^(\d)\1{10}$/.test(digits)) throw new HttpError(400, "CPF inválido.");
+  const calc = (base: string, weightsFrom: number): number => {
+    let sum = 0;
+    for (let i = 0; i < base.length; i++) sum += Number(base[i]) * (weightsFrom - i);
+    const rem = sum % 11;
+    return rem < 2 ? 0 : 11 - rem;
+  };
+  const d1 = calc(digits.slice(0, 9), 10);
+  const d2 = calc(digits.slice(0, 10), 11);
+  if (d1 !== Number(digits[9]) || d2 !== Number(digits[10])) {
+    throw new HttpError(400, "CPF inválido.");
+  }
+  return digits;
+}
+
+export function parseBirthDate(raw: unknown): string {
+  const s = asString(raw);
+  if (s === null || s.trim() === "") throw new HttpError(400, "Data de nascimento é obrigatória.");
+  const t = s.trim();
+  let y = 0, mo = 0, d = 0;
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (m) {
+    y = Number(m[1]); mo = Number(m[2]); d = Number(m[3]);
+  } else {
+    m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);
+    if (!m) throw new HttpError(400, "Data de nascimento inválida.");
+    d = Number(m[1]); mo = Number(m[2]); y = Number(m[3]);
+  }
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+    throw new HttpError(400, "Data de nascimento inválida.");
+  }
+  const iso = `${y}-${pad2(mo)}-${pad2(d)}`;
+  if (iso > todayLocalIso()) throw new HttpError(400, "Data de nascimento não pode ser futura.");
+  return iso;
+}
+
+const CONTACT_TYPES = new Set(["LandlinePhone", "CellPhone", "Email", "Other"]);
+
+function normalizeContactType(raw: unknown): string {
+  const s = asString(raw);
+  if (s === null || s.trim() === "") throw new HttpError(400, "Tipo de contato é obrigatório.");
+  const t = s.trim();
+  if (CONTACT_TYPES.has(t)) return t;
+  const key = normalizeText(t).replace(/[^a-z]/g, "");
+  if (key === "telefone" || key === "telefonefixo" || key === "fixo" || key === "landlinephone") return "LandlinePhone";
+  if (key === "celular" || key === "cellphone" || key === "telefoneCelular".toLowerCase()) return "CellPhone";
+  if (key === "email") return "Email";
+  if (key === "outro" || key === "other") return "Other";
+  throw new HttpError(400, "Tipo de contato inválido.");
+}
+
+function canonicalPhone(value: unknown, kind: "LandlinePhone" | "CellPhone"): { formatted: string; digits: string } {
+  const s = asString(value);
+  if (s === null || s.trim() === "") throw new HttpError(400, "Telefone é obrigatório.");
+  const raw = s.trim();
+  if (/[A-Za-z]/.test(raw)) throw new HttpError(400, "Telefone inválido.");
+  const digits = raw.replace(/\D/g, "");
+  const expectedNoDdi = kind === "LandlinePhone" ? 10 : 11;
+  const expectedWithDdi = expectedNoDdi + 2;
+  let hasDdi = false;
+  let rest = digits;
+  if (digits.length === expectedWithDdi && digits.startsWith("55")) {
+    hasDdi = true;
+    rest = digits.slice(2);
+  } else if (digits.length !== expectedNoDdi) {
+    throw new HttpError(400, kind === "LandlinePhone" ? "Telefone fixo deve ter DDD + 8 dígitos." : "Celular deve ter DDD + 9 dígitos.");
+  }
+  const ddd = rest.slice(0, 2);
+  const subscriber = rest.slice(2);
+  if (!/^[1-9][0-9]$/.test(ddd)) throw new HttpError(400, "DDD inválido.");
+  if (kind === "CellPhone") {
+    if (subscriber.length !== 9 || !subscriber.startsWith("9")) {
+      throw new HttpError(400, "Celular deve ter DDD + 9 dígitos começando com 9.");
+    }
+    const formattedCore = `(${ddd}) ${subscriber.slice(0, 5)}-${subscriber.slice(5)}`;
+    return { formatted: hasDdi ? `+55 ${formattedCore}` : formattedCore, digits };
+  }
+  if (subscriber.length !== 8) throw new HttpError(400, "Telefone fixo deve ter DDD + 8 dígitos.");
+  const formattedCore = `(${ddd}) ${subscriber.slice(0, 4)}-${subscriber.slice(4)}`;
+  return { formatted: hasDdi ? `+55 ${formattedCore}` : formattedCore, digits };
+}
+
+function validateEmail(value: unknown): string {
+  const s = asString(value);
+  if (s === null || s.trim() === "") throw new HttpError(400, "E-mail é obrigatório.");
+  const t = s.trim();
+  const re = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
+  if (!re.test(t)) throw new HttpError(400, "E-mail inválido.");
+  const domain = t.slice(t.lastIndexOf("@") + 1);
+  const tld = domain.slice(domain.lastIndexOf(".") + 1);
+  if (!/^[A-Za-z]{2,}$/.test(tld)) throw new HttpError(400, "E-mail inválido.");
+  return t;
+}
+
+function parseOptionalId(v: unknown, label: string): number | undefined {
+  if (v === undefined || v === null || v === "") return undefined;
+  const n = typeof v === "number" ? v : Number(String(v).trim());
+  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `${label} inválido.`);
+  return n;
+}
+
+function parseContacts(raw: unknown): CanonicalContact[] {
+  if (!Array.isArray(raw) || raw.length < 1) throw new HttpError(400, "Informe ao menos um contato.");
+  const seen = new Set<number>();
+  return raw.map((item, idx) => {
+    if (!isObj(item)) throw new HttpError(400, "Contato inválido.");
+    const type = normalizeContactType(item.type);
+    const valueRaw = item.value !== undefined && item.value !== null && String(item.value).trim() !== ""
+      ? item.value
+      : (item.formattedValue ?? item.value);
+    let formattedValue: string;
+    let digitsValue: string | null;
+    if (type === "LandlinePhone" || type === "CellPhone") {
+      const c = canonicalPhone(valueRaw, type);
+      formattedValue = c.formatted;
+      digitsValue = c.digits;
+    } else if (type === "Email") {
+      formattedValue = validateEmail(valueRaw);
+      digitsValue = null;
+    } else {
+      formattedValue = requiredTrimmed(valueRaw, "Contato (Outro) não pode ser vazio.");
+      digitsValue = null;
+    }
+    const id = parseOptionalId(item.id, "Contato");
+    if (id !== undefined) {
+      if (seen.has(id)) throw new HttpError(400, "Contato duplicado no envio.");
+      seen.add(id);
+    }
+    void idx;
+    return { id, type, formattedValue, digitsValue };
+  });
+}
+
+function parseAddresses(raw: unknown): CanonicalAddress[] {
+  if (!Array.isArray(raw) || raw.length < 1) throw new HttpError(400, "Informe ao menos um endereço.");
+  const seen = new Set<number>();
+  return raw.map((item) => {
+    if (!isObj(item)) throw new HttpError(400, "Endereço inválido.");
+    const zipRaw = asString(item.zipCode);
+    if (zipRaw === null || zipRaw.trim() === "") throw new HttpError(400, "CEP é obrigatório.");
+    const zip = zipRaw.replace(/\D/g, "");
+    if (zip.length !== 8) throw new HttpError(400, "CEP deve ter 8 dígitos.");
+    const stateRaw = requiredTrimmed(item.state, "UF é obrigatória.");
+    const state = stateRaw.toUpperCase();
+    if (!UFS.includes(state)) throw new HttpError(400, "UF inválida.");
+    const id = parseOptionalId(item.id, "Endereço");
+    if (id !== undefined) {
+      if (seen.has(id)) throw new HttpError(400, "Endereço duplicado no envio.");
+      seen.add(id);
+    }
+    const complementRaw = asString(item.complement);
+    const complement = complementRaw === null || complementRaw.trim() === "" ? null : complementRaw.trim();
+    void complement;
+    return {
+      id,
+      zipCode: zip,
+      street: requiredTrimmed(item.street, "Logradouro é obrigatório."),
+      number: requiredTrimmed(item.number, "Número é obrigatório."),
+      complement,
+      neighborhood: requiredTrimmed(item.neighborhood, "Bairro é obrigatório."),
+      city: requiredTrimmed(item.city, "Cidade é obrigatória."),
+      state,
+    };
+  });
+}
+
+export function parsePersonPayload(body: unknown): CanonicalPerson {
+  if (!isObj(body)) throw new HttpError(400, "Dados inválidos.");
+  const name = requiredTrimmed(body.name, "Nome é obrigatório.");
+  const cpfDigits = validateCpf(body.cpf);
+  const birthDate = parseBirthDate(body.birthDate);
+  let additionalInfo: string | null = null;
+  if (body.additionalInfo !== undefined && body.additionalInfo !== null) {
+    const s = asString(body.additionalInfo);
+    if (s === null) throw new HttpError(400, "Informações adicionais inválidas.");
+    additionalInfo = s.trim() === "" ? null : s;
+  }
+  return {
+    name,
+    cpfDigits,
+    birthDate,
+    additionalInfo,
+    contacts: parseContacts(body.contacts),
+    addresses: parseAddresses(body.addresses),
+  };
+}

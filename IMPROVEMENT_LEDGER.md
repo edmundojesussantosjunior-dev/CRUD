@@ -1,0 +1,599 @@
+# IMPROVEMENT_LEDGER
+
+## RUN-20261214-cadastro-pessoas
+
+- **Estado:** CONCLUÍDA_COM_DEFERRED
+- **Abertura:** 2026-12-14 16:40:56
+- **Encerramento:** 2026-12-14 17:07:29
+- **Coordenadora:** sessão principal (única escritora deste Ledger)
+- **Projeto:** sistema web local de cadastro de pessoas — TypeScript + SQLite, em `C:\CRUD`
+- **Skill auto-evolutiva:** `C:\CRUD\skill\SKILL.md` (atualizada pela coordenadora a cada retorno)
+
+### Passo 0 — grill-me
+
+- Entrevista de definição concluída em 2026-12-14, uma pergunta por vez (Q1–Q86).
+- Definição consolidada apresentada e **confirmada pelo usuário na Q87**.
+- Nenhuma fase de execução começou antes dessa confirmação.
+
+### Fontes lidas pela coordenadora (ordem da skill-mãe)
+
+1. `C:\Templates\skill.md` — lida integralmente.
+2. `C:\Templates\MULTIAGENT_IMPROVEMENT_PROTOCOL.md` — lida integralmente.
+3. Planejar tarefa — lida após a confirmação do Passo 0.
+4. Executar tarefa — lida após a confirmação do Passo 0.
+5. Verificar e entregar — lida após a confirmação do Passo 0.
+
+### Limitações registradas
+
+- `C:\Templates\templates\ledger.md` e `templates\delegation-prompts.md` **não existem** no ambiente; o formato deste Ledger preserva o protocolo (§3) e a skill-mãe (§2).
+- Ambiente verificado em 2026-12-14 16:40:56: Node `v24.22.3`, npm `11.19.1`, `C:\CRUD` vazio antes desta run.
+
+### Critérios gerais de aceitação (verificáveis)
+
+- CP-01: CRUD básico local/mono-usuário em `C:\CRUD`: lista ativa paginada (10/página), busca única instantânea nome/CPF, ordenação A–Z.
+- CP-02: Formulário em 4 accordions independentes (Dados pessoais, Contatos, Endereços, Informações adicionais); novo abre só Dados pessoais; edição abre todos.
+- CP-03: Contatos 1:N com tipos Telefone(fixo)/Celular/E-mail/Outro, Celular preselecionado, textbox único, colunas numérica+formatada para telefones, mínimo 1 válido e linha salva.
+- CP-04: Endereços 1:N com grid CEP/número/Buscar, ViaCEP somente por clique, fallback manual editável, mínimo 1 válido, complemento único opcional.
+- CP-05: Salvar/Editar por linha em contatos e endereços; linha só trava válida; Salvar principal exige todas as linhas presentes salvas; gravação só no Salvar principal.
+- CP-06: CPF estrito e único no banco inteiro (inclusive soft-deleted); nascimento obrigatório não futuro; idade calculada, nunca gravada.
+- CP-07: Soft delete com `IsDeleted`, cascata para filhos ativos, proveniência individual×cascata, restauração total depois individual, CPF excluído reservado.
+- CP-08: Auditoria append-only por campo (inserir/atualizar/soft delete/restaurar), 5 accordions abertos, agrupada por operação/registro, mais recente primeiro, sem filtro/paginação.
+- CP-09: Todos os alertas em toasts semânticos 20% maiores que o toast-base; sucesso ~5s, erro/aviso manual.
+- CP-10: Schema em inglês PascalCase (`Persons`, `Contacts`, `Addresses`, `AuditLogs`); SQLite em `C:\CRUD\database.sqlite`.
+- CP-11: Visual administrativo sóbrio, tema claro único, responsivo a 320px, acessibilidade AA verificável.
+- CP-12: Typecheck/build verdes; evidência medida por executor e revisor independente antes de qualquer `VERIFIED`.
+
+### Frentes da Fase A (entrega inicial)
+
+| Frente | Escopo | Arquivos autorizados | Instância (sessão) | Estado |
+|---|---|---|---|---|
+| A1-Scaffold/API | package/configs + servidor Node/TypeScript + SQLite + auditoria backend | `package.json`, `tsconfig*.json`, `vite.config.ts`, `index.html`, `server/**`, `.gitignore` | `ses_d89ebfbf4ffev2zw11Ok1Pelw7` | VALIDADA (revisor Entrega 2: PASS) |
+| A2-ClientLib | tipos, formatação, validações e cliente API | `client/src/lib/**` | `ses_d89ebfbf4ffdhBI6LmbwwG8Nc9` | VALIDADA (revisor Entrega 2: PASS) |
+| A3-ClientUI | telas React: abas, lista, formulário, accordions, auditoria, toasts | `client/src/main.tsx`, `client/src/App.tsx`, `client/src/styles.css` | `ses_d89ebfbf3fferZdMBUihAcBB5T` | VALIDADA (revisor Entrega 2: PASS estático; runtime medido pelo revisor/IMP-003) |
+
+Regras de delegação desta run: microtarefas de cenário único, teto de ~15 minutos cada; estourou/travou → abortar, registrar causa em uma linha e re-fatiar menor. Autor ≠ executor ≠ revisor; coordenadora é a única escritora deste Ledger e da skill auto-evolutiva.
+
+### Fase E — revisão independente
+
+| Papel | Instância (sessão) | Estado |
+|---|---|---|
+| Revisor (Entrega 1, sem evidência dos executores) | `ses_d89e3fd42ffenxlE7Bu6M5xviL` | Entrega 2 registrada em 2026-12-14 16:59:02 — todos os CP PASS com qualificadores; desvios legítimos; nenhum finding novo |
+| Executor IMP-003 + revisor final integrado (Fase F) | `ses_d89dc56a8ffedBM2f2VyetxBYR` | Concluído em 2026-12-14 17:03:54 — critérios 2–5 PASS; critério 1 FAIL parcial (bordas) → IMP-004 |
+| Executor IMP-004 (tokens de borda) | `ses_d89d7f101ffeyobyCastsSJ4Es` | VALIDADA (remedida independente PASS, 2026-12-14 17:07:29) |
+| Revisor IMP-004 (remedida independente) | `ses_d89d607beffevSgzwvjJuA12yJ` | Concluído em 2026-12-14 17:07:29 — VERIFIED recomendado, critérios 1–4 PASS |
+
+### Achados
+
+#### IMP-001 - Restaurações aparecem no histórico em "Atualizações", não nos accordions de restauração
+
+- **Status:** REJECTED
+- **Priority:** LOW
+- **Local:** `client/src/App.tsx:834` (`updates = Update || Restore`); accordions de restauração em 893/918
+- **Impacto:** quem procura o histórico de restauração pelo título do accordion de restauração não o encontra ali; a informação existe, legível, em Atualizações.
+- **Critérios de aceitação:** n/a (rejeitado).
+- **Historico:**
+  - 2026-12-14 16:55:55 - IDENTIFIED (revisor `ses_d89e3fd42ffenxlE7Bu6M5xviL`, Entrega 1) -> REJECTED (coordenadora, triagem): comportamento é decisão confirmada do usuário na Q68 ("restauração aparece em Atualizações como IsDeleted 1=>0") e consta da definição da Q87; os accordions Restaurar total/individual são listas acionáveis de candidatos, não histórico. Sem critério violado.
+
+#### IMP-002 - Toast de informação também fecha em ~5s
+
+- **Status:** DEFERRED
+- **Priority:** LOW
+- **Local:** `client/src/App.tsx:979` (`kind === 'success' || kind === 'info'` → timeout 5000 ms)
+- **Impacto:** baixo e ambíguo — PRODUCT.md só disciplina sucesso (~5s) e erro/aviso (manual); em nenhum fluxo atual da v1 um toast `info` é emitido.
+- **Critérios de aceitação:** n/a enquanto deferido.
+- **Historico:**
+  - 2026-12-14 16:55:55 - IDENTIFIED (revisor, Entrega 1) -> DEFERRED (coordenadora, triagem): premissa adotada registrada como emenda de interpretação do CP-09 — `info` comporta-se como sucesso (auto-fecho ~5s) enquanto não houver fluxo `info` na v1; reabrir se um fluxo `info` real for criado. Motivo do adiamento: nenhum comportamento especificado é violado.
+
+### Evidência declarada (não validada — aguarda revisor independente)
+
+#### A2-ClientLib — executor `ses_d89ebfbf4ffdhBI6LmbwwG8Nc9`, retorno em 2026-12-14 16:46:11
+
+- Arquivos: `client/src/lib/types.ts`, `validation.ts`, `api.ts`, `auditDisplay.ts` (nada fora de `client/src/lib/**`; sem commits).
+- Declarado PASS (estático): tipos completos do contrato (`digitsValue: string | null`), validações CPF/idade/UF/contato/endereço e máscaras conforme PRODUCT.md, wrappers de API lançando `Error` com `{message}`, formatação de auditoria (CPF mascarado, datas DD/MM/AAAA, IsDeleted legível). Mapeia parcialmente para CP-03/CP-04/CP-06/CP-08.
+- Declarado INCONCLUSIVE: smoke executável — `node_modules`/`tsx` ausentes no momento (scaffold A1 em paralelo); revisor deverá executar após deps instaladas.
+- Desvios declarados: `formatAuditValue` sobrecarregado + `formatAuditFieldValue(fieldName, value)` para formatar antigo/novo separadamente; retornos `string | null` documentados em JSDoc; nulabilidades assumidas (`digitsValue`, `origin/personId/oldValue/newValue`, `deletedAt?`); DDI `55` só removido para validação com 12/13 dígitos (não confunde DDD 55 nacional de 11 dígitos).
+- Método declarado: leitura integral do PRODUCT.md + conferência estática; mojibake detectado e corrigido em `validation.ts` durante a revisão do executor (reescrita, regex `[\u0300-\u036f]` íntegra).
+- Triagem da coordenadora: evidência aceita como **declarada**; frente movida para REVIEW_PENDING. Nenhum gate VERIFIED antes de revisor em instância nova medir por conta própria.
+
+#### A1-Scaffold/API — executor `ses_d89ebfbf4ffev2zw11Ok1Pelw7`, retorno em 2026-12-14 16:49:04
+
+- Arquivos: `package.json`, `tsconfig.json`, `tsconfig.client.json`, `tsconfig.server.json`, `vite.config.ts`, `index.html`, `.gitignore`, `server/db.ts`, `server/validation.ts`, `server/index.ts`; gerados: `package-lock.json`, `node_modules/`, `database.sqlite` (só schema, 28672 bytes; nenhuma pessoa de teste).
+- Declarado PASS (API): CP-01 busca normalizada/ordenação/paginação com `GET /api/persons` → 200 `{"total":0,...}` na base vazia; CP-03/CP-04 validações e canonicalizações no servidor; CP-05 persistência só via POST/PUT; CP-06 CPF estrito+único global (409) e sem coluna de idade; CP-07 soft delete em cascata com `DeleteOrigin`/`CascadeGroupId` e restores; CP-08 `AuditLogs` transacional por campo; CP-10 schema PascalCase; CP-12 `npm install` (168 pacotes) e `npm run typecheck` client+server exit 0.
+- Declarado N/A (UI de A3): CP-02, CP-09, CP-11 e as partes visuais de CP-01/03/04/05/08.
+- Limitações declaradas: POST/PUT/DELETE/restores **não exercitados** (só GET, para não deixar teste no banco); `npm run build`/`npm start` não executados; aviso de install-script `esbuild` não aprovado (`allowScripts`) sem impedir typecheck/`vite --version` (vite 7.3.8).
+- Desvios declarados: corpos de sucesso definidos pelo executor (POST 201 pessoa completa; PUT/restores 200 recurso; DELETE 200 `{message,id}`); restaurar pessoa ativa → 400; item não restaurável individualmente → 404; `kind` inválido/JSON malformado → 400; `GET /:id` devolve CPF mascarado e `birthDate` ISO, `AuditLogs` guarda valores legíveis; `AuditLogs.Origin` NULL fora de Delete.
+- Triagem da coordenadora: evidência aceita como **declarada**; frente em REVIEW_PENDING. O revisor independente deverá exercitar as mutações **sem deixar resíduo** no `database.sqlite` entregue (p. ex. preservar/restaurar o arquivo) e rodar build/start — lacuna explícita desta evidência.
+
+#### A3-ClientUI — executor `ses_d89ebfbf3fferZdMBUihAcBB5T`, retorno em 2026-12-14 16:50:49
+
+- Arquivos: `client/src/main.tsx`, `client/src/App.tsx` (~1310 linhas), `client/src/styles.css`; gerado: `dist/**` do `vite build`. Sem commits; lib da A2 não tocada.
+- Declarado PASS (UI, medido estaticamente + tsc/vite): CP-01 lista/busca/paginação/estados vazios; CP-02 accordions e estados iniciais; CP-03 contatos (Celular preselecionado, máscara, Salvar/Editar/Remover); CP-04 grid CEP/Número/Buscar/ações com ViaCEP só por clique e fallback manual; CP-05 travas de linha e Salvar principal; CP-06 CPF/idade na UI (unicidade via 409 do servidor); CP-07 modal de exclusão e restores imediatos; CP-08 auditoria em 5 accordions agrupada por operação/registro; CP-09 toasts com tokens `--toast-*` = `--toast-base-*` × 1,2 em CSS, sucesso ~5s, erro/aviso manual; CP-11 visual sóbrio claro, responsivo 320, foco visível, `tablist` por teclado. CP-10 N/A (A1). CP-12 parcial cliente: `tsc -p tsconfig.client.json` exit 0 e `vite build` exit 0 (32 módulos); build completo do `package.json` não executado.
+- Limitações declaradas: sem E2E em navegador/API real nesta microtarefa — persistência, cascata, ViaCEP real e 409 dependem da integração A1/A2 e da revisão independente. Troca de aba preserva o formulário via painel montado com `hidden`.
+- Desvios declarados: accordion Atualizações inclui `Operation=Restore` (troca de filtro de uma linha se a coordenadora preferir só `Update`); toast `info` fecha em ~5s como sucesso (extrapolação única — PRODUCT.md só fixa sucesso ~5s e erro/aviso manual).
+- Triagem da coordenadora: evidência aceita como **declarada**; frente em REVIEW_PENDING. Runtime real (API+UI+ViaCEP) fica para o revisor independente medir.
+
+### Fase E — Entrega 1 do revisor (registrada antes da revelação das evidências)
+
+Revisor `ses_d89e3fd42ffenxlE7Bu6M5xviL`, conclusão própria registrada em 2026-12-14 16:55:55, **antes** de a coordenadora revelar os relatórios de A1/A2/A3:
+
+- **CP-01 PASS** (API medida; UI estática): 11 pessoas criadas; página 1 com 10 (`Ana Massa01…10`) A–Z, página 2 com 1; busca `jose` sem acento → total 1; busca por dígitos `529982` → total 1. Não medidos: desempate por CPF, busca instantânea visual, retorno à página 1 e recuo de página (só lidos no código).
+- **CP-02 PASS estático**: accordions independentes com `aria-expanded`; novo só Dados pessoais, edição os quatro (`defaultOpen={isEdit}`); sem navegador.
+- **CP-03 PASS**: GET detalhe com os 4 tipos; `LandlinePhone`/`CellPhone` com `FormattedValue`+`DigitsValue`, `Email`/`Other` com `digitsValue=null`; zero contatos → 400; formatos fixo/celular inválidos → 400; UI nasce `CellPhone`, 1 linha vazia, adicionar abaixo.
+- **CP-04 PASS**: zero endereços → 400; UF `XX` → 400; ViaCEP real `01001000` → Praça da Sé/Sé/São Paulo/SP, campos mapeados pela UI; busca só no clique (estático).
+- **CP-05 PASS (API)** + estático (UI): rejeições sem gravação parcial (`total=0`); travar visual não exercitado sem navegador.
+- **CP-06 PASS**: duplicado → 409; inválido/repetido/futuro → 400; CPF excluído seguiu 409; idade ausente do schema/respostas.
+- **CP-07 PASS**: PUT omitindo contato/endereço → soft delete individual; DELETE em cascata conferido via detalhe 404 + `restores/persons` com `cascadeGroupId`; item em cascata ausente de `restores/items` e POST individual → 404; restore-total só repôs a cascata; individual pós-cascata → 200. O único FAIL do script do revisor foi expectativa própria contrária à spec (item individual enquanto pessoa excluída → sistema retornou `[]`, correto).
+- **CP-08 PASS (API)**: 163 linhas de auditoria (Insert 147, Update 3, Delete 7, Restore 6); PUT gerou exatamente os 3 campos alterados; valores legíveis na própria API (CPF mascarado, telefone formatado, data DD/MM/AAAA); 5 accordions `defaultOpen` (estático).
+- **CP-09 PASS com observação**: tokens `--toast-* = calc(var(--toast-base-*) * 1.2)` em `styles.css:28-39`; sucesso 5000 ms; erro/aviso só manual. Observação → IMP-002.
+- **CP-10 PASS**: `process.cwd()/database.sqlite`; tabelas/colunas PascalCase idênticas ao PRODUCT.md; índice único global de CPF.
+- **CP-11 PASS estático/parcial**: tokens claros, acento único `#2e5a4c`, raio 4px; zero `gradient`/`backdrop-filter`/`blur(` em `client/src`; media 720px empilha; tabela com scroll horizontal; `:focus-visible` 3px; alvos 40–44px. Contraste AA **não** medido numericamente; 320px não renderizado em navegador.
+- **CP-12 PASS (medição do revisor)**: `npm run typecheck` exit 0 e `npm run build` exit 0 (Vite 32 módulos) executados pelo revisor.
+- **Método:** backup do `database.sqlite` (28.672 bytes, SHA256 `87DED870…A9AA5`) em TEMP antes de subir servidores; scripts só em TEMP; 35 verificações (34 PASS + 1 FAIL de expectativa própria) e ciclo extra de 6 rejeições 400; banco restaurado **duas vezes** com hash final idêntico, `GET /api/persons` total=0 e `/api/audit` vazio conferidos, porta 3001 livre.
+- **Limitação declarada pelo revisor:** ao ler a seção de critérios no Ledger, um grep exibiu linhas de evidência de executores já transcritas — declarou não tê-las usado. **Limitação registrada pela coordenadora: revisão não-cega quanto a essa exposição incidental**; as medições próprias (valores que não constam nos relatórios, p. ex. as 163 linhas de auditoria e a massa de 11 pessoas) sustentam a conclusão prévia, registrada antes da Entrega 2.
+- **Findings novos do revisor:** IMP-001 e IMP-002 (triados acima).
+
+### Fase E — Entrega 2 do revisor (comparação após revelação)
+
+Revisor `ses_d89e3fd42ffenxlE7Bu6M5xviL`, registrada em 2026-12-14 16:59:02:
+
+- **Comparação:** nenhuma discrepância material de comportamento em A1/A2/A3. Convergências medidas: typecheck/build exit 0 reproduzidos, GETs vazios, massa de 11 pessoas/paginação/buscas, tipos de contato na API real, cascata/restores com negativas, 163 linhas de auditoria, sondas de runtime da lib via `tsx` (`validateCpf`, `calculateAge("1990-05-20")=36`, `validateContact` fixo/celular/+55/e-mail/Outro, `validateAddress` sem complemento, `formatPhoneInput("+5511987654321")="+55 (11) 98765-4321"`, DDD 55 nacional de 11 dígitos **não** confundido com DDI).
+- **Discrepâncias de força de evidência (não de comportamento):** A1 declarou PASS em mutações/build sem exercitá-los e A3 rotulou inspeção estática como "medido" — ambas supridas pelas medições do revisor (Entrega 1 + sondas desta entrega). O mojibake visto na primeira sonda da lib foi artefato do script TEMP do revisor, descartado após remedida (`normalizeForSearch("José ÁÉÍ")="jose aei"`, regex íntegra em `validation.ts:226`).
+- **Desvios julgados legítimos (nenhum bloqueante):** A1 — corpos/status de sucesso, 400/404 de borda, CPF mascarado no detalhe vs. legível no log, `Origin` NULL fora de Delete, artefatos gerados, aviso `esbuild` sem efeito (build real passou); A2 — `formatAuditValue` sobrecarregado + `formatAuditFieldValue`, retornos `string|null`, nulabilidades, regra DDI 12/13 dígitos; A3 — formatações locais de apresentação sem divergir da lib.
+- **Triagem endossada:** IMP-001 REJECTED apropriado (decisão Q68 hierarquicamente acima da leitura textual isolada do PRODUCT.md); IMP-002 DEFERRED apropriado (premissa CP-09 rastreável, nada do especificado violado).
+- **Veredito:** CP-01..CP-12 todos **PASS**, com qualificadores: CP-02/CP-11 estáticos (sem navegador), CP-11 sem contraste AA numérico nem render 320px observado, desempate por CPF não exercitado, 400s (restaurar ativa/kind inválido/JSON malformado) aceitos como declarados coerentes sem probe. Frentes: A1 PASS, A2 PASS, A3 PASS estático. Nenhum finding novo.
+
+#### IMP-003 - Lacunas de medição para o gate final (contraste, navegador 320px, desempate, 400s)
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/styles.css` (tokens de cor), uso em navegador; `GET /api/persons` (desempate); rotas de restore (400s).
+- **Autor:** revisor `ses_d89e3fd42ffenxlE7Bu6M5xviL` (Entregas 1–2) -> **Executor:** instância nova de medição/revisão final integrada (Fase F), distinta das anteriores.
+- **Impacto:** CP-11 exige AA **verificável** (Q81) e a skill-mãe §10 exige contraste sobre os hex finais; sem número e sem render, o encerramento declararia sucesso sem evidência nesses subitens.
+- **Critérios de aceitação:** (1) contraste numérico de todos os pares texto/fundo, foco e acentos não-textuais sobre os hex finais do tema claro — texto ≥ 4,5:1, não-texto essencial ≥ 3:1, com método registrado; (2) render em navegador a 320px sem overflow horizontal da página (medição `scrollWidth`/viewport) e abrir/fechar accordion + trocar aba por teclado observados; (3) desempate de ordenação por CPF com nomes iguais exercitado na API; (4) sondas 400: restaurar pessoa ativa, `kind` inválido, JSON malformado. Banco entregue preservado/restaurado ao final, hash conferido.
+- **Historico:**
+  - 2026-12-14 16:59:02 - IDENTIFIED (revisor, Entrega 2) -> APPROVED (coordenadora, triagem; critérios escritos acima; execução por instância nova na Fase F)
+  - 2026-12-14 16:59:41 - APPROVED -> IN_PROGRESS (executor `ses_d89dc56a8ffedBM2f2VyetxBYR`, medição/revisão final integrada)
+  - 2026-12-14 17:03:54 - IN_PROGRESS -> REOPENED (medição parcial: critérios 2–5 PASS; critério 1 FAIL só nas bordas neutras → desdobrado em IMP-004; demais subitens ≥4,5:1 texto e foco/acento ≥3:1 medidos PASS preservados)
+  - 2026-12-14 17:07:29 - REOPENED -> VERIFIED (critério 1 satisfeito via IMP-004: bordas remedidas ≥3:1 nas seis combinações por revisor independente; critérios 2–5 já PASS na medição de 17:03:54)
+
+#### IMP-004 - Bordas neutras de controle abaixo de 3:1 (WCAG 1.4.11)
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/styles.css` — `--border-strong #b9beb4`, `--border #d6d6cf` (corrigidos)
+- **Autor:** executor IMP-003 `ses_d89dc56a8ffedBM2f2VyetxBYR` (medição) -> **Executor:** instância nova (correção só de tokens)
+- **Impacto:** `--border-strong` delimita inputs, botões, aba selecionada e cabeçalho de tabela — fronteira essencial de componentes; a 1,70–1,89:1 o contorno some para baixa visão, contrariando a regra não-texto ≥3:1 do CP-11/IMP-003 critério 1. Texto/foco/acento medidos PASS não são tocados.
+- **Critérios de aceitação:** (1) novos `--border-strong` e `--border` com razão ≥3:1 contra `#ffffff`, `#f3f3f0` e `#fafaf8` (script de luminância sobre os hex finais, método registrado); (2) tokens de texto/fundo/acento inalterados — pares de texto seguem ≥4,5:1; (3) `npm run build` exit 0; (4) revisão independente nova mede os hex finais por conta própria antes de `VERIFIED`.
+- **Historico:**
+  - 2026-12-14 17:03:54 - IDENTIFIED (executor IMP-003, medição de contraste) -> APPROVED (coordenadora, triagem; critérios acima)
+  - 2026-12-14 17:04:30 - APPROVED -> IN_PROGRESS (executor `ses_d89d7f101ffeyobyCastsSJ4Es`, correção só de tokens em `client/src/styles.css`)
+  - 2026-12-14 17:06:07 - IN_PROGRESS -> REVIEW_PENDING (executor declarou critérios 1–3 PASS; critério 4 é esta revisão independente)
+  - 2026-12-14 17:07:29 - REVIEW_PENDING -> VERIFIED (revisor `ses_d89d607beffevSgzwvjJuA12yJ` remediu por conta própria: `--border #8a8a86` 3,465/3,117/3,316:1, `--border-strong #83867f` 3,696/3,325/3,537:1; tokens de texto idênticos à spec (controle ink/surface 15,554:1); build exit 0; `database.sqlite` intacto 28.672 bytes SHA256 `87DED870…A9AA5`; nenhum finding novo)
+
+#### Evidência declarada IMP-004 — executor `ses_d89d7f101ffeyobyCastsSJ4Es`, 2026-12-14 17:06:07
+
+- Arquivo: `client/src/styles.css` linhas 9–10 apenas — `--border: #d6d6cf → #8a8a86`, `--border-strong: #b9beb4 → #83867f`; `dist/**` regenerado pelo build autorizado; nenhum outro fonte tocado; sem commits.
+- Declarado: `--border` 3,465/3,117/3,316:1 e `--border-strong` 3,696/3,325/3,537:1 contra `#ffffff`/`#f3f3f0`/`#fafaf8` (mínimos 3,117 e 3,325 ≥3:1); controle de texto inalterado (`--ink`/`--surface` 15,554:1); `npm run build` exit 0 (32 módulos).
+- Método declarado: luminância WCAG (linearização sRGB, limiar 0,04045); candidatos por escalonamento uniforme de canais preservando matiz/hierarquia strong>border, alvos mínimos 3,10/3,30 com margem de arredondamento; fundo vinculante `#f3f3f0`.
+- Desvio declarado: `--border-strong` com alvo 3,30 em vez do mínimo estrito 3,00 para não colapsar a hierarquia strong/border.
+- Triagem da coordenadora: evidência aceita como **declarada**; IMP-004 em REVIEW_PENDING até remedida independente dos hex finais.
+
+### Encerramento (2026-12-14 17:07:29)
+
+- **Estado:** CONCLUÍDA_COM_DEFERRED (IMP-002 permanece DEFERRED com premissa registrada).
+- **Findings:** IMP-001 REJECTED (decisão Q68 do usuário) · IMP-002 DEFERRED (toast `info` sem uso na v1) · IMP-003 VERIFIED · IMP-004 VERIFIED. Nenhum finding em APPROVED/IN_PROGRESS/REVIEW_PENDING/REOPENED.
+- **Critérios CP-01..CP-12:** PASS pelo revisor independente (Entregas 1–2) + IMP-003/IMP-004; contraste numérico fechado na remedida (bordas ≥3:1, texto ≥4,5:1); `npm run typecheck` e `npm run build` exit 0 medidos por executor **e** revisor.
+- **Instâncias:** executores A1 `ses_d89ebfbf4ffev2zw11Ok1Pelw7`, A2 `ses_d89ebfbf4ffdhBI6LmbwwG8Nc9`, A3 `ses_d89ebfbf3fferZdMBUihAcBB5T`; revisor Fase E `ses_d89e3fd42ffenxlE7Bu6M5xviL`; executor IMP-003/Fase F `ses_d89dc56a8ffedBM2f2VyetxBYR`; executor IMP-004 `ses_d89d7f101ffeyobyCastsSJ4Es`; revisor IMP-004 `ses_d89d607beffevSgzwvjJuA12yJ` — autor ≠ executor ≠ revisor em todos os findings; coordenadora única escritora deste Ledger e da skill.
+- **Banco entregue:** `C:\CRUD\database.sqlite` vazio (só schema, 28.672 bytes, SHA256 `87DED870…A9AA5` conferido após cada ciclo de teste).
+- **Limitações remanescentes (declaradas):** interação/render foram medidos via Chrome headless/CDP (sem ferramenta de navegador dedicada no ambiente), não por uso humano; ViaCEP é serviço externo gratuito — fora do ar, vale o fallback manual; revisão da Entrega 1 não-cega quanto à exposição incidental de evidências no Ledger (mitigada por conclusão prévia registrada e valores medidos ausentes dos relatórios); toast `info` sob premissa (IMP-002).
+- **Iterações de melhoria:** 1 rodada principal (Fase A) + 1 rodada de gate final (IMP-003/IMP-004), dentro do orçamento de 3 iterações.
+
+---
+
+## RUN-20261214-toast-impeccable
+
+- **Estado:** CONCLUÍDA_COM_DEFERRED
+- **Abertura:** 2026-12-14 17:13:17
+- **Encerramento:** 2026-12-14 18:02:53
+- **Coordenadora:** sessão principal (única escritora deste Ledger e da skill)
+- **Contexto:** usuário reportou toast de alerta que não some e acionou a skill `impeccable` para melhorias visuais. Loop da skill-mãe: critique → triagem → fixes → revisão independente → re-critique/audit.
+- **Alvo impeccable:** `client/src/App.tsx` (slug `client-src-app-tsx`); modo **Operate** (app de tarefa); `impeccable context` executado em 2026-12-14 (launcher com aviso de versão 0.1.28 vs pin 0.1.42 — ruído conhecido).
+- **Iteração:** 1 de 3.
+
+#### IMP-005 - Toast de erro/aviso não some sozinho
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/App.tsx` — lógica de auto-dismiss dos toasts (sucesso/info ~5s; erro/aviso hoje só manual)
+- **Autor:** usuário (relato em chat, 2026-12-14) -> **Executor:** instância nova após o critique/triagem
+- **Impacto:** alerta persiste no canto até fechamento manual; empilhamento de erros ocupa a tela e atrapalha o uso. Substitui a premissa da Q52 (erro/aviso manual) por relato direto do usuário na iteração nova.
+- **Critérios de aceitação:** (1) erro/aviso auto-fecha em ~8s a partir da exibição; sucesso/info mantêm ~5s; cada toast tem seu próprio timer; (2) botão fechar continua imediato para todos os tipos; (3) nenhum toast persiste além do seu tempo sem interação; (4) `npm run typecheck` + `npm run build` exit 0; (5) revisor independente mede o desaparecimento por tipo em navegador/CDP (forçar cada tipo e observar remoção no tempo).
+- **Premissa registrada:** duração de 8s para erro/aviso é conservadora e reversível (adotada pela coordenadora, §2 do protocolo); sucesso/info ~5s inalterados.
+- **Historico:**
+  - 2026-12-14 17:13:17 - IDENTIFIED (usuário) -> APPROVED (coordenadora, critérios acima; execução após critique + perguntas ao usuário)
+  - 2026-12-14 17:19:24 - evidência do Assessment A (F2, medida via CDP): submissão vazia gerou **5 toasts de erro simultâneos, 328px de altura, todos ainda presentes após 6s**, cobrindo chevrons/ações; repetir o clique multiplica a pilha sem teto. Consolidação/dedupe das validações fica no IMP-006; o auto-fecho 8s deste IMP segue o critério (1).
+  - 2026-12-14 17:22:20 - usuário confirmou na pergunta do critique: erro/aviso fecha em **~8s** (premissa vira decisão explícita).
+
+### Delegações desta run
+
+| Papel | Instância (sessão) | Estado |
+|---|---|---|
+| Assessment A (design review, rubric) | `ses_d89cf721dffeRlTntE7inHbdTI` | CONCLUÍDO (trecho inicial reenviado e registrado em 2026-12-14 17:19:24; 21/40, F1–F17) |
+| Assessment B (detector + evidência de browser) | `ses_d89cf721bffe62ng41LUUfnGKU` | CONCLUÍDO (retorno registrado em 2026-12-14 17:18:18; detector 0 achados no escopo, evidência CDP) |
+| Executor E1 (IMP-005/006/007/008/009) | `ses_d89c6b9a2ffeiKdg4EwPuItBsz` | VALIDADA (revisor final Entregas 1–2 PASS) |
+| Executor E2 (IMP-010/011/015-parcial) | `ses_d89c07cd1ffegNYyCvY5hpLRrA` | VALIDADA c/ ressalva IMP-010 ordem (corrigida pela E4; demais itens PASS) |
+| Executor E3 (IMP-012/013/014/015-restante) | `ses_d89bcbf8effeubtrlp1ne5M3xU` | VALIDADA (revisor final Entregas 1–2 PASS) |
+| Revisor final (Entrega 1 cega) | `ses_d89b6f741ffe1sIlTODtoNpjtw` | Concluído em 2026-12-14 18:02:53 — remedida IMP-016 PASS + re-score 29/40 |
+| Executor E4 (IMP-016 ordem endereço) | `ses_d89a771b0ffecFVwb6zCLcGmj7` | VALIDADA (remedida do revisor PASS, 2026-12-14 18:02:53) |
+
+- **Doctor impeccable (2026-12-14 17:15:29):** `impeccable doctor --json` em `C:\CRUD` — 1 finding, severidade `route`, nenhum `auto` (nada reparado): `product-schema-legacy` em `PRODUCT.md` (sem schema stamp nem seções Positioning/Operating Context/Evidence on Hand/Product Principles). Correção cabe ao comando `init` (interativo, preserva respostas confirmadas) — não executado sem pedido explícito. `ruleRegistryAvailable: true`; aviso de versão do launcher (engine 0.1.28 vs pin 0.1.42) é drift de ferramenta, fora do escopo do doctor.
+
+- **Init impeccable (2026-12-14 17:18:18):** usuário respondeu as 3 perguntas materiais — usuário principal = **você mesmo, uso pessoal**; Positioning aprovado como proposto; Product Principles + Evidence on Hand aprovados como propostos. `PRODUCT.md` atualizado preservando todo o conteúdo confirmado do grill-me/Q87: adicionados schema stamp `<!-- impeccable:product-schema 1 -->`, `## Platform` (web), `## Users`, `## Product Purpose`, `## Positioning`, `## Operating Context`, `## Product Principles`, `## Evidence on Hand` (com ausências a não fabricar) e `## Accessibility & Inclusion`. **Doctor refeito:** `findings: []`, `platform: web`, `ruleRegistryAvailable: true` — gap `product-schema-legacy` fechado. Registrado: a seção-legada "Alertas (toasts)" do PRODUCT.md ainda diz erro/aviso manual; será atualizada quando o IMP-005 for implementado (o relato do usuário substitui a premissa Q52).
+
+#### Assessment B — detector + evidência de browser (`ses_d89cf721bffe62ng41LUUfnGKU`, registrado em 2026-12-14 17:18:18)
+
+- **Detector (engine pinada 0.1.42 executou; binário 0.1.28 pulado):** `detect --json client/src index.html` → exit 0, `[]`, 0 achados em 7 arquivos `.css/.ts/.tsx`. O próprio detector declarou escopo regex-only: regras de página parseada (`tiny-text`, `low-contrast`, element rules) não rodaram em arquivos — "`[]` é undercount, não clean bill of health". Scans URL suplementares (127.0.0.1:5173) 1280×800 e 390×844 → exit 0, `[]`. Probe sintético em TEMP → exit 2 com 4 achados (`gradient-text`, `low-contrast` 3,7:1, `ai-color-palette`) provando que a engine roda; achado nenhum do projeto a classificar como verdadeiro/falso-positivo. `dist/`, `server/`, `server-dist/` fora do escopo escaneado.
+- **Browser (sem ferramenta de navegador no ambiente → Chrome headless via CDP, método declarado):** screenshots TEMP 1280×800, 390×844 e 320×700; `docScrollWidth == innerWidth` nos 3 → sem overflow horizontal de página, mas em 390/320 a tabela rola por dentro (`Idade`/Ações fora da área visível, só Nome/CPF/Nascimento em 320). Console: 0 exceções, 0 linhas "impeccable". **Overlay não afirmado** — `detect --help` desta versão não expõe live-server/`detect.js`; fallback foram os scans URL bem-sucedidos.
+- **Limitações declaradas:** cobertura só da tela inicial/lista (formulário, aba Auditoria, estados vazio/erro/carregamento e listas longas não escaneados/capturados; nenhuma interação — mandato leitura); scan URL a 320px pulado (compensado com screenshot CDP); headless ≠ navegador humano. Servidores 5173/3001 eram pré-existentes e **não** foram encerrados por B (desvio declarado para não derrubar a sessão dona); só o Chrome próprio foi encerrado. Banco: hash falhou por lock do servidor, mas tamanho/mtime idênticos antes/depois (28.672 B) e backup em TEMP — nenhuma escrita, nenhuma restauração necessária.
+- **Síntese parcial (pré-Assessment A):** detector não prova nada além do escopo regex/URL inicial; a ausência de overflow de página em 320px foi medida, e a tabela com scroll interno permanece observação de usabilidade para a síntese com A.
+
+#### Assessment A — design review (`ses_d89cf721dffeRlTntE7inHbdTI`, registrado em 2026-12-14 17:19:24)
+
+- **Método:** instância isolada (sem detector, régua `critique-rubric.md`, contexto `PRODUCT.md`); código de `App.tsx`/`styles.css` lido na íntegra + inspeção visual real via Chrome headless/CDP contra o dev server pré-existente (lista, formulário novo, submissão vazia, edição, Auditoria, 320px). Banco só lido via GET/submissão rejeitada no cliente; hash idêntico, nada restaurado. Não exercitados: excluir/restaurar de verdade, ViaCEP, contraste numérico (consta do IMP-003/004), leitor de tela real, toque físico.
+- **Especificidade:** "intercambiável na forma, brasileiro-específico no conteúdo" — o template administrativo é genérico (em parte exigência do brief "anti-cara de IA"), mas máscaras BR, "Buscar" inline, linhas com trava, auditoria com origem e restauração nomeada são deste produto. O defeito central: a ideia mais específica (salvar em duas fases) é a menos visível; a auditoria fala a língua do banco.
+- **Heurísticas (0–4):** H1 2, H2 2, H3 2, H4 2, H5 3, H6 2, H7 2, H8 3, H9 2, H10 1 — **total 21/40 (52,5%, faixa "Aceitável")**. Sem `n/a` (Operate).
+- **Forças:** disciplina Operate da lista (busca instrutiva, paginação com `aria-live`, abas por teclado, foco 3px); formulário honesto nos exemplos (placeholders canônicos, máscaras, listas fechadas, idade recalculada); segurança nos momentos de aposta (modal com nome+CPF+consequência, preservação ao trocar de aba, restauração nomeando o dono).
+- **Carga cognitiva:** 5/8 falhas em formulário/auditoria (foco único, chunking, "uma coisa de cada vez", memória de trabalho, divulgação progressiva na edição); decisões >4 opções em linha de endereço (~10 controles), Auditoria (5 accordions abertos) e formulário de edição. Jornada: entrada calma → vale no formulário (modelo invisível + 5 alarmes permanentes) → pico no fim feliz e no modal.
+- **Findings:** F1–F17 (17), sendo P1: F1–F5; P2: F6–F12; P3: F13–F17; P0: nenhum. Triagem abaixo vira IMPs; F2 é o IMP-005 já aberto.
+
+#### Direção do usuário pós-critique (2026-12-14 17:22:20)
+
+Respostas às perguntas do critique: **escopo = todos os 17 findings** · **direção visual = identidade nas duas fases** (dar forma própria ao Confirmar→Salvar pessoa, sem redesign geral) · **toast erro/aviso = ~8s** · **restrição = não mexer API/banco** (só `client/src/**`). Ações recomendadas mapeadas: `$impeccable harden` (IMP-005/006/008/011/013-Enter), `$impeccable clarify` (IMP-007/010/015-copy), `$impeccable onboard` (IMP-009/015-ajuda), `$impeccable adapt` (IMP-012), `$impeccable layout` (IMP-013-paginação/IMP-015-alvos), fechando com `$impeccable polish`. Execução em fatias sequenciais E1→E2→E3 (mesmos arquivos, sem paralelismo que colida), depois revisor independente novo + re-critique/resumo de trend.
+
+#### IMP-006 - Erros de validação junto ao campo (resumo + aria) — F1
+
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** `App.tsx:341-343` e formulário `:390-397`
+- **Impacto:** erro só em toast, sem marca no campo, sem foco/rolagem nem abertura do accordion certo; leitor de tela sem vínculo campo↔mensagem.
+- **Critérios de aceitação:** (1) resumo de erros no topo do formulário com links que abrem o accordion e focam o campo; (2) `aria-invalid` + `aria-describedby` nos campos com erro; (3) toast reservado a erro de servidor (validação vira resumo/campo); (4) typecheck+build exit 0; (5) revisor independente mede via CDP (submeter vazio → resumo visível, foco no 1º campo, accordion aberto).
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F1, evidência CDP: submissão vazia gerou 5 toasts) -> APPROVED (triagem; execução após direção do usuário)
+
+#### IMP-007 - Modelo em duas fases visível (renomear + estado por linha) — F3+F11
+
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** botões de linha `App.tsx:490-493,559-562`; principal `:661-663`; linhas `:473,580`
+- **Impacto:** "Salvar" nomeia duas ações opostas (travar na tela × gravar no banco) sem legenda nem selo; descoberta do modelo só por punição.
+- **Critérios de aceitação:** (1) ação da linha renomeada (ex.: "Confirmar") e principal "Salvar pessoa"; (2) microcopy no topo do formulário explicando as duas fases; (3) chip textual "Salvo"/"Não salvo" por linha; (4) typecheck+build exit 0; (5) revisão independente confere textos/estados via CDP.
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F3/F11) -> APPROVED
+
+#### IMP-008 - Confirmar descarte no Cancelar — F4
+
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** `App.tsx:658-660`
+- **Impacto:** um clique apaga o formulário longo inteiro sem recuperação.
+- **Critérios de aceitação:** (1) havendo alteração não salva, confirmação "Descartar alterações?" reusando o padrão do modal de exclusão; (2) formulário limpo cancela direto; (3) typecheck+build exit 0; (4) revisor mede via CDP (sujo→modal; limpo→sai).
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F4) -> APPROVED
+
+#### IMP-009 - Seções obrigatórias sinalizam pendência — F5
+
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** `App.tsx:447,514` (`defaultOpen={isEdit}`), triggers `:102-105`
+- **Impacto:** no cadastro novo, Contatos/Endereços fechados mostram só a contagem; usuário crê que o formulário acabou.
+- **Critérios de aceitação:** (1) badge textual no trigger quando seção obrigatória está pendente vs. concluída; (2) submissão com erro abre automaticamente a seção do erro (com IMP-006); (3) typecheck+build exit 0; (4) revisor mede via CDP.
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F5) -> APPROVED
+
+#### IMP-010 - Auditoria legível para humanos — F6+F7
+
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:739-792` (`groupLogs`/render), `:677`, `:767-778`
+- **Impacto:** campos em ordem inversa à do formulário; registros por `Pessoa #N`/`Tabela #id`; linha duplicada "somente dígitos" nos telefones.
+- **Critérios de aceitação:** (1) ordem dos campos do formulário dentro do grupo (grupos seguem recentes-primeiro); (2) cabeçalho com nome/CPF mascarado do dono; (3) suprimir linha de dígitos quando houver valor formatado; (4) typecheck+build exit 0; (5) revisor confere em CDP com massa real de auditoria.
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F6/F7) -> APPROVED
+
+#### IMP-011 - Canal único de erro por classe de falha — F8
+
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:1162-1173` (inline) vs. `:1020,:822` (toast)
+- **Impacto:** API fora do ar aparece de dois jeitos (inline com retry × toast); usuário não aprende onde olhar.
+- **Critérios de aceitação:** (1) regra explícita registrada no código: erro de leitura → bloco inline com retry na região; toast só para ação do usuário; (2) edição/auditoria seguem a regra; (3) typecheck+build exit 0; (4) revisor mede com API derrubada/derrubável controlado (preservando o banco).
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F8) -> APPROVED
+
+#### IMP-012 - Ações da lista visíveis a 320px — F9
+
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `styles.css:185-189` (`min-width:560px`), mídia `:426-434`
+- **Impacto:** a 320px Idade e Ações (Editar/Excluir) ficam além da rolagem interna, sem denúncia visual; página não rola.
+- **Critérios de aceitação:** (1) ≤560px: lista em blocos ou Nome/CPF/Ações sempre visíveis (Nascimento/Idade secundários); (2) sem overflow horizontal de página; (3) build exit 0; (4) revisor mede CDP 320px (Editar/Excluir alcançáveis sem rolar a tabela).
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F9, evidência visual CDP; B confirma scroll interno) -> APPROVED
+
+#### IMP-013 - Enter não submete; paginação saltável — F10
+
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:390-396`, `:1233-1253`
+- **Impacto:** Enter num campo dispara o Salvar principal (e a enxurrada de toasts); navegar 50 páginas = 50 cliques.
+- **Critérios de aceitação:** (1) Enter não submete (guard no keydown ou submit só por botão/Ctrl+Enter — aplicar o padrão menos invasivo); (2) paginação com primeira/última; (3) typecheck+build exit 0; (4) revisor mede via CDP.
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F10) -> APPROVED
+
+#### IMP-014 - Modal de exclusão prende e devolve o foco — F12
+
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:1269-1310`
+- **Impacto:** Tab vaza para a página atrás do backdrop; fechar não devolve o foco ao botão Excluir.
+- **Critérios de aceitação:** (1) foco preso entre Cancelar/Excluir enquanto aberto; (2) ao fechar, foco volta ao gatilho; (3) typecheck+build exit 0; (4) revisor mede via CDP (Tab cicla; Esc devolve foco).
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F12, leitura de código) -> APPROVED
+
+#### IMP-015 - Micro-ajustes P3 (F13–F17)
+
+- **Status:** VERIFIED · **Priority:** LOW · **Local:** `App.tsx:411,885,1287`, `styles.css:141,406-419`, rótulos de campos
+- **Impacto:** `autocomplete="name"` no cadastro de terceiros; ajuda de restauração enterrada; alvos 32–36px abaixo do padrão do produto; jargão EN ("Soft deletes"/"(soft delete)"); rótulos repetindo o índice ("CEP do endereço 1").
+- **Critérios de aceitação:** (1) remover `autocomplete` do Nome; (2) linha de ajuda no topo da Auditoria nomeando as seções acionáveis e quando usar cada restauração (ação "Desfazer" no toast só se trivial sem nova rota); (3) `.btn--small` e fechar-toast ≥40px; (4) pt-BR sem jargão ("Exclusões", consequência explicada); (5) rótulos curtos com índice só no título do grupo; (6) build exit 0; (7) revisor confere por leitura+CDP.
+- **Historico:** 2026-12-14 17:19:24 - IDENTIFIED (Assessment A F13–F17) -> APPROVED
+
+#### Evidência declarada E1 — executor `ses_d89c6b9a2ffeiKdg4EwPuItBsz`, 2026-12-14 17:29:16
+
+- **Arquivos:** `client/src/App.tsx`, `client/src/styles.css` (+ `dist/**` do build); nada de API/banco/lib; `npm run typecheck` e `npm run build` exit 0 declarados.
+- **IMP-005:** timers por toast (erro/aviso 8000ms; sucesso/info 5000ms; fechar manual limpa timer), dedupe por `kind+message` renovando timer, viewport com `max-height`/`overflow-y:auto`; tokens ×1,2 intocados.
+- **IMP-006:** erros estruturados `{fieldId?, section, message}` na origem; validação não vira toast (restam servidor/rede/ViaCEP-offline); resumo `.form-errors` com links que abrem seção/rolam/focam; `aria-invalid`+`aria-describedby`+mensagem inline por campo; endereço com erros por campo explícitos (`addressFieldErrors`).
+- **IMP-007:** linha "Salvar"→"Confirmar", principal→"Salvar pessoa"; faixa `.form-steps` em duas etapas com contadores; chip "Salvo"/"Não salvo" por linha; tokens existentes, sem gradiente/glass/emoji.
+- **IMP-008:** snapshot serializado ao montar (sem chaves de linha/`searching`); sujo→modal "Descartar alterações?" (padrão do modal de exclusão, foco no seguro, Esc/backdrop fecham); limpo→direto.
+- **IMP-009:** `Accordion` controlável opcional (`open`/`onOpenChange`; Auditoria segue não-controlada) sem mudar comportamento inicial; badges "pendente"/"concluído" em Contatos/Endereços; submissão com erro auto-abre as seções com erro.
+- **Observações/findings declarados do executor:** (a) `addressFieldErrors` reproduz as mensagens da lib campo a campo — risco de drift se a lib mudar textos; (b) "Confirmar" linha inválido também popula o resumo e move o foco — consistente, mas pode surpreender; (c) falha de busca ViaCEP segue toast (PRODUCT.md), CEP ≠8 dígitos no clique virou erro inline.
+- **Triagem:** evidência aceita como **declarada**; IMP-005…009 em REVIEW_PENDING — medição em navegador/CDP (tempos reais, foco, auto-abertura, modal de descarte) é do revisor independente final, junto de E2/E3.
+
+#### Evidência declarada E2 — executor `ses_d89c07cd1ffegNYyCvY5hpLRrA`, 2026-12-14 17:33:24
+
+- **Arquivos:** `client/src/App.tsx`, `client/src/styles.css` (+ `dist/**`); `lib/auditDisplay.ts` não alterado; typecheck+build exit 0 declarados; nenhum servidor subido, banco intocado.
+- **IMP-010:** `AUDIT_FIELD_ORDER` (Persons/Contacts/Addresses na ordem do formulário) + ordenação estável dentro do grupo; `DigitsValue` suprimido quando `FormattedValue` no mesmo grupo/registro; `buildPersonIdentityMap` (PersonId→Nome/CPF mascarado das linhas Insert) no cabeçalho, fallback `Pessoa #N`; grupos seguem recentes-primeiro.
+- **IMP-011:** componente único `InlineReadError` (regra em comentário no código) nos 3 pontos de leitura — lista (retry `reloadKey`), abrir edição (`editError`, retry `getPerson`), auditoria (`auditError`, retry `loadAll`); `pushToast('error')` restantes só em mutações.
+- **IMP-015 parcial:** linha de ajuda `.audit-help` no topo da Auditoria; "Soft deletes"→"Exclusões" (+ nota vazia pt-BR); modal de exclusão sem "(soft delete)"; toast de exclusão com ação "Desfazer em Auditoria" (troca de aba + abre/rola/foca trigger de Restaurar total; `action?` opcional sem refactor dos toasts). Restam do IMP-015 para E3: autocomplete (F13), alvos ≥40px (F15), rótulos curtos (F17).
+- **Desvios/observações declaradas:** clique programático no trigger + `setTimeout` 50ms p/ a ação do toast (depende dos ids atuais; guarda silenciosa se trigger sumir — revisor deve medir o clique); ViaCEP segue toast (PRODUCT.md); **identidade pelo nome de inserção** — pessoa renomeada exibe o nome antigo no cabeçalho histórico (listas de restauração seguem com o nome atual).
+- **Triagem:** evidência aceita como **declarada**; IMP-010/011 e parte do IMP-015 em REVIEW_PENDING. A observação do nome de inserção fica para o revisor decidir se vira IMP novo (usar o valor de Name mais recente dos logs) ou aceitação histórica.
+
+#### Evidência declarada E3 — executor `ses_d89bcbf8effeubtrlp1ne5M3xU`, 2026-12-14 17:40:08
+
+- **Arquivos:** `client/src/App.tsx`, `client/src/styles.css` (+ `dist/**`); typecheck+build exit 0 declarados; sem servidor mutante/sem medição em navegador nesta fatia.
+- **IMP-012:** `@media (max-width:560px)` — tabela vira blocos em grid 2 colunas (Nome/CPF topo, Nascimento/Idade secundários com `data-label`, Ações linha cheia `flex:1` min-height 44px), `thead` visually-hidden, `min-width:0`/`overflow-x:visible` na faixa.
+- **IMP-013:** guard de Enter em INPUT/SELECT (`preventDefault`), TEXTAREA livre, botão nativo preservado; Ctrl/Cmd+Enter submete (guarda `!saving`); paginação Primeira/Última com disabled nos extremos + `flex-wrap` a 320px.
+- **IMP-014:** helper `useModalFocusTrap` nos 2 modais (Tab/Shift+Tab cíclico, Esc preservado, `captureTrigger` no clique e retorno de foco ao fechar por qualquer caminho não-destrutivo).
+- **IMP-015 restante:** removido `autoComplete="name"` do Nome; `.btn--small` 40px e `.toast__close` 40×40; rótulos visíveis curtos com índice em `aria-label` e legend de grupo mantida; nenhuma cor nova declarada.
+- **Desvios/observações declaradas:** (a) executor não localizou `craft-floor.md` no workspace (busca em C:\CRUD) e seguiu a restrição do despacho — arquivo existe em `C:\Users\Edmundo\.agents\skills\impeccable\reference\`, conferência visual cabe ao revisor; (b) fechar modal destrutivo (Excluir/Descartar) perde o gatilho do DOM → foco no `body` (guard `isConnected`); (c) Enter em SELECT pode suprimir abertura do dropdown em alguns navegadores (trade-off do critério); (d) "Nascimento" a 320px pode quebrar em 2 linhas na meia-coluna.
+- **Triagem:** evidência aceita como **declarada**; IMP-012/013/014/015 em REVIEW_PENDING até o revisor independente final (Entrega 1 cega às evidências E1–E3).
+
+### Fase E (run toast-impeccable) — Entrega 1 do revisor final, registrada antes da revelação
+
+Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026-12-14 17:53:25 (método: Chrome headless CDP porta 9237 própria, app em 127.0.0.1:3101 build de produção sobre **cópia sandbox do banco em TEMP** — banco entregue nunca escrito; hash `BEFB9880…06A` idêntico antes/depois, 28.672 B, 1 pessoa + 15 auditorias; servidores alheios 5173/3001 intocados; typecheck+build exit 0 medidos):
+
+- **IMP-005 PASS:** sucesso removido em 5,01s; erro duplicado (2º disparo ~1,3s) = 1 elemento (dedupe) e remoção ~8s após o 2º disparo; fechar manual 0,00s.
+- **IMP-006 PASS:** resumo com 10 links, foco em `#person-name`, `aria-invalid`+`aria-describedby` ("Informe o nome."), 0 toasts de validação; link de Contatos reabre accordion fechado e foca `#contact-value-1`; mensagens inline de endereço **idênticas** à lib via `tsx` (CEP→Número→Logradouro→Bairro→Cidade→UF→null).
+- **IMP-007 PASS:** "Confirmar"→"Editar", "Salvar pessoa", faixa de etapas, contadores 0/1·0/1→1/1·1/1, chips Salvo/Não salvo.
+- **IMP-008 PASS:** sujo→modal com foco em "Continuar editando"; Tab cicla só no diálogo; Esc/"Continuar editando" devolvem foco ao Cancelar; limpo→direto.
+- **IMP-009 PASS:** badges pendente→concluído por seção; submit com erro abre a seção.
+- **IMP-010 FAIL parcial (só subcritério da ordem em Endereços):** cabeçalho Nome—CPF ✓; sem linha só-dígitos ✓; ordem Pessoa e Contato = formulário ✓; **Endereço na auditoria: CEP→Logradouro→Número, mas no formulário (coordenadas medidas): CEP→Número (1ª linha)→Logradouro (2ª linha)**. Observação: após renomear, cabeçalhos históricos mantêm o nome de criação (a linha de Update mostra a transição).
+- **IMP-011 PASS:** interceptação Fetch abortando GET → inline `role=alert` + retry funcional em edição e auditoria, 0 toasts; regra em comentário (`App.tsx:190`).
+- **IMP-012 PASS:** 320×700 `docScrollWidth=320`, tabela em blocos, Editar/Excluir visíveis (44px) sem rolar nada.
+- **IMP-013 PASS:** Enter não submete; Ctrl+Enter submete; Primeira/Última corretas com 12 pessoas/2 páginas.
+- **IMP-014 PASS:** modal de exclusão com foco inicial seguro, Tab preso, Esc devolve foco ao Excluir da linha.
+- **IMP-015 PASS:** sem `autocomplete` no Nome; rótulos curtos + `aria-label` contextual; ajuda no topo da Auditoria; "Exclusões"; btn--small 40px (44px a 320px), fechar-toast 40px; ação "Desfazer em Auditoria" troca de aba e foca `audit-restore-total-trigger`.
+- **Limitação de transparência declarada:** leitura inicial excedeu o intervalo pretendido e atingiu texto pré-implementação de Assessment A/B no Ledger — sem evidência de executor; conclusões derivam das medições próprias em sandbox.
+
+### Fase E (run toast-impeccable) — Entrega 2 do revisor final (registrada em 2026-12-14 17:57:03)
+
+- **Comparação:** evidências E1/E2/E3 honestas e conferentes com o medido, exceto a ordem do endereço. Builds exit 0 concordantes.
+- **Julgamento da ordem (questão específica): FAIL bloqueante do IMP-010.** O critério aprovado manda "ordem dos campos do formulário"; o exemplo do F6 original (CEP, Logradouro, Número…) é sugestão hierarquicamente inferior e não corresponde ao formulário real (CEP→Número na 1ª linha, Logradouro na 2ª) — provado por coordenadas/DOM. O próprio código declara a intenção certa ("Ordem dos campos como no formulário") e a viola em Addresses. Legitimação só via emenda formal do critério — não adotada (correção de 1 linha preferida).
+- **Demais desvios julgados legítimos/não-bloqueantes:** `addressFieldErrors` (igualdade total hoje; drift = dívida futura); nome de inserção no cabeçalho (aceitação histórica — a linha de Update mostra a transição; listas usam nome atual); foco no `body` após fechamento destrutivo (gatilho desmontado; retorno cumpre nos caminhos não-destrutivos); Enter em SELECT (critério cumprido; efeito colateral não medido); clique programático do "Desfazer" (resultado medido funcionando; implementação frágil = observação de robustez); craft-floor não lido pela E3 (fora do workspace; revisor conferiu o arquivo e nenhum ban foi violado).
+- **Veredito:** IMP-005,006,007,008,009,011,012,013,014,015 **PASS**; IMP-010 **FAIL** restrito ao critério (1)/Endereços. Correção exigida única: em `AUDIT_FIELD_ORDER.addresses` trocar `street`/`number` de posição. Nenhum finding novo além dos da Entrega 1.
+
+#### IMP-010 - Auditoria legível para humanos — F6+F7
+
+- **Status:** VERIFIED
+- **Historico (acréscimo):**
+  - 2026-12-14 17:57:03 - REVIEW_PENDING -> REOPENED (Entrega 1 mediu e Entrega 2 adjudicou: critério (1) falha só em Endereços — auditoria CEP→Logradouro→Número vs formulário CEP→Número→Logradouro; correção no IMP-016)
+  - 2026-12-14 18:02:53 - REOPENED -> VERIFIED (remedida do revisor: grupo Endereço exibe CEP→Número→Logradouro→Complemento→Bairro→Cidade→UF em sandbox/CDP; demais subcritérios já PASS)
+
+#### IMP-016 - Ordem do endereço na auditoria = ordem do formulário
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/App.tsx` — `AUDIT_FIELD_ORDER.addresses` (~:1203)
+- **Autor:** revisor final `ses_d89b6f741ffe1sIlTODtoNpjtw` (medição Entregas 1–2) -> **Executor:** instância nova E4, distinta da E2 (autora da ordem) e do revisor
+- **Impacto:** leitura da auditoria diverge do formulário no único subcritério reprovado do IMP-010; o comentário do código declara a ordem do formulário e não a cumpre.
+- **Critérios de aceitação:** (1) `AUDIT_FIELD_ORDER.addresses` = `['zipcode','number','street','complement','neighborhood','city','state']` (troca de posição de `street`/`number`, nada mais); (2) typecheck+build exit 0; (3) revisor independente remede em CDP/sandbox: grupo Endereço exibe CEP→Número→Logradouro→Complemento→Bairro→Cidade→UF; (4) nenhum outro arquivo/comportamento alterado.
+- **Historico:**
+  - 2026-12-14 17:57:03 - IDENTIFIED (revisor, Entrega 2) -> APPROVED (coordenadora; menor fix prescrito pelo revisor)
+  - 2026-12-14 18:02:53 - APPROVED -> VERIFIED (E4 aplicou a troca; revisor remediu a ordem exibida em CDP/sandbox)
+
+#### IMP-017 - Robustez pós-gate da rodada visual (observações não-bloqueantes)
+
+- **Status:** DEFERRED
+- **Priority:** LOW
+- **Local:** `client/src/lib/validation.ts`+`App.tsx` (`addressFieldErrors`); identidade da auditoria; `useModalFocusTrap`; guard de Enter; ação do toast "Desfazer"
+- **Autor:** revisor final (Entrega 2) -> triagem da coordenadora
+- **Impacto:** nenhum comportamento atual reprovado; são dívidas de manutenção/robustez: fonte única das mensagens de endereço na lib, cabeçalho de auditoria com nome mais recente, foco em elemento estável após fechamento destrutivo, conferência do Enter em SELECT, e "Desfazer em Auditoria" baseado em estado/ref em vez de clique programático+timer.
+- **Critérios de aceitação:** n/a enquanto deferido; reabrir como IMP próprio por item se forem executados.
+- **Premissa registrada:** adiados por decisão do revisor ("não devem virar condição de aceite") endossada pela coordenadora; o gate fecha com IMP-016.
+- **Historico:**
+  - 2026-12-14 17:57:03 - IDENTIFIED (revisor, Entrega 2) -> DEFERRED (coordenadora)
+
+#### Evidência declarada E4 — executor `ses_d89a771b0ffecFVwb6zCLcGmj7`, 2026-12-14 17:59:12
+
+- `client/src/App.tsx:1203`: `addresses: ['zipcode','number','street','complement','neighborhood','city','state']` (única linha alterada; comentário `:1199` não enumera a ordem e segue verdadeiro); `dist/**` do build. Typecheck+build exit 0 declarados. Critérios (3) remedida CDP e (4) confirmação final: do revisor/coordenadora. Nenhum desvio declarado.
+- Triagem: evidência aceita como **declarada**; IMP-016 em REVIEW_PENDING até a remedida do revisor final.
+
+### Remedida IMP-016 + re-score + encerramento (2026-12-14 18:02:53)
+
+- **Remedida PASS (revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`):** array exato em `App.tsx:1203`; persons/contacts intactos; typecheck/build exit 0 medidos; ordem exibida na Auditoria (sandbox, pessoa "Rev16 Teste" com Complemento): **CEP→Número→Logradouro→Complemento→Bairro→Cidade→UF**; grupo histórico reordenado retroativamente (ordenação é de exibição); hash do banco entregue idêntico (`BEFB9880…06A`), portas próprias fechadas. IMP-016 critérios 1–4 PASS → **IMP-010 VERIFIED**.
+- **Re-score heurístico (re-critique-lite do revisor, sobre as medições das Entregas 1–2 + remedida):** H1 2→3, H2 2→3, H3 2→3, H4 2→3, H5 3→3, H6 2→3, H7 2→3, H8 3→3, H9 2→3, H10 1→2 — **total 21/40 (52,5%) → 29/40 (72,5%), Δ+8**. Nenhuma heurística em 4 (fixes de hardening/copy/consistência, sem redesenho de fluxo — teto prudente).
+- **Detector pós-fixes (coordenadora):** `detect --json` URL 1280×800 = `[]`, URL 390×844 = `[]`, arquivos `client/src`+`index.html` = `[]` (mesmo escopo/ressalva regex-only da baseline). Snapshot original em `.impeccable/critique/2026-12-14T20-21-24Z__client-src-app-tsx.md`; o re-score lite foi registrado aqui (sem novo snapshot de critique completo).
+- **Estado final da run:** CONCLUÍDA_COM_DEFERRED. IMP-005…IMP-016 **VERIFIED**; IMP-017 **DEFERRED** (robustez pós-gate, premissa registrada). Nenhum finding em APPROVED/IN_PROGRESS/REVIEW_PENDING/REOPENED.
+- **Instâncias:** Assessment A `ses_d89cf721dffeRlTntE7inHbdTI`, B `ses_d89cf721bffe62ng41LUUfnGKU`; executores E1 `ses_d89c6b9a2ffeiKdg4EwPuItBsz`, E2 `ses_d89c07cd1ffegNYyCvY5hpLRrA`, E3 `ses_d89bcbf8effeubtrlp1ne5M3xU`, E4 `ses_d89a771b0ffecFVwb6zCLcGmj7`; revisor final `ses_d89b6f741ffe1sIlTODtoNpjtw` — autor ≠ executor ≠ revisor em todos os IMPs; coordenadora única escritora de Ledger/skill/PRODUCT (init + linha de toasts).
+- **Banco entregue:** intocado por E1–E4 (só build) e pelo revisor (sandbox TEMP); hash `BEFB9880…06A` (28.672 B, 1 pessoa + 15 auditorias da sessão do usuário) conferido ao fim. Servidores dev do usuário (5173/3001) seguem no ar por decisão (não são desta run).
+- **Limitações finais declaradas:** re-critique foi lite (re-score do revisor sobre as próprias medições + detector da coordenadora), não nova dupla assessment completa; Enter em SELECT e foco pós-fechamento destrutivo não medidos diretamente (julgados aceitáveis); robustez do "Desfazer" via clique programático segue como IMP-017.
+- **Iterações:** 1 rodada de critique+fixes (E1–E4) dentro do orçamento de 3.
+
+### Recritique — Assessments A/B (registrados em 2026-12-14 21:06:42)
+
+- **Assessment A** (`ses_d8901f960ffeY89gYmS9ftkXAh` é B; A = `ses_d8901f961ffeXE5ImTnlTw7Bkk`): CDP headless (sem browser no catálogo da instância), inspeção visual de lista/form/envio vazio/edição/Auditoria/320px/Tab/Enter; hash do banco idêntico `BEFB9880…06A`, nada persistido, Chromes próprios encerrados. Cego a snapshots/Ledger/detector. **16/40** (H1 2,H2 2,H3 2,H4 1,H5 2,H6 1,H7 1,H8 2,H9 2,H10 1), especificidade "baixa", 22 findings (P1: só F1; P2: F2,F3,F5,F6,F8,F9,F10,F11,F13,F14,F20; P3: resto). Forças: trap/Esc dos modais; 320px sem overflow + erros inline com foco. Ressalvas do próprio A: F8/F10/F17/F21 são [código] (exclusão/restauração/409 não exercitados); sucesso/paginação real não exercitados.
+- **Assessment B** (`ses_d8901f960ffeY89gYmS9ftkXAh`): CLI fonte exit 0 `[]` (8 paths, regex-only declarado) + URL 1280/390 exit 0 `[]`; browser via CDP próprio (catálogo sem browser: buscas zeradas) 1280/390/320 sem scroll horizontal; **preflight mutável OK → live-server (pid 14360, porta 8400) → `detect.js` injetado → console `[impeccable] No anti-patterns found`, sem CSP/core-unavailable → overlay OK** (primeira vez nesta máquina; sem aba [Human] headless, sem marcadores com 0 achados); `live-server stop --keep-inject` exit 0, SHA de `index.html` idêntico, portas 8400/CDP fechadas. Único achado fora de regra: 404 `favicon.ico`. Banco preservado (hash idêntico, GETs apenas, 5173 re-testado 200).
+
+#### IMP-018 - Verdade terminológica do "salvo" e estado inicial neutro — F1+F2
+
+- **Status:** APPROVED · **Priority:** HIGH · **Local:** `App.tsx:672-680,710-721,860-862,948-950`
+- **Impacto:** linha só travada na tela exibe "Salvo" sem ter ido ao banco — corrói a promessa central de confiabilidade; formulário novo nasce com badge amarelo "pendente" antes de qualquer toque e o status é dito 3× (badge+contadores+chips).
+- **Critérios de aceitação:** (1) chip da linha vira linguagem verdadeira ("Confirmado nesta tela"/"Falta confirmar") e um único verbo para gravar ("Salvar pessoa"); (2) etapas do formulário em linguagem plana, sem "trava na tela/grava no banco" crus; (3) estado inicial neutro até a primeira interação (sem alarme amarelo de nascimento); (4) status dito uma vez por linha (chip), contadores mantidos só se não redundantes; (5) build exit 0; revisor independente mede textos/estados.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F1 P1/F2) -> APPROVED (triagem; execução após direção do usuário)
+
+#### IMP-019 - Rede de segurança contra perda de dados — F3+F5
+
+- **Status:** APPROVED · **Priority:** HIGH · **Local:** `App.tsx:361-431` (estado volátil), remover linha `:870-879,958-967`
+- **Impacto:** refresh/fechar aba destrói o rascunho inteiro sem aviso; "Remover" apaga linha preenchida/salva num clique, sem confirmação nem undo.
+- **Critérios de aceitação:** (1) `beforeunload` quando `isDirty`; (2) rascunho persistido restaurável ao reabrir (localStorage, sem tocar API/banco) OU declaração explícita de escopo menor aprovada pelo usuário; (3) remover linha com conteúdo/id oferece desfazer (toast com ação restaurando snapshot da linha) ou confirmação; (4) build exit 0; revisor mede refresh e remoção nos dois estados.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F3/F5) -> APPROVED
+
+#### IMP-020 - Erros sem duplicação e por tipo/campo — F6+F7+F21
+
+- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:441-450,591-595,620-624,662-664,723-743`
+- **Impacto:** envio vazio duplica cada erro (resumo + campo) e força a abertura de 3 seções; mensagem de vazio ignora o tipo (Celular); CPF duplicado (409) volta como toast genérico em vez de erro no campo CPF.
+- **Critérios de aceitação:** (1) fonte única de leitura do erro (inline com mensagem; resumo apenas como índice de links/contagem quando houver erro em seção fechada, sem repetir o texto); (2) auto-abertura só da primeira seção com erro, não das três; (3) mensagens de vazio cientes do tipo (Celular/Telefone fixo/E-mail/Outro); (4) 409 de CPF mapeado para erro inline em `person-cpf` com foco ("já cadastrado, inclusive excluído"); (5) build exit 0; revisor mede envio vazio, erro único e duplicado.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F6/F7/F21; F21 [código]) -> APPROVED
+
+#### IMP-021 - Restaurar: nome honesto, caminho curto, linguagem plana — F8+F11
+
+- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:1404-1407,1413-1485,1626-1638`
+- **Impacto:** "Desfazer em Auditoria" não desfaz — só troca de aba e rola até o fim da página longa; a ajuda fala "cascata/pessoa ativa" como se fosse língua comum.
+- **Critérios de aceitação:** (1) ação do toast OU restaura de verdade em 1 clique (API já existente, sem mudá-la) OU é renomeada para "Restaurar em Auditoria" (decisão do usuário na pergunta pós-relatório); (2) ajuda da Auditoria em linguagem plana (o que cada restauração faz, quando usar); (3) ORDEM DOS ACCORDIONS PRESERVADA (decisão confirmada Q45–Q46: Inserções/Atualizações/Exclusões/Restaurar total/Restaurar individual) — mover o bloco para o topo só com emenda explícita do usuário; (4) build exit 0; revisor mede o clique da ação.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F8/F11) -> APPROVED
+
+#### IMP-022 - Auditoria agrupada por operação+pessoa, com origem visível e CEP mascarado — F9+F10+F12
+
+- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:1156-1173,1250-1276,1312-1321,1368-1372`
+- **Impacto:** uma inserção vira 4 grupos com o dono repetido 4× e a Pessoa por último; restaurações em "Atualizações" são indistinguíveis de edições; CEP sai cru (`04476217`) enquanto CPF/telefone vêm mascarados.
+- **Critérios de aceitação:** (1) agrupar por operação+pessoa com cabeçalho único (Pessoa primeiro, filhos dentro) mantendo recentes-primeiro entre operações; (2) grupo Restore marcado visualmente como restauração DENTRO de Atualizações (decisão Q68 do usuário preservada — seção própria só com emenda explícita); (3) CEP mascarado na apresentação da auditoria; (4) build exit 0; revisor confere com massa real.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F9/F10/F12) -> APPROVED
+
+#### IMP-023 - Foco e teclado honestos — F13+F14+F16+F17
+
+- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:258-262,686-700,1596-1610,1720,1744-1750,1875`
+- **Impacto:** Ctrl+Enter existe mas é invisível; foco cai no BODY ao abrir o formulário e ao voltar; tabpanels são tab-stops fantasmas; clicar Editar apaga a lista sem indicar qual item está abrindo.
+- **Critérios de aceitação:** (1) dica visível "Salvar pessoa · Ctrl+Enter" (e comportamento do Enter explicado/aviso mínimo); (2) foco inicial no título/1º campo ao abrir e retorno de foco coerente ao voltar à lista; (3) remover `tabIndex` fantasma dos tabpanels (roving das abas intacto); (4) "Abrindo…" só no botão clicado + `aria-busy` na tabela; (5) build exit 0; revisor mede Tab/foco via CDP.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F13/F14/F16/F17) -> APPROVED
+
+#### IMP-024 - Micro-polish de honestidade visual — F4+F15+F18+F19+F22 + favicon (B)
+
+- **Status:** APPROVED · **Priority:** LOW · **Local:** `styles.css:110-121,135-140,483-484`; `App.tsx` rótulos/paginação/Idade; `index.html` (favicon)
+- **Impacto:** destrutivo "Excluir" parece menos botão que "Editar"; 11 `*` sem legenda nem `required` programático; paginação desabilitada "Página 1 de 1" ocupa a tela (e quebra a 320px); botões de 40px < padrão 44px dos demais alvos; Idade é caixa vazia idêntica a input; 404 de `favicon.ico` no console.
+- **Critérios de aceitação:** (1) danger-outline com borda em "Excluir" de linha (sólido só na confirmação do modal); (2) `required`/`aria-required` + legenda "* obrigatórios" (e `aria-label` sem apagar o asterisco em SR); (3) paginação oculta quando `totalPages<=1` (emenda de exibição a confirmar pelo usuário — PRODUCT.md manda mostrar "Página X de Y"); (4) piso de 44px em todos os botões incl. toast × e `.btn--small`; (5) Idade como texto estático ("— · calculada da data"), não caixa de input; (6) favicon inline (data URI SVG) eliminando o 404; (7) build exit 0; revisor confere tamanhos/DOM/console.
+- **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F4/F15/F18/F19/F22 + Assessment B favicon) -> APPROVED
+- **Reescopo pós-Metro (2026-12-15, coordenação):** absorvidos por IMP-025: IMP-021 critério (2) ajuda plana e IMP-022 critério (2) marca Restore em Atualizações. Seguem abertos: IMP-018 integral, IMP-019 integral, IMP-020 integral, IMP-021(1) ação do toast, IMP-022(1)(3) agrupamento/CEP, IMP-023 integral (1 incluído na S1), IMP-024 quase integral (Metro só retokenizou; Excluir/fav/Paginação/44px/Idade-form não tocados). Ordem em fatias: **S1**=IMP-018+IMP-023(1) (`ses_d86753db4ffe2UUvWESHzNeRhg`) EXECUTADO — flag `touched` tri-estado nos chips ("Confirmado nesta tela"/"Falta confirmar"/"Aguardando preenchimento" neutro), microcopy plana das etapas, botão "Salvar pessoa · Ctrl+Enter"; typecheck/build 0; **S2**=IMP-019 (proteção completa) delegada a `ses_d866d6436ffeijNf4K6LjK9iqU` EXECUTADO — rascunho localStorage por alvo com debounce 200ms, beforeunload só se sujo (snapshot vs initial), restaura com toast "Descartar rascunho", remoção com snapshot+toast Desfazer 8s; typecheck/build 0 (refresh/undo reais p/ revisor); **S3**=IMP-020+IMP-021(1)+IMP-022(1)(3)+IMP-023(2)(3)(4) delegada a `ses_d866ac283ffe6U2Ws4eslHbehk` EXECUTADO — IMP-020 resumo-índice sem repetir erros + só 1ª seção auto-abre + vazio por tipo + 409 CPF inline via detecção de mensagem (lib sem status); IMP-021 renomeado "Restaurar em Auditoria"; IMP-022 agrupado operação|pessoa|origem (cabeçalho único, Pessoa primeiro) + CEP mascarado; IMP-023 foco inicial no Nome + retorno ao lançador, sem tabIndex fantasma, "Abrindo…" por pessoa + aria-busy; typecheck/build 0 (sem runtime — p/ revisor); **S4**=IMP-024 delegada a `ses_d8665ab83ffeOgaw1PTu3X8wxs` EXECUTADO — danger-outline no Excluir de linha, required/aria-required + legenda "* obrigatórios" + aria-labels com *, paginação oculta se 1 página, piso 44px (btn/btn--small/toast), Idade como texto estático, favicon inline data-SVG em index.html (raiz); typecheck/build 0 (sem navegador — p/ revisor); **S2**=IMP-019 (**decisão 2026-12-15: proteção completa** — localStorage restaurável + beforeunload + desfazer remoção); **S3**=IMP-020+IMP-021(1)+IMP-022(1)(3)+IMP-023(2)(3)(4) (**IMP-021 decisão: renomear** para "Restaurar em Auditoria"); **S4**=IMP-024 (**decisão: ocultar paginação com 1 página** — PRODUCT.md emendado pela coordenação em 2026-12-15). Revisão independente única ao fim das fatias (padrão E1–E4), salvo defeito bloqueante.
+
+#### IMP-025 - Visualização do que foi excluído/restaurado e do que pode ser restaurado — relato de uso real
+
+- **Status:** APPROVED · **Priority:** HIGH · **Local:** `server/index.ts` (logs Restore origin null), `client/src/App.tsx` (accordion "Atualizações" mistura Update+Restore; prévia de restauração incompleta)
+- **Impacto (relato do usuário em uso real):** "o que foi excluído e restaurado via cascata e individual não consigo saber o que é. Sem visualizar o que pode ser restaurado, o usuário não tem certeza visual se deve ser restaurado." Causas raízes confirmadas por leitura de código: (1) logs de Restore gravam `origin: null` — impossível distinguir cascata vs. individual no histórico; (2) accordion "Atualizações" funde `Update`+`Restore` sem marca visual — restauração é indistinguível de edição comum; (3) `showOrigin` só ativo em "Exclusões"; (4) prévia "Restaurar total" mostra só nome/CPF/data, não o que entra na cascata (3 contatos + 2 endereços, quais); (5) prévia "Restaurar individual" mostra rótulo resumido, sem o conteúdo completo do item.
+- **Critérios de aceitação:** (a) servidor grava `origin` em logs Restore (`Cascade` para total, `Individual` para item); migração não-destrutiva; restaurações antigas (origin null) exibidas como "Restauração" sem origem inventada; (b) grupos Restore dentro de "Atualizações" marcados visualmente (tag "Restaurado" + origem "Em cascata"/"Individual" quando houver) — decisão Q68 preservada (sem seção própria sem emenda); (c) prévia de "Restaurar total" lista o que voltará (contagem + rótulos dos contatos/endereços em cascata); (d) prévia de "Restaurar individual" mostra o conteúdo completo do item (valor mascarado como no formulário); (e) ajuda da Auditoria em linguagem plana explicando total vs. individual e o que cada clique faz; (f) build exit 0; revisor independente mede com massa real (excluir pessoa → conferir prévia → restaurar total → conferir histórico marcado; excluir contato individual → conferir prévia → restaurar individual → conferir histórico; CPF/banco preservados).
+- **Historico:** 2026-12-14 - IDENTIFIED (relato de uso real do usuário) -> APPROVED (triagem da coordenação; execução por executor delegado, autor ≠ executor ≠ revisor)
+- **Delegação (2026-12-14):** executor `ses_d88eb65d3ffekUQ8qrN4R0aYfB` instruído com escopo fechado (`server/index.ts` origin nos logs Restore; `client/src/App.tsx` marca visual + prévias; aditivo em `/restores/persons` só se necessário), regras duras (backup+hash do banco REAL, sem matar dev 5173/3001, sem commit, typecheck+build exit 0). Revisão independente após retorno.
+- **Retorno do executor (`ses_d88eb65d3ffekUQ8qrN4R0aYfB`):** alterados `server/index.ts` (helpers de label + `cascadeItems` aditivo em `/restores/persons` + `label` completo em `/restores/items` + `origin:"Cascade"`×3 no restore-total e `"Individual"`×2 no restore-item; sem migração — `Origin` já é TEXT sem CHECK), `client/src/lib/types.ts` (campo opcional), `client/src/App.tsx` (tag "Restaurado"+origem plana só quando existe; ajuda reescrita sem a palavra "cascata"; prévia total lista o que volta). Correção de premissa registrada: `label` de item não vinha da API (era `undefined` em runtime) — servidor agora o envia completo/mascarado. Typecheck/build exit 0; teste em sandbox TEMP (porta 3101, cópia do banco): 15 verificações PASS (prévia cascadeItems com 4 labels; restore-total → 5 linhas `origin=Cascade`; restore individual → 2 linhas `origin=Individual`). Integridade: hash do banco real idêntico antes/depois (`4CEE7011…CEDC`, 36.864 B — banco cresceu pelo uso do dono, nunca escrito pelo executor); servidores próprios mortos, 5173/3001 intocados. **Status: EXECUTADO — aguardando revisão independente** (autor ≠ executor ≠ revisor).
+- **Revisão independente (`ses_d88e43e91ffeoXje9RPxMvyGN4`): PASS em (a)–(f).** (a) origem gravada e medida em execução (5 Cascade + 2 Individual); tag "Restaurado" sempre, origem só quando existe, null antigo sem invenção. (b) `cascadeItems` coerente com o critério do restore-total; ramo vazio só por leitura (inalcançável via API normal). (c) labels completos medidos no endpoint (`Celular: (11) 98765-4321`; `CEP 01001-000 — Praça da Sé, 100 — Sé, São Paulo/SP`). (d) ajuda plana sem "cascata" crua. (e) teste funcional próprio em sandbox exit 0. (f) hash do banco real idêntico (`4CEE7011…CEDC`, 36.864 B), porta 3101 livre, 5173/3001 intocados. Typecheck/build exit 0 (re-executados). Limitação declarada: renderização React conferida por leitura, sem navegador nesta revisão. **Status: VERIFIED (2026-12-14).**
+
+#### Medição IMP-003 (executor `ses_d89dc56a8ffedBM2f2VyetxBYR`, 2026-12-14 17:03:54)
+
+- **Critério 1 (contraste): FAIL parcial** — 17/17 pares de texto ≥4,5:1 (corpo 13,99–15,55; toasts 7,54–13,67; primário 7,83); foco/acento/bordas semânticas ≥3:1 PASS; `--border-strong` 1,89/1,70/1,81 e `--border` 1,31/1,46 FAIL → IMP-004. Método: luminância WCAG sobre 21 hex `#RRGGBB` únicos; 3 `rgba(...)` rejeitados explicitamente.
+- **Critério 2 (navegador/teclado): PASS** — Chrome headless/CDP (sem ferramenta de navegador no ambiente; substituto declarado, sem simulação): 320px `docScrollWidth=320` sem overflow de página (scroll só em `.table-wrap`), screenshots 320/desktop; setas trocam aba com `aria-selected` correto; digitar nome → trocar de aba → valor preservado; accordion abre/fecha com Espaço (Enter variante CDP idem) com `aria-expanded` observado.
+- **Critério 3 (desempate CPF): PASS** — mesmo nome, inserção inversa (529… antes de 111…), lista retornou 111.444.777-35 antes de 529.982.247-25.
+- **Critério 4 (sondas 400): PASS** — restaurar ativa → 400 "Pessoa não está excluída."; kind inválido → 400 "Tipo de item inválido."; JSON malformado → 400 "JSON inválido."
+- **Integridade:** banco restaurado do backup TEMP com SHA256 idêntico (`87DED870…A9AA5`, 28.672 bytes), porta 3001 livre, nenhum servidor/Chrome remanescente; nenhum arquivo de fonte editado.
+
+---
+
+## RUN-20261214-recritique
+
+- **Estado:** CONCLUÍDA (2026-12-15) — IMP-018…024 VERIFIED no escopo medido pelo revisor final (021(2)/022(2) via IMP-025; 022(1) supersedido pelo IMP-027); IMP-025/026/027 VERIFIED. Limitação herdada: revisão final sem CDP (UI por código + runtime via API).
+- **Abertura:** 2026-12-14 20:57:03
+- **Coordenadora:** sessão principal (única escritora deste Ledger e da skill)
+- **Contexto:** usuário pediu nova rodada do `impeccable critique` com tom exageradamente crítico ("ultrathink"). Método dual-agent do playbook (A/B isolados); severidade honesta pela régua — tom severo, notas sem inflação. Baseline para "Since Last Run": snapshot `2026-12-14T20-21-24Z__client-src-app-tsx.md` (21/40) + re-score lite pós-fixes de 29/40 registrado no encerramento da run anterior.
+- **Alvo impeccable:** `client/src/App.tsx` (slug `client-src-app-tsx` confirmado); modo **Operate**; `.impeccable/critique/ignore.md` ausente.
+- **Iteração:** 1 de 3 (crítica apenas; fixes só após síntese + perguntas ao usuário).
+
+### Delegações desta run
+
+| Papel | Instância (sessão) | Estado |
+|---|---|---|
+| Assessment A (design review, rubric) | `ses_d8901f961ffeXE5ImTnlTw7Bkk` | CONCLUÍDO (cabeçalho reenviado e registrado em 2026-12-14 21:05:23; **16/40**, F1–F22) |
+| Assessment B (detector + evidência de browser) | `ses_d8901f960ffeY89gYmS9ftkXAh` | CONCLUÍDO (registrado em 2026-12-14 21:06:42; detector 0 nos 3 escopos, overlay injetado OK) |
+
+---
+
+## RUN-20261214-visual-directions
+
+- **Estado:** CONCLUÍDA_COM_DRIFT_MENOR (2026-12-14) — mundo Metro map construído (só-cliente), finish review **SHIP** após fix mobile, `DESIGN.md`+`design.json` escritos. Drift menor aceito/documentado: CPF tabular-nums sem família mono. Ver delegações desta run.
+- **Abertura:** 2026-12-14 21:27:12
+- **Coordenadora:** sessão principal (única escritora deste Ledger)
+- **Contexto:** usuário pediu foco na evolução visual via impeccable com opções de direção. Fluxo new-work (mundo substituto, modo **Operate**): context → derivação → `concept-seed` (roll) → perguntas de produto → decision page → sketches code-led (Operate sempre code-led; comps só se BUILD PATH FLIPPED). IMP-025 segue em run própria (executor em background), sem conflito.
+- **Derivação (passos 1–3, coordenação):** mecanismo = registro local mono-usuário em arquivo único, mudanças como entradas imutáveis campo a campo, exclusão reversível em duas fases. Cena = dono sozinho à mesa, em luz do dia → fundo claro. Casa cultural = Brasil (cartório, ficha cadastral, extrato, formulário de repartição). Rut fora da lista: template SaaS genérico e seu oposto previsível (creme+serifada+terracota); leitura literal "cadastro"→cartório limitada a 1 candidato.
+- **Sete candidatos ranqueados por ressonância:** 1) Extrato bancário — documento financeiro — branco, mono tabular, linhas numeradas postadas · 2) Ficha cadastral/formulário de repartição — formulário burocrático — blocos numerados, hairlines · 3) Livro de registro/cartório — ritual oficial — fólios, carimbos, tinta verde · 4) **Tabela de horários** — tradição gráfica pública — ritmo de colunas, código de linha por estado · 5) Fichário com abas — artefato pré-web — abas A–Z · 6) Ficha catalográfica de biblioteca — sistema de informação — call numbers, remissivas · 7) Sinalização urbana — wayfinding — painéis/setas/código por seção. Famílias ≥3; sem figurino de ferramenta (regra Operate).
+- **Roll:** `concept-seed --scope direction --mode operate` (key `a00a0ff5d073e54e1874e4f8785025c5` — nunca em texto ao usuário; seed a registrar: `seed:9560c2ed56b4186d`) → **ASSIGNED INDEX 4 = Tabela de horários** (ritmo de colunas). Carta pick (top ranqueado ≠ assigned): **Extrato bancário**. 6 challengers fundidos/pesados (identificação × clareza): split-flap concourse = declined (dono: linhas mudam de estado sem mover colunas) · acetate tab board = competitive (pool de re-roll; abas proporcionais à extensão) · dark-first console = declined (conflito factual: PRODUCT fixa tema claro; dono: destrutivo isolado por espaço deliberado) · cassette j-card = declined (dono: lápis=provisório/tinta=salvo) · saville sleeve = declined (dono: índice sequencial estrito como único mapa) · doujin catalog = declined (dono: salto linha→auditoria). Raises nomeados entram na carta assigned. Nenhum challenger venceu nos 2 eixos.
+- **Build path:** code-led (Operate sempre); payload com `toggle: true` (image generation existe) — comps só se BUILD PATH FLIPPED.
+
+### Delegações desta run
+
+| Papel | Instância (sessão) | Estado |
+|---|---|---|
+| Sketch assigned (tabela de horários) | `ses_d88e48f6dffe0zhtPN0BIukvDM` | CONCLUÍDO (.impeccable/mocks/decision/assigned.html, 53 linhas; legenda de estados + Excluir isolado) |
+| Sketch pick (extrato) | `ses_d88e48f6bffda13BpajJDVuNkq` | CONCLUÍDO (.impeccable/mocks/decision/pick.html, 38 linhas; toque da coordenação após relato "bank statement ainda nao carregou" — arquivo ausente em disco) |
+| Coleta mão 1 | serve-question `--wait` (key c1f13ff3) | CONCLUÍDA — ANSWER `reroll` (steer vazio = plain) |
+| Sketch assigned r2 (etiqueta de despacho) | `ses_d88db0b75ffewLgD1oLR3yz3au` | CONCLUÍDO (assigned-r2.html, 95 linhas; segmento focado com detalhe) |
+| Sketch pick r2 (comanda) | `ses_d88db0b74ffeeiRpAUWZ8BVz7w` | CONCLUÍDO (pick-r2.html, 69 linhas; comanda 560px com ✓/○) |
+| Sketch canon r2 ("The usual") | `ses_d88db0b74ffdOhg1ZTa7EBq2wF` | CONCLUÍDO (canon-r2.html, 55 linhas) |
+| Coleta mão 2 | serve-question `--update` (mesma key c1f13ff3) + `--wait` retomado | CONCLUÍDA — ANSWER `reroll` (2º consecutivo). Qualidade faltante = **identidade própria** → mão 3 **bolder** (sem grounded/pick; primeiro challenger lidera) |
+| Sketch leader r3 (Black and white, monochrome) | `ses_d88cea686ffedsgQUhw5O9kWFL` | CONCLUÍDO (leader-r3.html, 76 linhas; afirmação ao lado da prova, 1 linha focada) |
+| Sketch challenger r3 (Metro map / transit) | `ses_d88cea685ffev8M5UOgGESUmU6` | CONCLUÍDO (challenger-transit-r3.html, 126 linhas; estações 01–03 ligadas por linha) |
+| Sketch canon r3 ("The usual") | `ses_d88cea685ffd74CLeyuGTJID3C` → reescrita `ses_d88c9bdb0ffdGv9avVnN30k6x5` | REESCRITO pós-serve (canon-r3.html, 183 linhas, 7.239 B, gravado 21:59:56) — aguardando leader/transit reescritos |
+| Sketch pick r3 (Kitchen ticket) | `ses_d88ccc4eeffeet6txLPjDN1XPx` | CONCLUÍDO (pick-r3.html, 116 linhas; ✓ desenhados em sequência, Ana ○ pendente) |
+| Entrega mão 3 | serve-question `--update` (mesma key c1f13ff3) com `payload-r3.json` | CONCLUÍDA (re-entregue com os 4 sketches r3 em disco) |
+| Coleta mão 3 | serve-question `--wait` (key c1f13ff3) | CONCLUÍDA — ANSWER `challenger-transit` (Metro map, steer vazio, buildPath `code`, não-flipped). Reescritas pós-serve: leader 83l, transit 84l, canon 183l. Hero baixado para `.impeccable/mocks/decision/chosen-transit-hero.webp` (166.490 B) e aberto; telemetria `concept-seed --kind challenger --chosen ...transit-diagram` = "choice recorded" |
+| Contrato de direção | surface-brief write/read `client/src/App.tsx` (+styles.css) | CONCLUÍDO — `.impeccable/surfaces/client-src-app-tsx.md` com 6 blocos verificados na releitura (THESIS mapa de metrô / OWN-WORLD esmalte+linha+estações / STORY / FIRST VIEWPORT / FORM challenger bolder, `seed:9560c2ed56b4186d` / FINISH verbatim) |
+| Build Metro map (executor) | `ses_d88c6394bffeIPNZ71zIYZG4yI` | EXECUTADO — retorno: `styles.css` reskin completo (tokens esmalte/linha/estações, ≤560px remapeado) + `App.tsx` mínimo estrutural (Estação global, nó Auditoria, tag--restored, colSpan 6); typecheck/build exit 0; sem teste em navegador e contraste só analítico (declarado). **Finish review (`ses_d88c0d386ffeXGexSvM94hV1d6`): NEEDS FIX** — itens 1,2,4,5,6,7 PASS (contraste medido: texto ≥4,5:1, bordas ≥3:1 exceto MINOR 2,95 em surface-alt; detector URL `[]`, fontes 2 warnings intencionais; capturas sandbox porta 3917; hash DB idêntico); item 3 FAIL por MAJOR ≤560px (Nascimento no trilho de 40px sobrepõe Idade em 390/320). **Correção delegada** a `ses_d88b9b4d4ffe6y4AKOw0lyVe42` (só styles.css; placement Nascimento/Idade + MINOR de borda se trivial; recaptura 390/320); correção retornada por `ses_d88b9b4d4ffe6y4AKOw0lyVe42` (só styles.css: `grid-column:2/-1` em Nascimento/Idade + `--border #808a97` 3,50/3,32; typecheck/build 0; recapturas CDP 390/320 sem overlap medidas pelo executor); **remeasure delegado ao revisor** (`ses_d88c0d386ffeXGexSvM94hV1d6`, verdict SHIP/NEEDS FIX só nos itens 3+MINOR). **Veredito final do revisor: SHIP** (MAJOR/MINOR re-medidos independentemente; itens 1,2,4–7 PASS). Capturas validadas copiadas para `.impeccable/review/` (6 PNGs: desktop, auditoria, form, remeasure 390/320, vazio-390). |
+| DESIGN.md (documenter) | `ses_d88adb9e2ffeiaQarQwiy1N4HW` | EM_ANDAMENTO (DESIGN.md novo token-bearing + `.impeccable/design.json` conforme document.md; sem DESIGN.md prévio → sem pergunta refresh/merge). CONCLUÍDO — `DESIGN.md` 17.301 B (tokens normativos + corpo canônico) + `.impeccable/design.json` 19.201 B (schemaVersion 2, 10 componentes); chave crua do seed ausente (grep limpo); drift menor aceito e documentado como verdade do build: CPF com `tabular-nums` sem a família mono do contrato/sketch. |
+
+- **Mão 3 (bolder, re-roll 2):** registro bolder suspende grounded/pick; **líder = monochrome product-marketing** (primeiro dealt). Verdicts vs líder: orienteering = declined (dono: overlay nunca edita o terreno) · botanical folio = declined (dono: todo estado na mesma escala/fundo) · midnight transit = competitive (**alternate mais forte** — identificação: diagramas de metrô são linguagem gráfica diária) · Crouwel grid = competitive (pool; clareza de grade) · datamatics = declined (dono: colunas caem por prioridade, foco aguça a linha). Raises nomeados na carta líder. Canon permanece.
+- **Respostas de produto (passo 2, via question tool):** sucesso na 1ª tela = **cadastrar sem fricção**; intocável = **pode reorganizar** telas/seções se ficar mais rápido (só visual não é o limite); errado = **cara de SaaS** (azul corporativo/empresa). Canon ("The usual") segue como saída silenciosa, nunca recomendação.
+- **Re-roll 1 (plain, steer vazio):** mão 1 eliminada (timetable/extrato + 6 challengers não retornam). Nova lista fundamentada (ângulos inexplorados): 1) comanda de balcão — ritual append-only, linhas conferidas uma a uma · 2) carnê numerado — cupons sequenciais destacáveis · 3) caderneta/documentos com carimbos — campos validados · 4) folha de ponto — grade diária assinada · 5) aviso de recebimento — stub assinado de retorno · 6) lista de preços com pontilhado — líder nome→valor · 7) **etiqueta de despacho** — segmentos rotulados + nº de rastreio sequencial → **ASSIGNED 7 = etiqueta de despacho**; carta pick = comanda (risco nomeado: figurino de cozinha se literal). Verdicts mão 2: warm consumer app = competitive (pool; cor só-acionável) · labanotation = competitive (pool; bilateral antes→depois no centro) · boarding pass/gate board = competitive (pool; mudança acesa até notar) · streaming wall = declined (fundo escuro × tema claro; dono: foco revela detalhe, resto aquieta) · zoo map = declined (enfeitado × sóbrio; dono: área dominante única, divisão por fundo) · exposure record = declined (figurino de instrumento; dono: conflito hachurado, nunca só cor). Raises nomeados na carta assigned. Nenhum wins. Segundo re-roll consecutivo exigirá perguntar que qualidade falta (regra do playbook).
+| Sketch canon ("The usual") | `ses_d88e48f67ffe1WeLTZgll1GClE` | CONCLUÍDO (.impeccable/mocks/decision/canon.html, 131 linhas; padrão da categoria completo) |
+
+---
+
+## IMP-026 — "Adicionar contato/endereço" libera só uma linha nova não salva (2026-12-15)
+
+- **Relato (usuário, comentários no browser):** "botão deve liberar apenas uma linha nova; se essa nova linha ainda não foi salva, não pode liberar outra linha nova" (contato e, idêntico, endereço).
+- **Causa:** os dois botões faziam append de `emptyContactRow()`/`emptyAddressRow()` sem nenhuma guarda — N linhas vazias não salvas acumulavam.
+- **Correção (coordenação direta, 2 linhas em `client/src/App.tsx`):** `disabled={contacts.some((r) => !r.saved && r.id === undefined)}` e o análogo para endereços. Confirmar a linha (`saved=true`) ou removê-la libera o botão; editar linha já persistida (`id` definido) não bloqueia — regra literal do relato ("linha nova").
+- **Verificação:** `npm run typecheck` exit 0; `npm run build` exit 0 (vite, 32 módulos). Sem subagentes/revisor nesta microcorreção pontual (desvio de processo registrado); smoke visual na aba já aberta do usuário (HMR em 5173).
+- **Status:** VERIFIED pelo revisor final S1–S4 (linhas do `disabled` medidas) — confirmação visual de uso segue com o dono.
+
+---
+
+## IMP-027 — Auditoria em linha do tempo por pessoa (2026-12-15)
+
+- **Relato (uso real):** registro "Adriana" foi criado → excluído → restaurado → atualizado → excluído de novo; a apresentação atual (seções Inserções/Atualizações/Exclusões, grupos recentes-primeiro via API DESC) embaralha a ordem e não conta a história.
+- **Decisão do usuário (2026-12-15):** substituir as três seções de histórico por **linha do tempo única por pessoa**, cronológica do cadastro à última exclusão. Supersede IMP-022(1) (agrupamento por operação+pessoa) e a ordem de seções Q45/Q46 só para o histórico; painéis "Restaurar total"/"Restaurar individual" (ações, IMP-025) permanecem.
+- **Critérios:** (a) um cartão por pessoa (nome/CPF uma vez), ordem entre pessoas = atividade mais recente primeiro; (b) dentro, capítulos por operação em ordem cronológica ascendente (criação → exclusões/restaurações/atualizações → …), cada capítulo rotulado em linguagem plana com data/hora e origem quando houver (restaurado em cascata/individual; exclusão em cascata/individual); (c) dentro do capítulo, Pessoa primeiro e filhos depois, campos na ordem do formulário (IMP-010/016), CEP mascarado (IMP-022(3)); (d) estado atual da pessoa visível no cartão (Ativa/Excluída); (e) painéis de restauração e ajuda (IMP-025) intactos, ajuda reescrita para explicar a leitura cronológica; (f) sem busca/filtro/paginação (PRODUCT); (g) build exit 0; revisor mede com massa tipo-Adriana em sandbox (5+ capítulos na ordem certa).
+- **Status:** APPROVED · **Priority:** HIGH · Execução delegada a `ses_d8659fb9effe0DdqIaHPXKk7pW` EXECUTADO — accordion único "História por pessoa" (cartão nome/CPF uma vez, estado Ativa/Excluída do último capítulo Persons, capítulos em `<ol>` cronológica ascendente com rótulos Cadastro/Atualização/Exclusão/Restauração ±cascata/individual por item quando só-filhos, nós reiniciando por pessoa; painéis Restaurar total/individual intactos; ajuda reescrita p/ leitura da timeline); typecheck/build 0 (runtime p/ revisor). **Revisão independente final S1–S4+IMP-027 (`ses_d86562d07ffelVy1ZHJpFN7alh`): SHIP** — IMP-018/019/020/021(1)/022-027/023/024/026 PASS; sequência tipo-Adriana medida via API em sandbox (Insert→Delete(Cascade)→Restore(Cascade)→Update→Delete(Cascade), estado final excluído); typecheck/build 0; hash do DB real idêntico (`699D7D9F…2849D`), porta 3925 encerrada. Limitação declarada: sem CDP nesta revisão — UI conferida por leitura de código/strings e runtime só via API (foco/beforeunload/alturas renderizadas não exercitados em navegador). Atualização do DESIGN.md delegada ao documenter original (follow-up).
+
+---
+
+## IMP-028 — Accordion por pessoa na História (2026-12-15)
+
+- **Relato (uso real):** "o histórico por pessoa também precisa ter seu accordion para cada pessoa, senão fica uma tela extensa" — com todas as timelines expandidas, a Auditoria vira página longa demais para achar um registro.
+- **Critérios:** (a) cada cartão de pessoa do IMP-027 vira accordion próprio (botão-cabeçalho nome/CPF/estado, `aria-expanded`/`aria-controls`, teclado nativo de botão), **fechado por padrão**; (b) cabeçalho fechado informativo: estado Ativa/Excluída + nº de capítulos (e período primeiro→último quando houver); (c) aberto: a mesma `<ol>` cronológica de capítulos do IMP-027, sem mudar ordenação/rótulos/valores; (d) múltiplos accordions podem ficar abertos; accordion pai "História por pessoa" e painéis Restaurar total/individual intactos; (e) build exit 0; revisor confere presença/expansão/teclado.
+- **Status:** APPROVED · **Priority:** MEDIUM · Execução delegada a `ses_d864e56bbffeG7XWwdZn0tPqQ0` EXECUTADO — accordion genérico por pessoa (fechado por padrão, `Set` local, remonta fechado ao voltar à aba), cabeçalho com label+estado+nº de capítulos+período, mesma `<ol>` do IMP-027 dentro do painel; typecheck/build 0 (sem navegador). Re-verificação independente (follow-up do revisor final, `ses_d86562d07ffelVy1ZHJpFN7alh`): **SHIP** — critérios (a)–(e) PASS por leitura+build (mesma limitação sem CDP do SHIP anterior); hash do DB real idêntico (`699D7D9F…2849D`), nenhuma porta aberta. Achado menor não-bloqueante: regras mortas `.tag--status-active/deleted` removidas pela coordenação (grep sem uso em TSX). Toque final no DESIGN.md concluído pelo documenter original (follow-up): seção Auditoria reescrita para accordion por pessoa fechado por padrão + cabeçalho-sumário; design.json ressincronizado (1 bullet); sem drift novo. **Status: VERIFIED — rodada S1–S4 + IMP-025/026/027/028 encerrada.**
+
+---
+
+## RUN-20261215-runtime-validation — Tier 1 validado com CDP (2026-12-15)
+
+- **Decisão (usuário, "próximos passos - ultrathink"):** validar runtime ANTES de git+backup (Tier 0 recomendado pela coordenação ficou pendente por escolha explícita). Plano em tiers registrado na conversa: Tier 0 git+backup → Tier 1 runtime → Tier 2 IMP-017 residual (2 itens; restante já absorvido por S1–S4/027) → Tier 3 testes `node:test` da API → Tier 4 sob demanda.
+- **Método:** validador independente `ses_d86397655ffeX11183D1ScTK42`, Chrome 159 headless próprio (CDP 9229 efêmero), eventos reais Input, JS só p/ medir; sandbox TEMP (cópia DB + dist) na porta 3931, encerrada; 5173/3001 intocados.
+- **Veredito: RUNTIME OK — 11/11 PASS, 0 defeitos.** Teclado completo (Tab sem paradas erradas, Enter não submete em input/select, textarea quebra linha, Ctrl+Enter 201); foco inicial no Nome e retorno ao lançador em cancelar/salvar; modais destrutivos com foco preso + Esc; `beforeunload` real (1 diálogo sujo / 0 limpo); rascunho restaurado pós-reload + "Descartar rascunho" funcional + limpo após salvar; Desfazer remoção no índice (~8s); alturas renderizadas 44px (Salva/Editar/Excluir/× toast/trigger História); IMP-026 e IMP-028 medidos em runtime; 320px sem overflow; console/rede limpos (0 erros, 0 ≥400, 0 favicon.ico), toast sucesso ~5s.
+- **Limitação encerrada:** SHIPs de IMP-025/026/027/028 haviam sido por leitura+API ("sem CDP"); esta rodada mede a UI de verdade. Quirk de harness: Enter via CDP exige `text:'\r'` p/ modelar tecla física (sem isso, textarea/botão parecem mortos — não é defeito do produto).
+- **Integridade:** hash SHA-256 do DB real idêntico antes/depois (`699d7d9f…2849d`); sandbox/portas encerrados; nenhuma edição de código.
+
+---
+
+## IMP-017R — Reabertura residual do IMP-017 (2026-12-15)
+
+- **Decisão (usuário):** executar o residual do IMP-017 DEFERRED após o Tier 1. Dos 5 itens originais, 3 já absorvidos com evidência: foco estável pós-fechamento destrutivo (IMP-023(2) + Tier 1 item 3 PASS), Enter em SELECT conferido (S1 + Tier 1 item 1 PASS) e cabeçalho de auditoria com nome atual (label da timeline IMP-027 a partir da identidade vigente). Restam 2 acionáveis:
+- **(A) Fonte única das mensagens de endereço:** `addressFieldErrors` (App.tsx:479-491) duplica os textos de `validateAddress` (lib) — consolidar na lib (`client/src/lib/validation.ts`) sem mudar nenhum texto visível nem a ordem zip→number→street→neighborhood→city→state; divergência atual entre os lados, se houver, deve ser reportada e alinhada aos textos hoje exibidos.
+- **(B) Ação do toast sem clique programático+timer:** hoje `setTab` + `setTimeout(50)` + `getElementById('audit-restore-total-trigger')` + `trigger.click()` + scroll/focus (App.tsx:2188-2197). Trocar por sinal baseado em estado/ref consumido pelo AuditPanel ao ativar (sem timer chutando montagem, sem `.click()` sintético), preservando o comportamento: vai p/ Auditoria, "Restaurar total" expandido, trigger rolado e focado.
+- **Critérios:** (A) uma única definição de cada mensagem de endereço, textos/ordem idênticos aos atuais; (B) zero `setTimeout`/clique programático no fluxo da ação, destino e foco finais iguais aos de hoje; typecheck/build exit 0; erros de endereço e toast de exclusão exercitados na re-verificação (CDP preferencial, como no Tier 1).
+- **Status:** APPROVED · **Priority:** LOW · Execução delegada a `ses_d862bec35ffen3nDjs42lIxo7A` EXECUTADO — (A) lib exporta `validateAddressFields` como fonte única (7 textos, ocorrência única em `validation.ts`, zero no App; divergência lib×App = nenhuma); `validateAddress` preservado como wrapper. (B) nonce `restoreTotalRequest` no App → AuditPanel consome via efeito quando ativo, expande "Restaurar total" por estado (Accordion controlado, `triggerRef` novo) e rola/foca por ref — zero `setTimeout`/`.click()`/getElementById nesse fluxo; typecheck/build 0 (sem runtime). Re-verificação independente (follow-up CDP do validador Tier 1, `ses_d86397655ffeX11183D1ScTK42`): **SHIP** — (A) grep: 7 textos 1× cada só em `validation.ts:222-228`; runtime: 6 erros inline exatos na ordem, `Selecione a UF.`/`UF inválida.` (ramo inválido semeado só no sandbox via select inalcançável), CEP no Buscar derivado da lib. (B) grep zero setTimeout/`.click()`/getElementById no fluxo; runtime fim-a-fim: com "Restaurar total" recolhido manualmente, excluir → toast → aba Auditoria, accordion expandido, foco medido no trigger, 2 ciclos por nonce; padrão aberto-por-padrão preservado. Typecheck/build 0 medidos; hash real idêntico (`699d7d9f…2849d`), porta 3932 encerrada. **Status: VERIFIED — IMP-017 encerrado por absorção (3 itens) + residual (2 itens).**

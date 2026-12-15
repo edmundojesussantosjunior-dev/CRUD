@@ -1,0 +1,349 @@
+---
+name: Cadastro de Pessoas — Metro map
+description: "Mapa de metrô operacional sobre folha branca: uma linha contínua de estações numeradas costura lista, formulário e auditoria."
+colors:
+  enamel: "#1b2a52"
+  line-blue: "#1f4e9c"
+  line-blue-deep: "#194382"
+  amber-safe: "#9a6b00"
+  metro-green: "#1e7a46"
+  paper: "#ffffff"
+  surface-alt: "#f7f9fc"
+  ink: "#16222e"
+  ink-soft: "#43536a"
+  border: "#808a97"
+  border-strong: "#6e7a89"
+  success-bg: "#eef6f1"
+  success-ink: "#14532d"
+  error-bg: "#fbeae8"
+  error-border: "#b42318"
+  error-ink: "#7a1c14"
+  danger: "#b42318"
+  warning-bg: "#fff8e6"
+  warning-ink: "#6b4708"
+  info-bg: "#eef3fb"
+typography:
+  display:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "22px"
+    fontWeight: 650
+    letterSpacing: "-0.01em"
+  headline:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "19px"
+    fontWeight: 700
+  body:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "15px"
+    lineHeight: 1.45
+  label:
+    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontSize: "13px"
+    fontWeight: 700
+    letterSpacing: "0.06em"
+  mono-station:
+    fontFamily: "ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+    fontSize: "12px"
+    fontWeight: 700
+    lineHeight: 1
+    fontFeature: "tabular-nums"
+  mono-audit:
+    fontFamily: "ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+    fontSize: "11px"
+    fontWeight: 700
+    lineHeight: 1
+    fontFeature: "tabular-nums"
+rounded:
+  sm: "4px"
+  toast: "4.8px"
+  modal: "6px"
+  pill: "999px"
+  circle: "50%"
+spacing:
+  field-gap: "4px"
+  control-gap: "12px"
+  panel-padding: "14px"
+  app-gutter: "16px"
+  table-cell-x: "12px"
+components:
+  button-primary:
+    backgroundColor: "{colors.line-blue}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.sm}"
+    padding: "7px 14px"
+    height: "44px"
+  button-primary-hover:
+    backgroundColor: "{colors.line-blue-deep}"
+    textColor: "{colors.paper}"
+  button-secondary:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    padding: "7px 14px"
+    height: "44px"
+  button-danger:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.sm}"
+    padding: "7px 14px"
+    height: "44px"
+  button-danger-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.danger}"
+    rounded: "{rounded.sm}"
+    padding: "7px 14px"
+    height: "44px"
+  button-danger-outline:
+    backgroundColor: "transparent"
+    textColor: "{colors.danger}"
+    rounded: "{rounded.sm}"
+    padding: "7px 14px"
+    height: "44px"
+  input:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    padding: "7px 9px"
+    height: "40px"
+  tab:
+    textColor: "{colors.ink-soft}"
+    typography: "{typography.label}"
+    padding: "8px 18px 10px"
+    height: "44px"
+  tab-active:
+    textColor: "{colors.line-blue}"
+    typography: "{typography.label}"
+    padding: "8px 18px 10px"
+    height: "44px"
+  station-node:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.line-blue}"
+    typography: "{typography.mono-station}"
+    rounded: "{rounded.circle}"
+    width: "32px"
+    height: "32px"
+  station-node-active:
+    backgroundColor: "{colors.line-blue}"
+    textColor: "{colors.paper}"
+    typography: "{typography.mono-station}"
+    rounded: "{rounded.circle}"
+    width: "32px"
+    height: "32px"
+  tag-restored:
+    backgroundColor: "{colors.success-bg}"
+    textColor: "{colors.metro-green}"
+    rounded: "{rounded.pill}"
+    padding: "1px 9px"
+  row-chip-saved:
+    backgroundColor: "{colors.success-bg}"
+    textColor: "{colors.metro-green}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  row-chip-pending:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.amber-safe}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  row-chip-neutral:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink-soft}"
+    rounded: "{rounded.pill}"
+    padding: "2px 10px"
+  toast-success:
+    backgroundColor: "{colors.success-bg}"
+    textColor: "{colors.success-ink}"
+    rounded: "{rounded.toast}"
+    padding: "12px 16.8px"
+  toast-error:
+    backgroundColor: "{colors.error-bg}"
+    textColor: "{colors.error-ink}"
+    rounded: "{rounded.toast}"
+    padding: "12px 16.8px"
+  toast-warning:
+    backgroundColor: "{colors.warning-bg}"
+    textColor: "{colors.warning-ink}"
+    rounded: "{rounded.toast}"
+    padding: "12px 16.8px"
+  toast-info:
+    backgroundColor: "{colors.info-bg}"
+    textColor: "{colors.enamel}"
+    rounded: "{rounded.toast}"
+    padding: "12px 16.8px"
+  modal:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.modal}"
+    padding: "20px"
+    width: "440px"
+  accordion-trigger:
+    backgroundColor: "{colors.surface-alt}"
+    textColor: "{colors.ink}"
+    padding: "10px 14px"
+    height: "44px"
+---
+
+# Design System: Cadastro de Pessoas — Metro map
+
+## Overview
+
+**Creative North Star: "Mapa de Metrô Operacional"**
+
+Como um mapa de metrô de uma linha só: cada pessoa é a próxima estação e o dono lê onde está pela cor da linha, sem dashboard genérico. A folha branca é o papel do mapa; a linha azul contínua costura tabela, formulário e auditoria, e abrir um registro é descer uma estação. O mundo empresta paleta, tipo e densidade do mapa de trânsito; os controles continuam os padrões de sempre e a tabela continua tabela.
+
+Proveniência: build code-led a partir do sketch `.impeccable/mocks/decision/challenger-transit-r3.html` (hero `.impeccable/mocks/decision/chosen-transit-hero.webp` é referência, não imagem copiada); contrato em `.impeccable/surfaces/client-src-app-tsx.md`; marca `seed:9560c2ed56b4186d`; capturas de conferência em `.impeccable/review/*.png`. Atualização de encerramento (2026-12-15, IMP-018…024, IMP-026, IMP-027 — review final SHIP): chips de linha tri-estado, piso de alvo de 44px, perigo danger-outline, obrigatórios honestos e Auditoria como História por pessoa.
+
+**Key Characteristics:**
+
+- Linha contínua azul (3px, `#1f4e9c`) com estações circulares numeradas (01, 02, …) na tabela, nos trilhos de acordeão e nos capítulos da História por pessoa — nós reiniciando a cada pessoa.
+- Faixa superior esmalte (`#1b2a52`) com título branco em caixa-alta; abas como linhas, com nó na aba ativa.
+- Folha branca sóbria, um acento por vez: azul = linha/ação, âmbar = pendente, verde = concluído/restaurado/foco.
+- Densidade administrativa honesta: botões com piso de 44px (inputs em 40px), tabela densa e cantos de 4px.
+
+## Colors
+
+Paleta de sinalização de trânsito sobre papel branco: esmalte profundo, um azul de linha, um âmbar seguro para texto e um verde de estado.
+
+### Primary
+
+- **Esmalte** (#1b2a52): faixa de topo (`.app-header`), tinta de informação (`--info-ink`) e véu de fundo do modal em `rgba(27, 42, 82, 0.45)`.
+- **Azul da linha** (#1f4e9c): a linha-assinatura (3px), abas ativas, nós de estação, trilhos, botão primário e borda de toast de informação. Hover do primário: `#194382`.
+
+### Secondary
+
+- **Âmbar texto-seguro** (#9a6b00): pendente/não confirmado após interação, aviso e chip/badge pendente. É o âmbar mais claro permitido como tinta.
+
+### Tertiary
+
+- **Verde metrô** (#1e7a46): confirmado, restaurado, sucesso (borda) e anel `:focus-visible`.
+
+### Neutral
+
+- **Papel** (#ffffff): fundo (`--bg`) e superfície (`--surface`); nós de estação nascem brancos sobre a linha; chip de linha intocado também é papel com borda forte e tinta suave.
+- **Superfície alternada** (#f7f9fc): cabeçalho de tabela, gatilhos de acordeão, linhas de contato/endereço e linhas de restauração.
+- **Tinta** (#16222e): texto principal; **tinta suave** (#43536a) em contadores, metadados e texto secundário.
+- **Borda** (#808a97, valor atual de `--border`) e **borda forte** (#6e7a89, `--border-strong`): hairlines de tabela, cards e inputs.
+- Semânticos: sucesso fundo `#eef6f1` / tinta `#14532d`; erro fundo `#fbeae8` / borda `#b42318` / tinta `#7a1c14`; aviso fundo `#fff8e6` / tinta `#6b4708`; informação fundo `#eef3fb`; perigo `#b42318` (hover `#8f1d14`).
+
+### Named Rules
+
+**The Border Floor Rule.** Toda borda estrutural ou de foco atende ≥3:1 sobre o fundo onde aparece; no build, `--border` (#808a97) e `--border-strong` (#6e7a89) medem 3,50 e 4,37 sobre branco — nunca clarear a hairline abaixo desse piso.
+
+**The Safe-Amber Rule.** O âmbar #9a6b00 é a única forma de âmbar com papel de texto/estado (pendente, aviso); âmbar mais claro só como fundo (#fff8e6), nunca como tinta.
+
+## Typography
+
+**Body Font:** pilha de sistema (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`) — sem webfont, para o app local nascer instantâneo em qualquer máquina.
+**Mono Font:** `ui-monospace, "Cascadia Mono", Consolas, monospace`, restrita aos números de estação/auditoria.
+
+### Hierarchy
+
+- **Display** (22px, peso 650, caixa-alta, tracking −0.01em): título da faixa de topo.
+- **Headline** (19px, peso 700): título do formulário; modal usa 18px.
+- **Body** (15px / 1.45): texto corrido, inputs e tabela.
+- **Label** (13px, peso 700, caixa-alta, tracking 0.06em): abas; cabeçalho de tabela em 12,5px com o mesmo tracking; rótulos de campo em 13,5px peso 600.
+- **Mono tabular** (`font-variant-numeric: tabular-nums`): `station-node` (12px), `timeline__node` dos capítulos da História por pessoa (11px, reiniciando por pessoa) e a coluna de CPF (`td:nth-child(3)`, com tabular-nums sobre a pilha de sistema).
+
+**The Tabular Station Rule.** Números de estação, auditoria e colunas numéricas usam tabular-nums para alinhar sem tremer; mono só nos nós de estação/auditoria.
+
+## Layout
+
+Contêiner `.app` com largura máxima de 1120px, centralizado, com respiro de 16px nas laterais e 48px ao fim (`padding: 0 16px 48px`); a faixa de topo sangra até a borda (`margin: 0 -16px`, `padding: 18px 20px 16px`) e as abas assentam sobre uma régua de 2px em azul. Densidade administrativa: grids e toolbar com gap de 12px, campos com gap de 4px, células de tabela com `8px 12px`, painéis de acordeão com 14px; alvos mínimos honestos — botões (incl. `.btn--small`, fechar e ação do toast) com piso de 44px, abas e gatilhos de acordeão em 44px, inputs em 40px.
+
+Breakpoints reais do build: `720px` empilha grids (`grid--2`, cidade/UF e grade de endereço em 1 coluna), a toolbar vira coluna esticada, o contêiner cai para `padding: 0 10px 40px` e o cabeçalho para `padding: 14px 16px 12px`; `560px` troca a tabela rolável por blocos empilhados — `thead` sai visualmente, cada linha vira um grid `40px 1fr 1fr` com gap de 12px, a estação vira trilho lateral compacto de 40px (primeira linha recua 26px do topo, última tem 26px de altura), nome em 16px peso 650, nascimento/idade como linha secundária rotulada via `data-label`, e ações em botões flex de 44px. O desktop permanece intocado abaixo de 560px.
+
+## Elevation & Depth
+
+Folha plana com camadas tonais (`#ffffff` sobre `#f7f9fc`); profundidade só onde há superfície flutuante ou foco.
+
+**Shadow Vocabulary:**
+
+- Toast: `0 2px 8px rgba(24, 28, 25, 0.14)` — elevação mínima, canto superior direito.
+- Modal: `0 4px 16px rgba(22, 34, 46, 0.18)` sobre véu `rgba(27, 42, 82, 0.45)` — único overlay com sombra estrutural.
+- Nó em foco/hover: `0 0 0 3px #ffffff, 0 0 0 5px #1f4e9c` — anel duplo que intensifica a estação sem mover layout.
+
+**The Flat Paper Rule.** Profundidade vem de camadas tonais e da linha; sombras só em toast/modal e no anel do nó em foco — sem sombra decorativa.
+
+## Shapes
+
+Cantos pouco arredondados (4px, `--radius`) em botões, inputs, cards e tabela; modal em 6px com filete superior de 4px em azul; tags/chips em pill (999px); estações circulares (50%) — 32px na tabela, 28px nos capítulos da História por pessoa, 14px na aba ativa. Bordas de 1px em `--border`/`--border-strong`; a linha-assinatura é sempre um filete de 3px em `#1f4e9c` (vertical na estação, trilho esquerdo de acordeão, trilho da timeline em x=14px, régua das abas), nunca uma faixa decorativa mais grossa. A marca do mundo também vive no favicon: SVG inline em data-URI no `index.html` da raiz (círculo vazado + linha + nó cheio em `#1f4e9c`).
+
+## Components
+
+### Faixa de topo
+
+Identidade em uma tira só: fundo esmalte `#1b2a52`, título branco 22px/650 em caixa-alta, sangrando sobre o gutter do contêiner. Sem logo, sem busca, sem ações — só o nome da estação-mãe.
+
+### Abas como linhas
+
+A régua da tablist é a linha (`border-bottom: 2px` em `#1f4e9c`); a aba ativa veste azul e ganha um nó circular de 14px (branco, borda 3px azul) sentado sobre a régua. Abas inertes em tinta suave, hover em azul. Operação preservada: `role="tablist"`, `role="tab"`, `aria-selected`, `aria-controls`, roving `tabIndex` e setas de teclado — sem `tabIndex` fantasma nos painéis (`tabpanel` não é parada de Tab).
+
+### Busca
+
+Campo `type="search"` rotulado (“Busca (nome ou CPF)”), 40px de altura, borda forte e raio 4px, ao lado do botão “Nova pessoa” na toolbar; o par aparece na primeira viewport, abaixo das abas. Placeholder: “Digite trecho do nome ou do CPF”.
+
+### Botões
+
+Piso de 44px em todos (`.btn` e `.btn--small`, `min-height: 44px`), raio 4px, peso 600. Primário em azul da linha com hover `#194382`; secundário branco com hover em superfície alternada e tinta azul. Perigo tem três intensidades honestas: **Excluir de linha** (tabela) é danger-outline — fundo transparente, borda de **2px** em `#b42318`, texto em perigo; **Remover de linha do formulário** (contato/endereço) é danger-ghost transparente (hover em fundo de erro); o **sólido** em `#b42318` (hover `#8f1d14`) existe só dentro do modal de confirmação. Desabilitado: opacidade 0,55 e cursor `not-allowed`.
+
+### Tabela + Estação (assinatura)
+
+`people-table` densa (`min-width: 620px` no desktop, rolável no wrap) com cabeçalho em superfície alternada e caixa-alta de 12,5px. A primeira coluna, **Estação** (64px), é a assinatura: filete vertical de 3px em azul atravessa as linhas (cortado a 50% na primeira/última) e cada registro ganha um nó circular branco de 32px com número 01, 02, … em mono tabular. Hover e `focus-within` preenchem o nó (fundo azul, número branco, anel duplo) e tingem a linha (`#f2f6fc` / `#eef3fb`). A tabela continua tabela: sem nós clicáveis, sem mapa. A paginação (“Página X de Y” com anterior/próxima) **só é renderizada com mais de uma página** — página única não ocupa espaço nem anuncia “1 de 1”.
+
+### Formulário — campos, chips e salvamento
+
+Obrigatórios são honestos em três camadas: campos com `required`/`aria-required="true"`, legenda “* obrigatórios” no topo do formulário e `aria-label`s que preservam o `*` para leitores de tela. **Idade não é caixa de input**: é texto estático — “— · calculada da data” sem nascimento, “N anos · calculada da data” com data. O botão principal se anuncia por inteiro: **“Salvar pessoa · Ctrl+Enter”** (o atalho é visível no rótulo). Cada linha de contato/endereço carrega um chip tri-estado guiado pela flag `touched × saved`: **Confirmado nesta tela** (verde, fundo de sucesso — confirmado na tela, ainda não gravado), **Falta confirmar** (âmbar texto-seguro, só depois da primeira interação) e **Aguardando preenchimento** (neutro cinza: papel, borda forte, tinta suave — intocado, sem alarme de nascimento). Os badges de seção (pendente/concluído) resumem a seção; o chip da linha é a fonte de verdade por linha.
+
+Segurança e erros, só no que muda o uso: o formulário guarda rascunho restaurável ao reabrir e avisa no `beforeunload` quando está sujo; remover linha com conteúdo oferece **Desfazer** no toast (snapshot da linha). O resumo de erros é só índice (links/contagem, sem repetir mensagens) — a mensagem mora uma vez, inline no campo, e só a primeira seção com erro abre sozinha.
+
+### Acordeões de formulário, com trilho
+
+Acordeão = card branco com trilho vertical azul de 3px encostado na borda esquerda (22px dentro do topo/fundo, raio 2px); gatilho de 44px em superfície alternada com título, contagem e chevron, operado por teclado com `aria-expanded`/`aria-controls` e painel `role="region"`. Badges de estado por seção: pendente em branco/âmbar, concluído em fundo de sucesso/verde.
+
+### Auditoria — História por pessoa
+
+Leitura única em linha do tempo: um acordeão aberto por padrão, **“História por pessoa”**, dentro do qual cada pessoa é um acordeão próprio **fechado por padrão** — reutilizando o padrão genérico de acordeão do tema (botão de 44px ou mais, `aria-expanded`/`aria-controls`, chevron), com vários abertos ao mesmo tempo se você quiser e remontagem fechada ao voltar à aba. O cabeçalho-sumário diz tudo sem abrir: nome — CPF · **Ativa**/**Excluída** · nº de capítulos · período do primeiro ao último capítulo (DD/MM/AAAA; mesmo dia vira data única) — e as pessoas se ordenam pela atividade mais recente. Abrir uma pessoa revela a mesma `<ol>` cronológica ascendente: capítulos por operação — **Cadastro, Atualização, Exclusão, Restauração** (com selo **Restaurado**, tag de origem “Em cascata”/individual quando houver, e itens Contato/Endereço quando o capítulo só tem filhos). Cada capítulo abre com seu nó circular numerado (28px, mono tabular 11px, 01, 02, … **reiniciando por pessoa**) sentado sobre o trilho vertical azul de 3px (x=14px, recuado 14px nas pontas); o corpo indentado (40px) traz Pessoa primeiro, filhos depois, campos na ordem do formulário como “antes → depois” e CEP mascarado. Logo abaixo, intactos e abertos por padrão, os painéis **Restaurar total** e **Restaurar individual** continuam sendo as duas únicas ações de restauração.
+
+### Tags
+
+Pill de 999px, 12,5px. **Restaurado** (borda e tinta verdes `#1e7a46`, fundo de sucesso, peso 700) selo os capítulos de restauração; a origem (“Em cascata”/individual) é tag neutra ao lado; o estado da pessoa (Ativa/Excluída) compõe o sumário do cabeçalho de cada acordeão de pessoa — visível mesmo com a timeline fechada. Tag neutra em borda forte sobre branco fecha o conjunto.
+
+### Toasts (×1,2)
+
+Viewport fixa no canto superior direito, empilhando, com todas as dimensões medidas sobre o toast-base (fonte 13px → 15,6px, padding 14×10px → 16,8×12px, gap 8px → 9,6px, ícone 16px → 19,2px, raio 4px → 4,8px). Quatro peles semânticas (sucesso/erro/aviso/informação) com ícone tipográfico (✓/!/i), ação opcional sublinhada e fechar manual sempre disponível — com piso de alvo de 44px no fechar (44×44) e na ação. Tempos: sucesso e informação fecham em 5s; erro e aviso em 8s — todos com fechamento manual imediato. Ações exemplares do sistema: **Desfazer** (remoção de linha de contato/endereço, aviso de 8s) e **Restaurar em Auditoria** (após excluir pessoa). Região viva `aria-live="polite"` com `role="status"` (alerta em erro).
+
+### Modais
+
+Véu esmalte a 45% com card branco de até 440px, filete superior de 4px em azul, raio 6px e sombra estrutural mínima. Dois usos existentes (excluir pessoa; descartar formulário) compartilham o mesmo comportamento: Tab preso dentro do diálogo, Esc fecha, foco inicial no primeiro botão e retorno do foco ao elemento que abriu (`aria-modal="true"`). É também o único lugar do botão de perigo sólido.
+
+### Movimento e foco
+
+Quase nada se move: apenas `background-color 120ms ease` em abas, botões e gatilhos, e somente sob `prefers-reduced-motion: no-preference` — quem prefere movimento reduzido não recebe transição. Foco visível único em tudo que é operável: `outline: 3px solid #1e7a46` com deslocamento de 2px; ao abrir o formulário o foco cai no primeiro campo (Nome) e, ao voltar, retorna ao botão que lançou (Nova pessoa ou o Editar da linha) — com “Abrindo…” só no botão clicado e `aria-busy` na tabela durante a abertura. Na tabela, o foco dentro da linha intensifica o nó da estação (preenchimento + anel duplo) em vez de apenas pintar a linha.
+
+## Do's and Don'ts
+
+### Do:
+
+- Do manter a linha contínua de 3px em `#1f4e9c` com estações numeradas em mono tabular (01, 02, …) na tabela, nos trilhos de acordeão e nos capítulos da História por pessoa, com os nós reiniciando por pessoa.
+- Do usar a faixa esmalte `#1b2a52` só no topo, com título branco em caixa-alta, e as abas como linhas com nó na ativa.
+- Do manter bordas no piso medido: `--border` #808a97 (3,50) e `--border-strong` #6e7a89 (4,37) sobre branco, sempre ≥3:1.
+- Do reservar o âmbar `#9a6b00` ao papel texto-seguro e o verde `#1e7a46` a confirmado, restaurado e foco visível (3px, offset 2px).
+- Do garantir piso de 44px em todo botão (incl. `.btn--small`, fechar e ação do toast), mantendo inputs em 40px.
+- Do usar os chips de linha tri-estado honestos — Confirmado nesta tela / Falta confirmar / Aguardando preenchimento — guiados por touched×saved, sem alarme âmbar antes da primeira interação.
+- Do marcar obrigatórios com `required`/`aria-required`, legenda “* obrigatórios” e rótulos acessíveis com `*`; Idade sempre como texto estático (“— · calculada da data”).
+- Do usar danger-outline (2px, transparente) no Excluir de linha e sólido só no modal; ghost só no Remover de linha do formulário.
+- Do preservar teclado e ARIA: `aria-selected`/`aria-controls` nas abas sem `tabIndex` fantasma nos painéis, `aria-expanded` nos acordeões, região viva nos toasts e armadilha de foco nos modais.
+- Do manter toasts em canto superior direito, dimensionados ×1,2 sobre a base, com 5s (sucesso/informação) e 8s (erro/aviso) e fechar manual sempre disponível.
+- Do ler a Auditoria como História por pessoa — acordeões por pessoa fechados por padrão, com sumário (nome/CPF · estado · capítulos · período) ordenado por atividade recente e aberto sob demanda; restauração só nos painéis Restaurar total/individual.
+- Do respeitar os cortes em 720px (grids empilham) e 560px (blocos com trilho lateral de 40px), sem rolagem horizontal da lista em telas pequenas; paginação só com mais de uma página.
+
+### Don't:
+
+- Don't usar tema escuro: o tema claro é fixo e único, do papel `#ffffff` à tinta `#16222e`.
+- Don't transformar a tabela em mapa: sem zoom, pan, nós clicáveis ou geografias — a linha é wayfinding tipográfico, a grade continua grade.
+- Don't vestir figurino de trem: nada de ícones de trem, trilhos decorativos, vagões ou estações ilustradas além da linha e dos nós circulares.
+- Don't fazer cara de SaaS: sem gradiente roxo, glassmorphism, cards decorativos, métricas ou sombras expressivas fora de toast/modal.
+- Don't clarear hairlines, âmbar ou foco abaixo dos pisos medidos (bordas ≥3:1; âmbar de texto só `#9a6b00`; foco só `#1e7a46` 3px).
+- Don't voltar a agrupar o histórico por tipo de operação em seções separadas: a única leitura vigente é História por pessoa.
+- Don't chamar de gravado o que só foi confirmado nesta tela, nem acender âmbar em linha intocada.
+- Don't mostrar paginação com uma página só, nem botão sólido de perigo fora do modal de confirmação.
+- Don't inventar tokens, superfícies ou estados fora do build: se não está em `styles.css`/`App.tsx`, não entra no sistema.

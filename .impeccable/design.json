@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T09:31:40-03:00",
+  "title": "Design System: Cadastro de Pessoas — Metro map",
+  "seededFrom": ".impeccable/surfaces/client-src-app-tsx.md; sketch:.impeccable/mocks/decision/challenger-transit-r3.html; seed:9560c2ed56b4186d",
+  "extensions": {
+    "colorMeta": {
+      "enamel": { "role": "primary", "displayName": "Esmalte", "canonical": "#1b2a52", "tonalRamp": ["#0d1528", "#131f3d", "#1b2a52", "#2a3f74", "#3d5a9c", "#6f8cc0", "#a8badd", "#dce6f5"] },
+      "line-blue": { "role": "primary", "displayName": "Azul da linha", "canonical": "#1f4e9c", "tonalRamp": ["#0f2c5c", "#173d7c", "#1f4e9c", "#2f66bd", "#4d83cf", "#7aa5de", "#a9c6ee", "#dbe9fa"] },
+      "amber-safe": { "role": "secondary", "displayName": "Âmbar texto-seguro", "canonical": "#9a6b00", "tonalRamp": ["#4a3400", "#6b4708", "#9a6b00", "#b98600", "#d1a41e", "#e6c65e", "#f2df9d", "#fbf2d0"] },
+      "metro-green": { "role": "tertiary", "displayName": "Verde metrô", "canonical": "#1e7a46", "tonalRamp": ["#0c3a20", "#14532d", "#1e7a46", "#2b9560", "#41ac77", "#6cc292", "#9ed7b6", "#d7f0e3"] },
+      "paper": { "role": "neutral", "displayName": "Papel", "canonical": "#ffffff", "tonalRamp": ["#5b6b7d", "#808a97", "#a7b0bc", "#c9d1db", "#e2e7ee", "#f2f5f9", "#f9fbfd", "#ffffff"] },
+      "ink": { "role": "neutral", "displayName": "Tinta", "canonical": "#16222e", "tonalRamp": ["#060b10", "#0d1620", "#16222e", "#24364a", "#3a5068", "#5a7089", "#8698ab", "#c3cedb"] },
+      "border": { "role": "neutral", "displayName": "Borda", "canonical": "#808a97", "tonalRamp": ["#39424e", "#55606d", "#6e7a89", "#808a97", "#99a3b0", "#b3bcc6", "#ccd3dc", "#e6eaef"] },
+      "border-strong": { "role": "neutral", "displayName": "Borda forte", "canonical": "#6e7a89", "tonalRamp": ["#2e3642", "#47525f", "#6e7a89", "#808a97", "#99a3b0", "#b3bcc6", "#ccd3dc", "#e6eaef"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Título da faixa de topo esmalte, em caixa-alta." },
+      "headline": { "displayName": "Headline", "purpose": "Título do formulário (19px) e do modal (18px)." },
+      "body": { "displayName": "Body", "purpose": "Texto corrido, inputs e tabela a 15px/1.45 na pilha de sistema." },
+      "label": { "displayName": "Label", "purpose": "Abas em caixa-alta com tracking 0.06em; cabeçalho de tabela em 12,5px." },
+      "mono-station": { "displayName": "Mono estação", "purpose": "Número dos nós de estação da tabela (32px), tabular-nums." },
+      "mono-audit": { "displayName": "Mono auditoria", "purpose": "Nós numerados dos capítulos da História por pessoa (28px, reiniciam por pessoa), tabular-nums." }
+    },
+    "shadows": [
+      { "name": "toast", "value": "0 2px 8px rgba(24, 28, 25, 0.14)", "purpose": "Elevação mínima do toast no canto superior direito." },
+      { "name": "modal", "value": "0 4px 16px rgba(22, 34, 46, 0.18)", "purpose": "Sombra estrutural do modal sobre o véu rgba(27, 42, 82, 0.45)." },
+      { "name": "station-focus-ring", "value": "0 0 0 3px #ffffff, 0 0 0 5px #1f4e9c", "purpose": "Anel duplo que intensifica o nó de estação em hover/focus-within." }
+    ],
+    "motion": [
+      { "name": "hover-background", "value": "background-color 120ms ease", "purpose": "Transição de fundo em abas, botões e gatilhos de acordeão, somente sob prefers-reduced-motion: no-preference." },
+      { "name": "toast-auto-dismiss-success-info", "value": "5000ms", "purpose": "Fechamento automático de toasts de sucesso e informação; fechar manual sempre disponível." },
+      { "name": "toast-auto-dismiss-error-warning", "value": "8000ms", "purpose": "Fechamento automático de toasts de erro e aviso (incl. Desfazer de remoção); fechar manual imediato sempre disponível." }
+    ],
+    "breakpoints": [
+      { "name": "stack", "value": "720px" },
+      { "name": "block-list", "value": "560px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação primária (ex.: Nova pessoa; salvar = Salvar pessoa · Ctrl+Enter) com piso de 44px.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Nova pessoa</button>",
+      "css": ".ds-btn-primary { background: #1f4e9c; color: #ffffff; border: 1px solid #1f4e9c; border-radius: 4px; padding: 7px 14px; min-height: 44px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; } .ds-btn-primary:hover:not(:disabled) { background: #194382; border-color: #194382; } .ds-btn-primary:active:not(:disabled) { background: #194382; border-color: #194382; } .ds-btn-primary:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Danger Buttons (row)",
+      "kind": "button",
+      "refersTo": "button-danger-outline",
+      "description": "Excluir de linha = outline 2px transparente; Remover de formulário = ghost; sólido só no modal.",
+      "html": "<button class=\"ds-btn-danger-outline\" type=\"button\">Excluir</button> <button class=\"ds-btn-danger-ghost\" type=\"button\">Remover</button>",
+      "css": ".ds-btn-danger-outline { background: transparent; color: #b42318; border: 2px solid #b42318; border-radius: 4px; padding: 7px 14px; min-height: 44px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; } .ds-btn-danger-outline:hover:not(:disabled) { background: #fbeae8; color: #b42318; border-color: #b42318; } .ds-btn-danger-outline:active:not(:disabled) { background: #fbeae8; } .ds-btn-danger-outline:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; } .ds-btn-danger-ghost { background: transparent; color: #b42318; border: 1px solid transparent; border-radius: 4px; padding: 7px 14px; min-height: 44px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; } .ds-btn-danger-ghost:hover:not(:disabled) { background: #fbeae8; color: #b42318; border-color: #b42318; } .ds-btn-danger-ghost:active:not(:disabled) { background: #fbeae8; } .ds-btn-danger-ghost:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Busca instantânea por nome ou CPF, sempre rotulada; inputs mantêm 40px.",
+      "html": "<label class=\"ds-field\"><span>Busca (nome ou CPF)</span><input class=\"ds-input\" type=\"search\" placeholder=\"Digite trecho do nome ou do CPF\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 13.5px; font-weight: 600; color: #16222e; } .ds-input { font: inherit; color: #16222e; background: #ffffff; border: 1px solid #6e7a89; border-radius: 4px; min-height: 40px; padding: 7px 9px; width: 100%; box-sizing: border-box; } .ds-input:hover { border-color: #1f4e9c; } .ds-input:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; } .ds-input[aria-invalid=\"true\"] { border-color: #b42318; } .ds-input:disabled { background: #f7f9fc; color: #43536a; }"
+    },
+    {
+      "name": "Tab (active)",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Aba ativa como linha: régua azul de 2px com nó circular sobre ela.",
+      "html": "<button class=\"ds-tab ds-tab--active\" type=\"button\" role=\"tab\" aria-selected=\"true\">Pessoas</button>",
+      "css": ".ds-tab { position: relative; appearance: none; background: transparent; border: none; border-bottom: 2px solid #1f4e9c; color: #1f4e9c; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; min-height: 44px; padding: 8px 18px 10px; cursor: pointer; } .ds-tab::after { content: \"\"; position: absolute; left: 50%; bottom: -8px; width: 14px; height: 14px; border-radius: 50%; background: #ffffff; border: 3px solid #1f4e9c; transform: translateX(-50%); box-sizing: border-box; } .ds-tab:hover { color: #1f4e9c; } .ds-tab:active { color: #1f4e9c; } .ds-tab:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; }"
+    },
+    {
+      "name": "Station Node",
+      "kind": "custom",
+      "refersTo": "station-node",
+      "description": "Assinatura: nó branco numerado sobre a linha contínua de 3px; estado ativo preenche de azul.",
+      "html": "<span class=\"ds-station-cell\"><span class=\"ds-station-node\" aria-hidden=\"true\">01</span><span class=\"ds-station-node ds-station-node--active\" aria-hidden=\"true\">02</span></span>",
+      "css": ".ds-station-cell { position: relative; display: inline-flex; justify-content: center; gap: 8px; width: 64px; } .ds-station-cell::before { content: \"\"; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #1f4e9c; } .ds-station-node { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #ffffff; border: 3px solid #1f4e9c; color: #1f4e9c; font-family: ui-monospace, \"Cascadia Mono\", Consolas, monospace; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; } .ds-station-node--active { background: #1f4e9c; color: #ffffff; box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #1f4e9c; }"
+    },
+    {
+      "name": "Row Chips (tri-state)",
+      "kind": "chip",
+      "refersTo": "row-chip-saved",
+      "description": "Estado honesto da linha (touched×saved): Confirmado nesta tela / Falta confirmar / Aguardando preenchimento.",
+      "html": "<span class=\"ds-row-chip ds-row-chip--saved\">Confirmado nesta tela</span> <span class=\"ds-row-chip ds-row-chip--pending\">Falta confirmar</span> <span class=\"ds-row-chip ds-row-chip--neutral\">Aguardando preenchimento</span>",
+      "css": ".ds-row-chip { display: inline-block; border: 1px solid; border-radius: 999px; padding: 2px 10px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 12.5px; font-weight: 700; line-height: 1.4; white-space: nowrap; } .ds-row-chip--saved { background: #eef6f1; border-color: #1e7a46; color: #1e7a46; } .ds-row-chip--pending { background: #ffffff; border-color: #9a6b00; color: #9a6b00; } .ds-row-chip--neutral { background: #ffffff; border-color: #6e7a89; color: #43536a; }"
+    },
+    {
+      "name": "Restored Tag",
+      "kind": "chip",
+      "refersTo": "tag-restored",
+      "description": "Selo os capítulos de restauração na História por pessoa; verde metrô sobre fundo de sucesso.",
+      "html": "<span class=\"ds-tag-restored\">Restaurado</span>",
+      "css": ".ds-tag-restored { display: inline-block; background: #eef6f1; border: 1px solid #1e7a46; color: #1e7a46; border-radius: 999px; padding: 1px 9px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 12.5px; font-weight: 700; line-height: 1.4; }"
+    },
+    {
+      "name": "Toast (warning, Desfazer)",
+      "kind": "custom",
+      "refersTo": "toast-warning",
+      "description": "Remoção de linha com Desfazer (snapshot); × e ação com piso de 44px; fecha em 8s.",
+      "html": "<div class=\"ds-toast-warning\" role=\"status\"><span class=\"ds-toast-icon\" aria-hidden=\"true\">!</span><p class=\"ds-toast-message\">Contato removido.</p><button class=\"ds-toast-action\" type=\"button\">Desfazer</button><button class=\"ds-toast-close\" type=\"button\" aria-label=\"Fechar aviso\">×</button></div>",
+      "css": ".ds-toast-warning { display: flex; align-items: flex-start; gap: 9.6px; background: #fff8e6; border: 1px solid #9a6b00; color: #6b4708; border-radius: 4.8px; padding: 12px 16.8px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 15.6px; box-shadow: 0 2px 8px rgba(24, 28, 25, 0.14); } .ds-toast-icon { flex: 0 0 auto; width: 19.2px; height: 19.2px; font-size: 15.6px; line-height: 1; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; } .ds-toast-message { margin: 0; flex: 1; min-width: 0; } .ds-toast-action { appearance: none; border: none; background: transparent; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 2px; padding: 2px 4px; min-height: 44px; cursor: pointer; flex: 0 0 auto; } .ds-toast-action:hover { text-decoration-thickness: 2px; } .ds-toast-action:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; } .ds-toast-close { appearance: none; border: none; background: transparent; font: inherit; font-size: 15.6px; color: inherit; min-width: 44px; min-height: 44px; padding: 2px 6px; cursor: pointer; } .ds-toast-close:hover { text-decoration: underline; } .ds-toast-close:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; }"
+    },
+    {
+      "name": "Accordion Trigger",
+      "kind": "custom",
+      "refersTo": "accordion-trigger",
+      "description": "Gatilho de 44px em superfície alternada; o trilho azul de 3px corre na borda do card.",
+      "html": "<button class=\"ds-accordion-trigger\" type=\"button\" aria-expanded=\"true\"><span>Dados pessoais</span><span aria-hidden=\"true\">▾</span></button>",
+      "css": ".ds-accordion-trigger { appearance: none; width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #f7f9fc; border: none; border-radius: 4px; padding: 10px 14px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; font-size: 16px; font-weight: 650; color: #16222e; cursor: pointer; text-align: left; } .ds-accordion-trigger:hover { background: #eef3fb; } .ds-accordion-trigger:active { background: #eef3fb; } .ds-accordion-trigger:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; }"
+    },
+    {
+      "name": "Modal",
+      "kind": "card",
+      "refersTo": "modal",
+      "description": "Confirmação (excluir/descartar) sobre véu esmalte, com filete superior azul e foco preso; único lugar do perigo sólido.",
+      "html": "<div class=\"ds-modal-backdrop\"><div class=\"ds-modal\" role=\"dialog\" aria-modal=\"true\"><h2 class=\"ds-modal-title\">Excluir pessoa</h2><p class=\"ds-modal-text\">Esta pessoa será movida para a lixeira.</p><div class=\"ds-modal-actions\"><button class=\"ds-btn-secondary\" type=\"button\">Cancelar</button><button class=\"ds-btn-danger\" type=\"button\">Excluir</button></div></div></div>",
+      "css": ".ds-modal-backdrop { background: rgba(27, 42, 82, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; } .ds-modal { background: #ffffff; color: #16222e; border: 1px solid #6e7a89; border-top: 4px solid #1f4e9c; border-radius: 6px; box-shadow: 0 4px 16px rgba(22, 34, 46, 0.18); max-width: 440px; width: 100%; padding: 20px; } .ds-modal-title { margin-top: 0; font-size: 18px; } .ds-modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; } .ds-btn-secondary { background: #ffffff; color: #16222e; border: 1px solid #6e7a89; border-radius: 4px; padding: 7px 14px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; } .ds-btn-secondary:hover { background: #f7f9fc; color: #1f4e9c; border-color: #1f4e9c; } .ds-btn-danger { background: #b42318; color: #ffffff; border: 1px solid #b42318; border-radius: 4px; padding: 7px 14px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; } .ds-btn-danger:hover { background: #8f1d14; border-color: #8f1d14; } .ds-btn-secondary:focus-visible, .ds-btn-danger:focus-visible { outline: 3px solid #1e7a46; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Mapa de Metrô Operacional",
+    "overview": "Como um mapa de metrô de uma linha só: cada pessoa é a próxima estação e o dono lê onde está pela cor da linha, sem dashboard genérico. A folha branca é o papel do mapa; a linha azul contínua costura tabela, formulário e auditoria, e abrir um registro é descer uma estação. O mundo empresta paleta, tipo e densidade do mapa de trânsito; os controles continuam os padrões de sempre e a tabela continua tabela.\n\nProveniência: build code-led a partir do sketch `.impeccable/mocks/decision/challenger-transit-r3.html` (hero `.impeccable/mocks/decision/chosen-transit-hero.webp` é referência, não imagem copiada); contrato em `.impeccable/surfaces/client-src-app-tsx.md`; marca `seed:9560c2ed56b4186d`; capturas de conferência em `.impeccable/review/*.png`. Atualização de encerramento (2026-12-15, IMP-018…024, IMP-026, IMP-027 — review final SHIP): chips de linha tri-estado, piso de alvo de 44px, perigo danger-outline, obrigatórios honestos e Auditoria como História por pessoa.",
+    "keyCharacteristics": [
+      "Linha contínua azul (3px, `#1f4e9c`) com estações circulares numeradas (01, 02, …) na tabela, nos trilhos de acordeão e nos capítulos da História por pessoa — nós reiniciando a cada pessoa.",
+      "Faixa superior esmalte (`#1b2a52`) com título branco em caixa-alta; abas como linhas, com nó na aba ativa.",
+      "Folha branca sóbria, um acento por vez: azul = linha/ação, âmbar = pendente, verde = concluído/restaurado/foco.",
+      "Densidade administrativa honesta: botões com piso de 44px (inputs em 40px), tabela densa e cantos de 4px."
+    ],
+    "rules": [
+      { "name": "The Border Floor Rule", "body": "Toda borda estrutural ou de foco atende ≥3:1 sobre o fundo onde aparece; no build, `--border` (#808a97) e `--border-strong` (#6e7a89) medem 3,50 e 4,37 sobre branco — nunca clarear a hairline abaixo desse piso.", "section": "colors" },
+      { "name": "The Safe-Amber Rule", "body": "O âmbar #9a6b00 é a única forma de âmbar com papel de texto/estado (pendente, aviso); âmbar mais claro só como fundo (#fff8e6), nunca como tinta.", "section": "colors" },
+      { "name": "The Tabular Station Rule", "body": "Números de estação, auditoria e colunas numéricas usam tabular-nums para alinhar sem tremer; mono só nos nós de estação/auditoria.", "section": "typography" },
+      { "name": "The Flat Paper Rule", "body": "Profundidade vem de camadas tonais e da linha; sombras só em toast/modal e no anel do nó em foco — sem sombra decorativa.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do manter a linha contínua de 3px em `#1f4e9c` com estações numeradas em mono tabular (01, 02, …) na tabela, nos trilhos de acordeão e nos capítulos da História por pessoa, com os nós reiniciando por pessoa.",
+      "Do usar a faixa esmalte `#1b2a52` só no topo, com título branco em caixa-alta, e as abas como linhas com nó na ativa.",
+      "Do manter bordas no piso medido: `--border` #808a97 (3,50) e `--border-strong` #6e7a89 (4,37) sobre branco, sempre ≥3:1.",
+      "Do reservar o âmbar `#9a6b00` ao papel texto-seguro e o verde `#1e7a46` a confirmado, restaurado e foco visível (3px, offset 2px).",
+      "Do garantir piso de 44px em todo botão (incl. `.btn--small`, fechar e ação do toast), mantendo inputs em 40px.",
+      "Do usar os chips de linha tri-estado honestos — Confirmado nesta tela / Falta confirmar / Aguardando preenchimento — guiados por touched×saved, sem alarme âmbar antes da primeira interação.",
+      "Do marcar obrigatórios com `required`/`aria-required`, legenda “* obrigatórios” e rótulos acessíveis com `*`; Idade sempre como texto estático (“— · calculada da data”).",
+      "Do usar danger-outline (2px, transparente) no Excluir de linha e sólido só no modal; ghost só no Remover de linha do formulário.",
+      "Do preservar teclado e ARIA: `aria-selected`/`aria-controls` nas abas sem `tabIndex` fantasma nos painéis, `aria-expanded` nos acordeões, região viva nos toasts e armadilha de foco nos modais.",
+      "Do manter toasts em canto superior direito, dimensionados ×1,2 sobre a base, com 5s (sucesso/informação) e 8s (erro/aviso) e fechar manual sempre disponível.",
+      "Do ler a Auditoria como História por pessoa — acordeões por pessoa fechados por padrão, com sumário (nome/CPF · estado · capítulos · período) ordenado por atividade recente e aberto sob demanda; restauração só nos painéis Restaurar total/individual.",
+      "Do respeitar os cortes em 720px (grids empilham) e 560px (blocos com trilho lateral de 40px), sem rolagem horizontal da lista em telas pequenas; paginação só com mais de uma página."
+    ],
+    "donts": [
+      "Don't usar tema escuro: o tema claro é fixo e único, do papel `#ffffff` à tinta `#16222e`.",
+      "Don't transformar a tabela em mapa: sem zoom, pan, nós clicáveis ou geografias — a linha é wayfinding tipográfico, a grade continua grade.",
+      "Don't vestir figurino de trem: nada de ícones de trem, trilhos decorativos, vagões ou estações ilustradas além da linha e dos nós circulares.",
+      "Don't fazer cara de SaaS: sem gradiente roxo, glassmorphism, cards decorativos, métricas ou sombras expressivas fora de toast/modal.",
+      "Don't clarear hairlines, âmbar ou foco abaixo dos pisos medidos (bordas ≥3:1; âmbar de texto só `#9a6b00`; foco só `#1e7a46` 3px).",
+      "Don't voltar a agrupar o histórico por tipo de operação em seções separadas: a única leitura vigente é História por pessoa.",
+      "Don't chamar de gravado o que só foi confirmado nesta tela, nem acender âmbar em linha intocada.",
+      "Don't mostrar paginação com uma página só, nem botão sólido de perigo fora do modal de confirmação.",
+      "Don't inventar tokens, superfícies ou estados fora do build: se não está em `styles.css`/`App.tsx`, não entra no sistema."
+    ]
+  }
+}

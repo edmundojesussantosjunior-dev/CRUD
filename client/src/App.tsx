@@ -1,0 +1,2542 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type {
+  AuditLog,
+  ContactType,
+  PersonDetail,
+  PersonListItem,
+  PersonPayload,
+  RestoreItem,
+  RestorePerson,
+} from './lib/types';
+import {
+  BRAZIL_UFS,
+  calculateAge,
+  formatCpf,
+  formatDateLocal,
+  formatPhoneInput,
+  isBirthDateValid,
+  normalizeCpfDigits,
+  phoneDigits,
+  validateAddress,
+  validateAddressFields,
+  type AddressField,
+  validateContact,
+  validateCpf,
+} from './lib/validation';
+import {
+  createPerson,
+  deletePerson,
+  fetchAudit,
+  fetchRestoreItems,
+  fetchRestorePersons,
+  getPerson,
+  listPersons,
+  restoreItem,
+  restoreTotal,
+  updatePerson,
+} from './lib/api';
+import { formatAuditDateTime, formatAuditValue } from './lib/auditDisplay';
+
+/* ---------------- Toasts ---------------- */
+
+type ToastKind = 'success' | 'error' | 'warning' | 'info';
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+interface Toast {
+  id: number;
+  kind: ToastKind;
+  message: string;
+  action?: ToastAction;
+}
+type PushToast = (kind: ToastKind, message: string, action?: ToastAction) => void;
+
+let toastSeq = 1;
+
+function ToastViewport({ toasts, dismiss }: { toasts: Toast[]; dismiss: (id: number) => void }) {
+  return (
+    <div className="toast-viewport" aria-live="polite" aria-label="Avisos do sistema">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className={`toast toast--${t.kind}`}
+          role={t.kind === 'error' ? 'alert' : 'status'}
+        >
+          <span className="toast__icon" aria-hidden="true">
+            {t.kind === 'success' ? '✓' : t.kind === 'error' ? '!' : t.kind === 'warning' ? '!' : 'i'}
+          </span>
+          <p className="toast__message">{t.message}</p>
+          {t.action ? (
+            <button
+              type="button"
+              className="toast__action"
+              onClick={() => {
+                t.action?.onClick();
+                dismiss(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="toast__close"
+            aria-label="Fechar aviso"
+            onClick={() => dismiss(t.id)}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------- Accordion ---------------- */
+
+interface AccordionProps {
+  id: string;
+  title: string;
+  count?: number;
+  badge?: string;
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}
+
+function Accordion({ id, title, count, badge, defaultOpen = false, open: controlledOpen, onOpenChange, triggerRef, children }: AccordionProps) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const panelId = `${id}-panel`;
+  const triggerId = `${id}-trigger`;
+  const toggle = () => {
+    if (controlledOpen !== undefined) onOpenChange?.(!controlledOpen);
+    else setInternalOpen((v) => !v);
+  };
+  return (
+    <section className="accordion">
+      <h3 className="accordion__heading">
+        <button
+          type="button"
+          id={triggerId}
+          ref={triggerRef}
+          className="accordion__trigger"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={toggle}
+        >
+          <span>
+            {title}
+            {count != null ? <span className="accordion__count"> ({count})</span> : null}
+            {badge ? (
+              <span className={`accordion__badge accordion__badge--${badge === 'concluído' ? 'done' : 'pending'}`}>{badge}</span>
+            ) : null}
+          </span>
+          <span className="accordion__chevron" aria-hidden="true">
+            {open ? '▾' : '▸'}
+          </span>
+        </button>
+      </h3>
+      <div
+        id={panelId}
+        role="region"
+        aria-labelledby={triggerId}
+        className="accordion__panel"
+        hidden={!open}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- helpers ---------------- */
+
+let rowSeq = 1;
+function nextRowKey(): number {
+  return rowSeq++;
+}
+
+function isPhoneType(type: ContactType): boolean {
+  return type === 'LandlinePhone' || type === 'CellPhone';
+}
+
+/* IMP-020(3): mensagem de vazio do contato ciente do tipo. A lib devolve a mesma
+   frase para celular e telefone fixo; o mapeamento fino fica aqui, sem tocar a lib. */
+function emptyContactMessage(type: ContactType): string {
+  switch (type) {
+    case 'CellPhone':
+      return 'Informe o celular.';
+    case 'LandlinePhone':
+      return 'Informe o telefone fixo.';
+    case 'Email':
+      return 'Informe o e-mail.';
+    default:
+      return 'Informe o contato.';
+  }
+}
+
+function contactRowError(row: ContactRow): string | null {
+  const text = row.value.trim();
+  const isEmpty = text === '' || (isPhoneType(row.type) && phoneDigits(text) === '');
+  if (isEmpty) return emptyContactMessage(row.type);
+  return validateContact(row.type, row.value, isPhoneType(row.type) ? phoneDigits(row.value) : undefined);
+}
+
+const CONTACT_TYPE_LABELS: Record<ContactType, string> = {
+  LandlinePhone: 'Telefone (fixo)',
+  CellPhone: 'Celular',
+  Email: 'E-mail',
+  Other: 'Outro',
+};
+
+function maskCep(raw: string): string {
+  const d = phoneDigits(raw).slice(0, 8);
+  if (d.length <= 5) return d;
+  return `${d.slice(0, 5)}-${d.slice(5)}`;
+}
+
+function todayIsoLocal(): string {
+  const n = new Date();
+  const p = (v: number) => String(v).padStart(2, '0');
+  return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+/* A lib de API não expõe o status HTTP; o servidor responde ao CPF duplicado
+   (HTTP 409) com a mensagem estável "CPF já cadastrado." (IMP-020(4)) — o
+   mapeamento para erro inline no campo CPF usa esse texto normalizado. */
+function isDuplicateCpfError(message: string): boolean {
+  const normalized = message
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return normalized.includes('cpf ja cadastrado');
+}
+
+/*
+ * Canal único de erro (IMP-011/F8): erro de LEITURA (carregar lista, abrir
+ * edição, carregar auditoria) → bloco inline na própria região, com
+ * "Tentar novamente". Toast fica só para erro de ação do usuário/servidor
+ * em mutação (e sucesso das mutações).
+ */
+function InlineReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="inline-error" role="alert">
+      <p>{message}</p>
+      <button
+        type="button"
+        className="btn btn--secondary"
+        onClick={onRetry}
+      >
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+/*
+ * Foco em modal (IMP-014/F12): Tab cicla só entre os focáveis do diálogo aberto,
+ * Esc fecha e, ao fechar por qualquer caminho, o foco volta ao elemento gatilho.
+ * `captureTrigger` deve ser chamado no clique/tecla que abre o modal (antes do
+ * autoFocus do primeiro botão roubar o foco). Usado pelos dois modais (exclusão
+ * e descarte), sem duplicar a lógica.
+ */
+function useModalFocusTrap(open: boolean, onClose: () => void) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const captureTrigger = useCallback(() => {
+    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const trapTab = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', trapTab, true);
+    return () => {
+      window.removeEventListener('keydown', trapTab, true);
+      const trigger = triggerRef.current;
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [open]);
+
+  return { dialogRef, captureTrigger };
+}
+/* ---------------- Formulário (novo e edição) ---------------- */
+
+interface ContactRow {
+  key: number;
+  id?: number;
+  type: ContactType;
+  value: string;
+  saved: boolean;
+  touched: boolean;
+}
+
+interface AddressRow {
+  key: number;
+  id?: number;
+  zipCode: string;
+  number: string;
+  complement: string;
+  street: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  saved: boolean;
+  searching: boolean;
+  touched: boolean;
+}
+
+function emptyContactRow(): ContactRow {
+  return { key: nextRowKey(), type: 'CellPhone', value: '', saved: false, touched: false };
+}
+function emptyAddressRow(): AddressRow {
+  return {
+    key: nextRowKey(),
+    zipCode: '',
+    number: '',
+    complement: '',
+    street: '',
+    neighborhood: '',
+    city: '',
+    state: '',
+    saved: false,
+    searching: false,
+    touched: false,
+  };
+}
+
+/* Rascunho do formulário (IMP-019): persiste o estado completo em localStorage,
+   por alvo (novo ou pessoa específica), sem tocar API/banco. */
+interface FormDraft {
+  name: string;
+  cpf: string;
+  birthDate: string;
+  additionalInfo: string;
+  contacts: ContactRow[];
+  addresses: AddressRow[];
+}
+
+function draftKeyFor(initial: PersonDetail | null): string {
+  return initial ? `cadastro-pessoas:draft:v1:person:${initial.id}` : 'cadastro-pessoas:draft:v1:new';
+}
+
+function loadFormDraft(key: string): FormDraft | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<FormDraft>;
+    if (
+      !p ||
+      typeof p.name !== 'string' ||
+      typeof p.cpf !== 'string' ||
+      typeof p.birthDate !== 'string' ||
+      typeof p.additionalInfo !== 'string' ||
+      !Array.isArray(p.contacts) ||
+      !Array.isArray(p.addresses)
+    ) {
+      return null;
+    }
+    const contacts = p.contacts as ContactRow[];
+    const addresses = (p.addresses as AddressRow[]).map((r) => ({ ...r, searching: false }));
+    /* Chaves restauradas nunca colidem com nextRowKey futuro. */
+    let maxKey = 0;
+    for (const r of contacts) if (r.key > maxKey) maxKey = r.key;
+    for (const r of addresses) if (r.key > maxKey) maxKey = r.key;
+    if (maxKey >= rowSeq) rowSeq = maxKey + 1;
+    return { name: p.name, cpf: p.cpf, birthDate: p.birthDate, additionalInfo: p.additionalInfo, contacts, addresses };
+  } catch {
+    return null;
+  }
+}
+
+function serializeFormValues(v: FormDraft): string {
+  return JSON.stringify({
+    name: v.name,
+    cpf: v.cpf,
+    birthDate: v.birthDate,
+    additionalInfo: v.additionalInfo,
+    contacts: v.contacts.map((r) => ({ id: r.id ?? null, type: r.type, value: r.value, saved: r.saved })),
+    addresses: v.addresses.map((r) => ({
+      id: r.id ?? null,
+      zipCode: r.zipCode,
+      number: r.number,
+      complement: r.complement,
+      street: r.street,
+      neighborhood: r.neighborhood,
+      city: r.city,
+      state: r.state,
+      saved: r.saved,
+    })),
+  });
+}
+
+function cleanFormValues(initial: PersonDetail | null): FormDraft {
+  return {
+    name: initial?.name ?? '',
+    cpf: initial ? formatCpf(initial.cpf) : '',
+    birthDate: initial?.birthDate ?? '',
+    additionalInfo: initial?.additionalInfo ?? '',
+    contacts:
+      initial && initial.contacts.length > 0
+        ? initial.contacts.map((c) => ({ key: nextRowKey(), id: c.id, type: c.type, value: c.value, saved: true, touched: true }))
+        : [emptyContactRow()],
+    addresses:
+      initial && initial.addresses.length > 0
+        ? initial.addresses.map((a) => ({
+            key: nextRowKey(),
+            id: a.id,
+            zipCode: maskCep(a.zipCode),
+            number: a.number,
+            complement: a.complement ?? '',
+            street: a.street,
+            neighborhood: a.neighborhood,
+            city: a.city,
+            state: a.state,
+            saved: true,
+            searching: false,
+            touched: true,
+          }))
+        : [emptyAddressRow()],
+  };
+}
+
+function contactHasContent(row: ContactRow): boolean {
+  return row.value.trim() !== '';
+}
+
+function addressHasContent(row: AddressRow): boolean {
+  return [row.zipCode, row.number, row.complement, row.street, row.neighborhood, row.city, row.state].some(
+    (v) => v.trim() !== '',
+  );
+}
+
+type RemovedRowSnapshot =
+  | { kind: 'contact'; index: number; row: ContactRow }
+  | { kind: 'address'; index: number; row: AddressRow };
+
+type FormSection = 'personal' | 'contacts' | 'addresses' | 'additional';
+
+interface FormFieldError {
+  fieldId?: string;
+  section: FormSection;
+  message: string;
+}
+
+const SECTION_ACCORDION_ID: Record<FormSection, string> = {
+  personal: 'form-personal',
+  contacts: 'form-contacts',
+  addresses: 'form-addresses',
+  additional: 'form-additional',
+};
+
+/* IMP-020(1): ordem e rótulos das seções para o índice do resumo de erros. */
+const SECTION_ORDER: FormSection[] = ['personal', 'contacts', 'addresses', 'additional'];
+const SECTION_LABELS: Record<FormSection, string> = {
+  personal: 'Dados pessoais',
+  contacts: 'Contatos',
+  addresses: 'Endereços',
+  additional: 'Informações adicionais',
+};
+
+/** Campo da lib → sufixo do `fieldId` no formulário (ex.: `zipCode` → `address-zip-<key>`). */
+const ADDRESS_FIELD_ID_SUFFIX: Record<AddressField, string> = {
+  zipCode: 'zip',
+  number: 'number',
+  street: 'street',
+  neighborhood: 'neighborhood',
+  city: 'city',
+  state: 'state',
+};
+
+/** Erros por campo de um endereço: mensagens vêm da lib (`validateAddressFields`, fonte única — IMP-017R/A). */
+function addressFieldErrors(row: AddressRow): FormFieldError[] {
+  return validateAddressFields(row).map(({ field, message }) => ({
+    fieldId: `address-${ADDRESS_FIELD_ID_SUFFIX[field]}-${row.key}`,
+    section: 'addresses',
+    message,
+  }));
+}
+
+function addressFieldIds(key: number): string[] {
+  return ['zip', 'number', 'street', 'neighborhood', 'city', 'state'].map((s) => `address-${s}-${key}`);
+}
+
+interface ViaCepResponse {
+  erro?: boolean;
+  cep?: string;
+  logradouro?: string;
+  bairro?: string;
+  localidade?: string;
+  uf?: string;
+}
+
+interface PersonFormProps {
+  initial: PersonDetail | null;
+  pushToast: PushToast;
+  onCancel: () => void;
+  onSaved: (mode: 'create' | 'edit') => void;
+}
+
+function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) {
+  const isEdit = initial != null;
+  const draftKey = draftKeyFor(initial);
+  const [restoredDraft] = useState<FormDraft | null>(() => loadFormDraft(draftKey));
+  const [name, setName] = useState(restoredDraft?.name ?? (initial?.name ?? ''));
+  const [cpf, setCpf] = useState(restoredDraft?.cpf ?? (initial ? formatCpf(initial.cpf) : ''));
+  const [birthDate, setBirthDate] = useState(restoredDraft?.birthDate ?? (initial?.birthDate ?? ''));
+  const [additionalInfo, setAdditionalInfo] = useState(restoredDraft?.additionalInfo ?? (initial?.additionalInfo ?? ''));
+  const [saving, setSaving] = useState(false);
+  const [contacts, setContacts] = useState<ContactRow[]>(() => {
+    if (restoredDraft) return restoredDraft.contacts;
+    if (initial && initial.contacts.length > 0) {
+      return initial.contacts.map((c) => ({
+        key: nextRowKey(),
+        id: c.id,
+        type: c.type,
+        value: c.value,
+        saved: true,
+        touched: true,
+      }));
+    }
+    return [emptyContactRow()];
+  });
+  const [addresses, setAddresses] = useState<AddressRow[]>(() => {
+    if (restoredDraft) return restoredDraft.addresses;
+    if (initial && initial.addresses.length > 0) {
+      return initial.addresses.map((a) => ({
+        key: nextRowKey(),
+        id: a.id,
+        zipCode: maskCep(a.zipCode),
+        number: a.number,
+        complement: a.complement ?? '',
+        street: a.street,
+        neighborhood: a.neighborhood,
+        city: a.city,
+        state: a.state,
+        saved: true,
+        searching: false,
+        touched: true,
+      }));
+    }
+    return [emptyAddressRow()];
+  });
+
+  const [formErrors, setFormErrors] = useState<FormFieldError[]>([]);
+  const [openSections, setOpenSections] = useState<Record<FormSection, boolean>>({
+    personal: true,
+    contacts: isEdit,
+    addresses: isEdit,
+    additional: isEdit,
+  });
+  const [showDiscard, setShowDiscard] = useState(false);
+  /* IMP-023(2): foco inicial consistente no 1º campo (Nome) ao abrir o formulário. */
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    nameInputRef.current?.focus();
+  }, []);
+  const { dialogRef: discardDialogRef, captureTrigger: captureDiscardTrigger } = useModalFocusTrap(
+    showDiscard,
+    () => setShowDiscard(false),
+  );
+
+  /* Sujo = difere do estado inicial limpo carregado da API (ou do vazio de "novo"),
+     mesmo quando um rascunho foi restaurado por cima dele. */
+  const initialSnapshotRef = useRef<string | null>(null);
+  if (initialSnapshotRef.current === null) {
+    initialSnapshotRef.current = serializeFormValues(cleanFormValues(initial));
+  }
+  const isDirty =
+    serializeFormValues({ name, cpf, birthDate, additionalInfo, contacts, addresses }) !== initialSnapshotRef.current;
+
+  const clearDraftStorage = useCallback(() => {
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      /* armazenamento indisponível: segue sem persistir */
+    }
+  }, [draftKey]);
+
+  const resetToCleanInitial = useCallback(() => {
+    const clean = cleanFormValues(initial);
+    setName(clean.name);
+    setCpf(clean.cpf);
+    setBirthDate(clean.birthDate);
+    setAdditionalInfo(clean.additionalInfo);
+    setContacts(clean.contacts);
+    setAddresses(clean.addresses);
+    setFormErrors([]);
+  }, [initial]);
+
+  const discardDraftAndReset = useCallback(() => {
+    clearDraftStorage();
+    resetToCleanInitial();
+  }, [clearDraftStorage, resetToCleanInitial]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
+
+  useEffect(() => {
+    if (!isDirty) {
+      clearDraftStorage();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          draftKey,
+          JSON.stringify({ name, cpf, birthDate, additionalInfo, contacts, addresses } satisfies FormDraft),
+        );
+      } catch {
+        /* armazenamento indisponível/cheio: segue sem persistir */
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [name, cpf, birthDate, additionalInfo, contacts, addresses, isDirty, draftKey, clearDraftStorage]);
+
+  useEffect(() => {
+    if (!restoredDraft) return;
+    pushToast('info', 'Rascunho anterior restaurado neste formulário.', {
+      label: 'Descartar rascunho',
+      onClick: discardDraftAndReset,
+    });
+  }, [restoredDraft, pushToast, discardDraftAndReset]);
+
+  const clearFieldErrors = useCallback((fieldIds: string[]) => {
+    if (fieldIds.length === 0) return;
+    setFormErrors((prev) => {
+      const next = prev.filter((e) => !e.fieldId || !fieldIds.includes(e.fieldId));
+      return next.length === prev.length ? prev : next;
+    });
+  }, []);
+
+  const openSectionsFor = (errs: FormFieldError[]) => {
+    if (errs.length === 0) return;
+    setOpenSections((prev) => {
+      const next = { ...prev };
+      errs.forEach((e) => {
+        next[e.section] = true;
+      });
+      return next;
+    });
+  };
+
+  /* IMP-020(2): na submissão com erros, auto-abre APENAS a primeira seção com erro. */
+  const openFirstSectionWithError = (errs: FormFieldError[]) => {
+    if (errs.length === 0) return;
+    const firstSection = errs[0].section;
+    setOpenSections((prev) => ({ ...prev, [firstSection]: true }));
+  };
+
+  const scheduleFocusError = (err: FormFieldError) => {
+    window.setTimeout(() => {
+      const el = document.getElementById(err.fieldId ?? `${SECTION_ACCORDION_ID[err.section]}-trigger`);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        el.focus({ preventScroll: true });
+      }
+    }, 50);
+  };
+
+  const replaceFieldErrors = (newErrs: FormFieldError[], replaceIds: string[]) => {
+    setFormErrors((prev) => [
+      ...prev.filter((e) => !e.fieldId || !replaceIds.includes(e.fieldId)),
+      ...newErrs,
+    ]);
+    openSectionsFor(newErrs);
+  };
+
+  const patchContact = (key: number, patch: Partial<ContactRow>) => {
+    if (patch.value !== undefined || patch.type !== undefined) clearFieldErrors([`contact-value-${key}`]);
+    const effectivePatch =
+      patch.value !== undefined || patch.type !== undefined ? { ...patch, touched: true } : patch;
+    setContacts((rows) => rows.map((r) => (r.key === key ? { ...r, ...effectivePatch } : r)));
+  };
+  const patchAddress = (key: number, patch: Partial<AddressRow>) => {
+    const cleared: string[] = [];
+    if (patch.zipCode !== undefined) cleared.push(`address-zip-${key}`);
+    if (patch.number !== undefined) cleared.push(`address-number-${key}`);
+    if (patch.street !== undefined) cleared.push(`address-street-${key}`);
+    if (patch.neighborhood !== undefined) cleared.push(`address-neighborhood-${key}`);
+    if (patch.city !== undefined) cleared.push(`address-city-${key}`);
+    if (patch.state !== undefined) cleared.push(`address-state-${key}`);
+    clearFieldErrors(cleared);
+    const isFieldChange =
+      patch.zipCode !== undefined ||
+      patch.number !== undefined ||
+      patch.street !== undefined ||
+      patch.neighborhood !== undefined ||
+      patch.city !== undefined ||
+      patch.state !== undefined ||
+      patch.complement !== undefined;
+    const effectivePatch = isFieldChange ? { ...patch, touched: true } : patch;
+    setAddresses((rows) => rows.map((r) => (r.key === key ? { ...r, ...effectivePatch } : r)));
+  };
+
+  const undoRemovedRow = (snapshot: RemovedRowSnapshot) => {
+    if (snapshot.kind === 'contact') {
+      setContacts((rows) => {
+        const next = [...rows];
+        next.splice(Math.min(snapshot.index, next.length), 0, snapshot.row);
+        return next;
+      });
+    } else {
+      setAddresses((rows) => {
+        const next = [...rows];
+        next.splice(Math.min(snapshot.index, next.length), 0, snapshot.row);
+        return next;
+      });
+    }
+  };
+
+  const removeContactRow = (row: ContactRow, index: number) => {
+    clearFieldErrors([`contact-value-${row.key}`]);
+    setContacts((rows) => rows.filter((r) => r.key !== row.key));
+    /* Linha vazia e sem id sai sem toast; com conteúdo ou id, oferece desfazer. */
+    if (row.id === undefined && !contactHasContent(row)) return;
+    const snapshot: RemovedRowSnapshot = { kind: 'contact', index, row: { ...row } };
+    pushToast('warning', 'Contato removido.', { label: 'Desfazer', onClick: () => undoRemovedRow(snapshot) });
+  };
+
+  const removeAddressRow = (row: AddressRow, index: number) => {
+    clearFieldErrors(addressFieldIds(row.key));
+    setAddresses((rows) => rows.filter((r) => r.key !== row.key));
+    if (row.id === undefined && !addressHasContent(row)) return;
+    const snapshot: RemovedRowSnapshot = { kind: 'address', index, row: { ...row, searching: false } };
+    pushToast('warning', 'Endereço removido.', { label: 'Desfazer', onClick: () => undoRemovedRow(snapshot) });
+  };
+
+  const fieldErrorFor = (fieldId: string) => formErrors.find((e) => e.fieldId === fieldId);
+  const fieldProps = (fieldId: string) =>
+    fieldErrorFor(fieldId)
+      ? { 'aria-invalid': true as const, 'aria-describedby': `${fieldId}-error` }
+      : { 'aria-invalid': undefined, 'aria-describedby': undefined };
+  const fieldErrorText = (fieldId: string) => {
+    const err = fieldErrorFor(fieldId);
+    return err ? (
+      <p id={`${fieldId}-error`} className="field__error">
+        {err.message}
+      </p>
+    ) : null;
+  };
+
+  /* Esc + trap de Tab + retorno de foco do modal de descarte: useModalFocusTrap (IMP-014/F12). */
+  const handleCancel = () => {
+    if (isDirty) {
+      captureDiscardTrigger();
+      setShowDiscard(true);
+    } else {
+      clearDraftStorage();
+      onCancel();
+    }
+  };
+
+  const handleContactType = (row: ContactRow, type: ContactType) => {
+    const value = isPhoneType(type) ? formatPhoneInput(row.value) : row.value;
+    patchContact(row.key, { type, value });
+  };
+
+  const handleContactValue = (row: ContactRow, raw: string) => {
+    patchContact(row.key, { value: isPhoneType(row.type) ? formatPhoneInput(raw) : raw });
+  };
+
+  const saveContactRow = (row: ContactRow, index: number) => {
+    void index;
+    const fieldId = `contact-value-${row.key}`;
+    const err = contactRowError(row);
+    if (err) {
+      const fieldErr: FormFieldError = { fieldId, section: 'contacts', message: err };
+      replaceFieldErrors([fieldErr], [fieldId]);
+      patchContact(row.key, { touched: true });
+      scheduleFocusError(fieldErr);
+      return;
+    }
+    clearFieldErrors([fieldId]);
+    patchContact(row.key, { saved: true, touched: true });
+  };
+
+  const saveAddressRow = (row: AddressRow, index: number) => {
+    void index;
+    const errs = addressFieldErrors(row);
+    if (errs.length > 0) {
+      replaceFieldErrors(errs, addressFieldIds(row.key));
+      patchAddress(row.key, { touched: true });
+      scheduleFocusError(errs[0]);
+      return;
+    }
+    clearFieldErrors(addressFieldIds(row.key));
+    patchAddress(row.key, { saved: true, state: row.state.trim().toUpperCase(), touched: true });
+  };
+
+  const searchCep = async (row: AddressRow) => {
+    const cep = phoneDigits(row.zipCode);
+    if (cep.length !== 8) {
+      const fieldId = `address-zip-${row.key}`;
+      const zipError = validateAddressFields(row).find((e) => e.field === 'zipCode');
+      if (zipError) {
+        const fieldErr: FormFieldError = { fieldId, section: 'addresses', message: zipError.message };
+        replaceFieldErrors([fieldErr], [fieldId]);
+        scheduleFocusError(fieldErr);
+      }
+      return;
+    }
+    patchAddress(row.key, { searching: true });
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as ViaCepResponse;
+      if (data.erro) throw new Error('CEP não encontrado');
+      patchAddress(row.key, {
+        zipCode: maskCep(data.cep ?? cep),
+        street: data.logradouro ?? '',
+        neighborhood: data.bairro ?? '',
+        city: data.localidade ?? '',
+        state: (data.uf ?? '').trim().toUpperCase(),
+        searching: false,
+      });
+    } catch {
+      patchAddress(row.key, { searching: false });
+      pushToast(
+        'error',
+        'Não foi possível buscar o CEP. Preencha logradouro, bairro, cidade e UF manualmente.',
+      );
+    }
+  };
+  const handleSave = async () => {
+    const errors: FormFieldError[] = [];
+    if (!name.trim())
+      errors.push({ fieldId: 'person-name', section: 'personal', message: 'Informe o nome.' });
+    const cpfErr = validateCpf(cpf);
+    if (cpfErr) errors.push({ fieldId: 'person-cpf', section: 'personal', message: cpfErr });
+    if (!birthDate)
+      errors.push({ fieldId: 'person-birthdate', section: 'personal', message: 'Informe a data de nascimento.' });
+    else if (!isBirthDateValid(birthDate))
+      errors.push({ fieldId: 'person-birthdate', section: 'personal', message: 'A data de nascimento não pode ser futura.' });
+
+    if (contacts.length === 0)
+      errors.push({ section: 'contacts', message: 'Cadastre ao menos 1 contato válido.' });
+    contacts.forEach((row, i) => {
+      const fieldId = `contact-value-${row.key}`;
+      const err = contactRowError(row);
+      if (err) {
+        errors.push({ fieldId, section: 'contacts', message: err });
+      } else if (!row.saved) {
+        errors.push({
+          fieldId,
+          section: 'contacts',
+          message: `Confirme o contato ${i + 1} antes de salvar a pessoa.`,
+        });
+      }
+    });
+
+    if (addresses.length === 0)
+      errors.push({ section: 'addresses', message: 'Cadastre ao menos 1 endereço válido.' });
+    addresses.forEach((row, i) => {
+      const fieldErrs = addressFieldErrors(row);
+      if (fieldErrs.length > 0) {
+        errors.push(...fieldErrs);
+      } else if (!row.saved) {
+        errors.push({
+          fieldId: `address-zip-${row.key}`,
+          section: 'addresses',
+          message: `Confirme o endereço ${i + 1} antes de salvar a pessoa.`,
+        });
+      }
+    });
+
+    if (errors.length > 0) {
+      setFormErrors(errors);
+      openFirstSectionWithError(errors);
+      scheduleFocusError(errors[0]);
+      return;
+    }
+    setFormErrors([]);
+
+    const payload: PersonPayload = {
+      name: name.trim(),
+      cpf: normalizeCpfDigits(cpf),
+      birthDate,
+      additionalInfo,
+      contacts: contacts.map((r) => ({
+        ...(r.id != null ? { id: r.id } : {}),
+        type: r.type,
+        value: isPhoneType(r.type) ? formatPhoneInput(r.value) : r.value.trim(),
+        digitsValue: isPhoneType(r.type) ? phoneDigits(r.value) : null,
+      })),
+      addresses: addresses.map((r) => ({
+        ...(r.id != null ? { id: r.id } : {}),
+        zipCode: phoneDigits(r.zipCode),
+        street: r.street.trim(),
+        number: r.number.trim(),
+        complement: r.complement.trim(),
+        neighborhood: r.neighborhood.trim(),
+        city: r.city.trim(),
+        state: r.state.trim().toUpperCase(),
+      })),
+    };
+
+    setSaving(true);
+    try {
+      if (isEdit && initial) {
+        await updatePerson(initial.id, payload);
+        pushToast('success', 'Alterações salvas com sucesso.');
+        onSaved('edit');
+      } else {
+        await createPerson(payload);
+        pushToast('success', 'Pessoa cadastrada com sucesso.');
+        onSaved('create');
+      }
+      clearDraftStorage();
+    } catch (err) {
+      const message = errorMessage(err, 'Não foi possível salvar a pessoa.');
+      if (isDuplicateCpfError(message)) {
+        /* IMP-020(4): CPF duplicado (409) vira erro inline no campo CPF — sem
+           toast duplicando; abre Dados pessoais e foca o campo. */
+        const fieldErr: FormFieldError = {
+          fieldId: 'person-cpf',
+          section: 'personal',
+          message: 'CPF já cadastrado, inclusive se a pessoa foi excluída.',
+        };
+        setFormErrors([fieldErr]);
+        openSectionsFor([fieldErr]);
+        scheduleFocusError(fieldErr);
+      } else {
+        pushToast('error', message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const age = birthDate ? calculateAge(birthDate) : null;
+  const confirmedContacts = contacts.filter((r) => r.saved).length;
+  const confirmedAddresses = addresses.filter((r) => r.saved).length;
+  const contactsBadge =
+    contacts.length > 0 &&
+    contacts.every(
+      (r) => r.saved && !validateContact(r.type, r.value, isPhoneType(r.type) ? phoneDigits(r.value) : undefined),
+    )
+      ? 'concluído'
+      : 'pendente';
+  const addressesBadge =
+    addresses.length > 0 && addresses.every((r) => r.saved && !validateAddress(r)) ? 'concluído' : 'pendente';
+
+  /* IMP-020(1): o resumo é só índice (seção + contagem); a mensagem vive inline
+     junto ao campo — ou, para erro sem campo, no topo da própria seção. */
+  const errorSections = SECTION_ORDER.map((section) => {
+    const inSection = formErrors.filter((e) => e.section === section);
+    return inSection.length > 0 ? { section, count: inSection.length, first: inSection[0] } : null;
+  }).filter((s): s is { section: FormSection; count: number; first: FormFieldError } => s !== null);
+  const sectionLevelErrors = (section: FormSection) =>
+    formErrors.filter((e) => e.section === section && !e.fieldId);
+
+  return (
+    <form
+      className="person-form"
+      noValidate
+      onKeyDown={(e) => {
+        /* IMP-013/F10: Enter em input/select NÃO submete (evita salvar no meio do
+           cadastro); textarea mantém Enter como quebra de linha e botões mantêm a
+           ativação nativa. Ctrl+Enter (ou Cmd+Enter) submete de qualquer campo. */
+        if (e.key !== 'Enter') return;
+        const target = e.target as HTMLElement;
+        if (target.tagName === 'TEXTAREA') return;
+        if ((e.ctrlKey || e.metaKey) && !saving) {
+          e.preventDefault();
+          void handleSave();
+          return;
+        }
+        if (target.closest('button')) return;
+        if (target.tagName === 'INPUT' || target.tagName === 'SELECT') e.preventDefault();
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleSave();
+      }}
+    >
+      <div className="form-title-row">
+        <h2>{isEdit ? 'Editar pessoa' : 'Nova pessoa'}</h2>
+      </div>
+      <p className="form-required-legend">* obrigatórios</p>
+
+      <div className="form-steps" aria-label="Etapas do cadastro">
+        <p className="form-steps__line">
+          <strong>1 Confirme cada contato e endereço</strong>
+        </p>
+        <p className="form-steps__line">
+          <strong>2 Salve a pessoa</strong>
+        </p>
+        <p className="form-steps__counters">
+          Contatos confirmados {confirmedContacts}/{contacts.length} · Endereços confirmados{' '}
+          {confirmedAddresses}/{addresses.length}
+        </p>
+      </div>
+
+      {formErrors.length > 0 ? (
+        <div className="form-errors" role="alert">
+          <h3>Corrija os campos abaixo</h3>
+          <ul>
+            {errorSections.map((sec) => (
+              <li key={sec.section}>
+                <a
+                  href={`#${SECTION_ACCORDION_ID[sec.section]}-trigger`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openSectionsFor([sec.first]);
+                    scheduleFocusError(sec.first);
+                  }}
+                >
+                  {SECTION_LABELS[sec.section]} — {sec.count} {sec.count === 1 ? 'erro' : 'erros'}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <Accordion
+        id="form-personal"
+        title="Dados pessoais"
+        open={openSections.personal}
+        onOpenChange={(v) => setOpenSections((prev) => ({ ...prev, personal: v }))}
+      >
+        <div className="grid grid--2">
+          <div className="field">
+            <label htmlFor="person-name">Nome *</label>
+            <input
+              id="person-name"
+              ref={nameInputRef}
+              type="text"
+              required
+              aria-required="true"
+              value={name}
+              {...fieldProps('person-name')}
+              onChange={(e) => {
+                setName(e.target.value);
+                clearFieldErrors(['person-name']);
+              }}
+            />
+            {fieldErrorText('person-name')}
+          </div>
+          <div className="field">
+            <label htmlFor="person-cpf">CPF *</label>
+            <input
+              id="person-cpf"
+              type="text"
+              inputMode="numeric"
+              required
+              aria-required="true"
+              value={cpf}
+              {...fieldProps('person-cpf')}
+              onChange={(e) => {
+                setCpf(formatCpf(e.target.value));
+                clearFieldErrors(['person-cpf']);
+              }}
+              placeholder="000.000.000-00"
+            />
+            {fieldErrorText('person-cpf')}
+          </div>
+          <div className="field">
+            <label htmlFor="person-birthdate">Data de nascimento *</label>
+            <input
+              id="person-birthdate"
+              type="date"
+              max={todayIsoLocal()}
+              required
+              aria-required="true"
+              value={birthDate}
+              {...fieldProps('person-birthdate')}
+              onChange={(e) => {
+                setBirthDate(e.target.value);
+                clearFieldErrors(['person-birthdate']);
+              }}
+            />
+            {fieldErrorText('person-birthdate')}
+          </div>
+          <div className="field">
+            <label htmlFor="person-age">Idade</label>
+            <p id="person-age" className="field__read-only">
+              {age != null ? `${age} anos · calculada da data` : '— · calculada da data'}
+            </p>
+          </div>
+        </div>
+      </Accordion>
+      <Accordion
+        id="form-contacts"
+        title="Contatos"
+        count={contacts.length}
+        badge={contactsBadge}
+        open={openSections.contacts}
+        onOpenChange={(v) => setOpenSections((prev) => ({ ...prev, contacts: v }))}
+      >
+        {sectionLevelErrors('contacts').map((e, i) => (
+          <p key={i} className="field__error">
+            {e.message}
+          </p>
+        ))}
+        <div className="row-list">
+          {contacts.map((row, i) => (
+            <div className="contact-row" key={row.key}>
+              <div className="field">
+                <label htmlFor={`contact-type-${row.key}`}>Tipo *</label>
+                <select
+                  id={`contact-type-${row.key}`}
+                  aria-label={`Tipo do contato ${i + 1} *`}
+                  required
+                  aria-required="true"
+                  value={row.type}
+                  disabled={row.saved}
+                  onChange={(e) => handleContactType(row, e.target.value as ContactType)}
+                >
+                  {(Object.keys(CONTACT_TYPE_LABELS) as ContactType[]).map((t) => (
+                    <option key={t} value={t}>
+                      {CONTACT_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field field--grow">
+                <label htmlFor={`contact-value-${row.key}`}>Valor *</label>
+                <input
+                  id={`contact-value-${row.key}`}
+                  aria-label={`Valor do contato ${i + 1} *`}
+                  required
+                  aria-required="true"
+                  type={row.type === 'Email' ? 'email' : 'text'}
+                  inputMode={isPhoneType(row.type) ? 'tel' : undefined}
+                  value={row.value}
+                  {...fieldProps(`contact-value-${row.key}`)}
+                  disabled={row.saved}
+                  placeholder={
+                    row.type === 'LandlinePhone'
+                      ? '(00) 0000-0000'
+                      : row.type === 'CellPhone'
+                        ? '(00) 00000-0000'
+                        : row.type === 'Email'
+                          ? 'nome@exemplo.com'
+                          : 'Descreva o contato'
+                  }
+                  onChange={(e) => handleContactValue(row, e.target.value)}
+                />
+                {fieldErrorText(`contact-value-${row.key}`)}
+              </div>
+              <div className="row-actions" aria-label={`Ações do contato ${i + 1}`}>
+                <span
+                  className={`row-chip ${
+                    row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
+                  }`}
+                >
+                  {row.saved ? 'Confirmado nesta tela' : row.touched ? 'Falta confirmar' : 'Aguardando preenchimento'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => (row.saved ? patchContact(row.key, { saved: false }) : saveContactRow(row, i))}
+                >
+                  {row.saved ? 'Editar' : 'Confirmar'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  onClick={() => removeContactRow(row, i)}
+                >
+                  Remover
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          disabled={contacts.some((r) => !r.saved && r.id === undefined)}
+          onClick={() => setContacts((rows) => [...rows, emptyContactRow()])}
+        >
+          Adicionar contato
+        </button>
+      </Accordion>
+
+      <Accordion
+        id="form-addresses"
+        title="Endereços"
+        count={addresses.length}
+        badge={addressesBadge}
+        open={openSections.addresses}
+        onOpenChange={(v) => setOpenSections((prev) => ({ ...prev, addresses: v }))}
+      >
+        {sectionLevelErrors('addresses').map((e, i) => (
+          <p key={i} className="field__error">
+            {e.message}
+          </p>
+        ))}
+        <div className="row-list">
+          {addresses.map((row, i) => (
+            <fieldset key={row.key} className="address-row">
+              <legend className="visually-hidden">Endereço {i + 1}</legend>
+              <div className="address-grid">
+                <div className="field">
+                  <label htmlFor={`address-zip-${row.key}`}>CEP *</label>
+                  <input
+                    id={`address-zip-${row.key}`}
+                    aria-label={`CEP do endereço ${i + 1} *`}
+                    required
+                    aria-required="true"
+                    type="text"
+                    inputMode="numeric"
+                    value={row.zipCode}
+                    {...fieldProps(`address-zip-${row.key}`)}
+                    disabled={row.saved}
+                    placeholder="00000-000"
+                    onChange={(e) => patchAddress(row.key, { zipCode: maskCep(e.target.value) })}
+                  />
+                  {fieldErrorText(`address-zip-${row.key}`)}
+                </div>
+                <div className="field">
+                  <label htmlFor={`address-number-${row.key}`}>Número *</label>
+                  <input
+                    id={`address-number-${row.key}`}
+                    aria-label={`Número do endereço ${i + 1} *`}
+                    required
+                    aria-required="true"
+                    type="text"
+                    value={row.number}
+                    {...fieldProps(`address-number-${row.key}`)}
+                    disabled={row.saved}
+                    onChange={(e) => patchAddress(row.key, { number: e.target.value })}
+                  />
+                  {fieldErrorText(`address-number-${row.key}`)}
+                </div>
+                <div className="field field--action">
+                  <span className="field__label-spacer" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={row.searching || row.saved}
+                    onClick={() => void searchCep(row)}
+                  >
+                    {row.searching ? 'Buscando...' : 'Buscar'}
+                  </button>
+                </div>
+                <div className="field field--action">
+                  <span className="field__label-spacer" aria-hidden="true" />
+                  <span className="row-actions">
+                    <span
+                      className={`row-chip ${
+                        row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
+                      }`}
+                    >
+                      {row.saved
+                        ? 'Confirmado nesta tela'
+                        : row.touched
+                          ? 'Falta confirmar'
+                          : 'Aguardando preenchimento'}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => (row.saved ? patchAddress(row.key, { saved: false }) : saveAddressRow(row, i))}
+                    >
+                      {row.saved ? 'Editar' : 'Confirmar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--danger-ghost"
+                      onClick={() => removeAddressRow(row, i)}
+                    >
+                      Remover
+                    </button>
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid--2">
+                <div className="field">
+                  <label htmlFor={`address-street-${row.key}`}>Logradouro *</label>
+                  <input
+                    id={`address-street-${row.key}`}
+                    aria-label={`Logradouro do endereço ${i + 1} *`}
+                    required
+                    aria-required="true"
+                    type="text"
+                    value={row.street}
+                    {...fieldProps(`address-street-${row.key}`)}
+                    disabled={row.saved}
+                    onChange={(e) => patchAddress(row.key, { street: e.target.value })}
+                  />
+                  {fieldErrorText(`address-street-${row.key}`)}
+                </div>
+                <div className="field">
+                  <label htmlFor={`address-complement-${row.key}`}>Complemento</label>
+                  <input
+                    id={`address-complement-${row.key}`}
+                    aria-label={`Complemento do endereço ${i + 1}`}
+                    type="text"
+                    value={row.complement}
+                    disabled={row.saved}
+                    onChange={(e) => patchAddress(row.key, { complement: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor={`address-neighborhood-${row.key}`}>Bairro *</label>
+                  <input
+                    id={`address-neighborhood-${row.key}`}
+                    aria-label={`Bairro do endereço ${i + 1} *`}
+                    required
+                    aria-required="true"
+                    type="text"
+                    value={row.neighborhood}
+                    {...fieldProps(`address-neighborhood-${row.key}`)}
+                    disabled={row.saved}
+                    onChange={(e) => patchAddress(row.key, { neighborhood: e.target.value })}
+                  />
+                  {fieldErrorText(`address-neighborhood-${row.key}`)}
+                </div>
+                <div className="grid grid--city-state">
+                  <div className="field">
+                    <label htmlFor={`address-city-${row.key}`}>Cidade *</label>
+                    <input
+                      id={`address-city-${row.key}`}
+                      aria-label={`Cidade do endereço ${i + 1} *`}
+                      required
+                      aria-required="true"
+                      type="text"
+                      value={row.city}
+                      {...fieldProps(`address-city-${row.key}`)}
+                      disabled={row.saved}
+                      onChange={(e) => patchAddress(row.key, { city: e.target.value })}
+                    />
+                    {fieldErrorText(`address-city-${row.key}`)}
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`address-state-${row.key}`}>UF *</label>
+                    <select
+                      id={`address-state-${row.key}`}
+                      aria-label={`UF do endereço ${i + 1} *`}
+                      required
+                      aria-required="true"
+                      value={row.state}
+                      {...fieldProps(`address-state-${row.key}`)}
+                      disabled={row.saved}
+                      onChange={(e) => patchAddress(row.key, { state: e.target.value.toUpperCase() })}
+                    >
+                      <option value="">Selecione</option>
+                      {BRAZIL_UFS.map((uf) => (
+                        <option key={uf} value={uf}>
+                          {uf}
+                        </option>
+                      ))}
+                    </select>
+                    {fieldErrorText(`address-state-${row.key}`)}
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          disabled={addresses.some((r) => !r.saved && r.id === undefined)}
+          onClick={() => setAddresses((rows) => [...rows, emptyAddressRow()])}
+        >
+          Adicionar endereço
+        </button>
+      </Accordion>
+
+      <Accordion
+        id="form-additional"
+        title="Informações adicionais"
+        open={openSections.additional}
+        onOpenChange={(v) => setOpenSections((prev) => ({ ...prev, additional: v }))}
+      >
+        <div className="field">
+          <label htmlFor="person-additional-info">Informações adicionais</label>
+          <textarea
+            id="person-additional-info"
+            rows={4}
+            value={additionalInfo}
+            onChange={(e) => setAdditionalInfo(e.target.value)}
+          />
+        </div>
+      </Accordion>
+
+      <div className="form-footer">
+        <button type="button" className="btn btn--secondary" onClick={handleCancel}>
+          Cancelar
+        </button>
+        <button type="submit" className="btn btn--primary" disabled={saving}>
+          {saving ? 'Salvando…' : 'Salvar pessoa · Ctrl+Enter'}
+        </button>
+      </div>
+
+      {showDiscard ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowDiscard(false);
+          }}
+        >
+          <div
+            ref={discardDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discard-dialog-title"
+            aria-describedby="discard-dialog-desc"
+            className="modal"
+          >
+            <h2 id="discard-dialog-title">Descartar alterações?</h2>
+            <p id="discard-dialog-desc">
+              Há alterações não salvas neste formulário. Descartar vai perder essas alterações e
+              voltar à lista.
+            </p>
+            <div className="modal__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                autoFocus
+                onClick={() => setShowDiscard(false)}
+              >
+                Continuar editando
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger"
+                onClick={() => {
+                  setShowDiscard(false);
+                  clearDraftStorage();
+                  onCancel();
+                }}
+              >
+                Descartar alterações
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </form>
+  );
+}
+/* ---------------- Auditoria ---------------- */
+
+const FIELD_LABELS: Record<string, string> = {
+  name: 'Nome',
+  cpf: 'CPF',
+  birthdate: 'Data de nascimento',
+  additionalinfo: 'Informações adicionais',
+  type: 'Tipo',
+  formattedvalue: 'Valor',
+  digitsvalue: 'Valor (somente dígitos)',
+  value: 'Valor',
+  zipcode: 'CEP',
+  street: 'Logradouro',
+  number: 'Número',
+  complement: 'Complemento',
+  neighborhood: 'Bairro',
+  city: 'Cidade',
+  state: 'UF',
+  isdeleted: 'Excluído',
+  deleteorigin: 'Origem da exclusão',
+  cascadegroupid: 'Grupo da cascata',
+  personid: 'Pessoa',
+};
+
+function fieldLabel(fieldName: string): string {
+  return FIELD_LABELS[fieldName.trim().toLowerCase()] ?? fieldName;
+}
+
+function auditValue(fieldName: string, value: string | null): string {
+  if (value == null || value === '') return '—';
+  const f = fieldName.trim().toLowerCase();
+  if (f === 'deleteorigin') {
+    if (value === 'Cascade') return 'Em cascata';
+    if (value === 'Individual') return 'Individual';
+  }
+  if (f === 'type') {
+    const map: Record<string, string> = {
+      LandlinePhone: 'Telefone (fixo)',
+      CellPhone: 'Celular',
+      Email: 'E-mail',
+      Other: 'Outro',
+    };
+    if (map[value]) return map[value];
+  }
+  /* IMP-022(3): CEP cru de 8 dígitos sai mascarado 00000-000 (como CPF/telefone);
+     valor já formatado é exibido como está, sem dupla máscara. */
+  if (f === 'zipcode' && /^\d{8}$/.test(value.trim())) {
+    const d = value.trim();
+    return `${d.slice(0, 5)}-${d.slice(5)}`;
+  }
+  return formatAuditValue(value, fieldName);
+}
+
+function originLabel(origin: string | null): string {
+  if (origin === 'Cascade') return 'Em cascata';
+  if (origin === 'Individual') return 'Individual';
+  return origin ?? '';
+}
+
+interface AuditRecordRow {
+  recordKey: string;
+  tableName: string;
+  recordId: number;
+  entries: AuditLog[];
+}
+
+interface AuditGroup {
+  key: string;
+  operation: string;
+  operationId: number;
+  personId: number | null;
+  origin: string | null;
+  createdAt: string;
+  records: AuditRecordRow[];
+}
+
+const TABLE_LABELS: Record<string, string> = {
+  Persons: 'Pessoa',
+  Contacts: 'Contato',
+  Addresses: 'Endereço',
+  AuditLogs: 'Auditoria',
+};
+
+/* Ordem dos campos como no formulário, dentro de cada grupo (IMP-010/F6). */
+const AUDIT_FIELD_ORDER: Record<string, string[]> = {
+  persons: ['name', 'cpf', 'birthdate', 'additionalinfo'],
+  contacts: ['type', 'formattedvalue'],
+  addresses: ['zipcode', 'number', 'street', 'complement', 'neighborhood', 'city', 'state'],
+};
+
+function orderAuditEntries(entries: AuditLog[], tableName: string): AuditLog[] {
+  const order = AUDIT_FIELD_ORDER[tableName.trim().toLowerCase()] ?? [];
+  const rankOf = (fieldName: string) => {
+    const idx = order.indexOf(fieldName.trim().toLowerCase());
+    return idx >= 0 ? idx : order.length;
+  };
+  /* IMP-010/F7: sem a linha de dígitos quando há valor formatado no mesmo grupo/registro. */
+  const hasFormatted = entries.some((e) => e.fieldName.trim().toLowerCase() === 'formattedvalue');
+  const visible = hasFormatted
+    ? entries.filter((e) => e.fieldName.trim().toLowerCase() !== 'digitsvalue')
+    : entries;
+  return visible
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => rankOf(a.entry.fieldName) - rankOf(b.entry.fieldName) || a.index - b.index)
+    .map(({ entry }) => entry);
+}
+
+interface PersonIdentity {
+  name: string;
+  cpf: string | null;
+}
+
+/**
+ * Dono por nome/CPF a partir das próprias linhas Insert da auditoria
+ * (Persons: recordId é a pessoa; filhos: personId). Sem Insert no recorte,
+ * o cabeçalho cai para "Pessoa #N" (IMP-010).
+ */
+function buildPersonIdentityMap(logs: AuditLog[]): Map<number, PersonIdentity> {
+  const map = new Map<number, PersonIdentity>();
+  for (const log of logs) {
+    if (log.operation !== 'Insert' || log.tableName !== 'Persons') continue;
+    const personId = log.recordId;
+    const field = log.fieldName.trim().toLowerCase();
+    if (field !== 'name' && field !== 'cpf') continue;
+    const value = log.newValue != null && String(log.newValue).trim() !== '' ? log.newValue : null;
+    if (!value) continue;
+    const identity = map.get(personId) ?? { name: '', cpf: null };
+    if (field === 'name') identity.name = value;
+    else identity.cpf = value;
+    map.set(personId, identity);
+  }
+  return map;
+}
+
+/* IMP-022(1): agrupamento por operação+pessoa (operationId + personId), com
+   a origem na chave: origens distintas (Cascade × Individual) e operações
+   distintas NUNCA se fundem no mesmo cartão. Dentro do grupo, os registros
+   filhos (contatos/endereços) ficam aninhados, com a Pessoa primeiro. */
+const AUDIT_TABLE_RANK: Record<string, number> = { persons: 0, contacts: 1, addresses: 2 };
+
+function auditRecordRank(tableName: string): number {
+  const r = AUDIT_TABLE_RANK[tableName.trim().toLowerCase()];
+  return r !== undefined ? r : 3;
+}
+
+function groupLogs(logs: AuditLog[]): AuditGroup[] {
+  const groups: AuditGroup[] = [];
+  const byKey = new Map<string, AuditGroup>();
+  for (const log of logs) {
+    const key = `${log.operation}|${log.operationId}|${log.personId ?? ''}|${log.origin ?? ''}`;
+    let g = byKey.get(key);
+    if (!g) {
+      g = {
+        key,
+        operation: log.operation,
+        operationId: log.operationId,
+        personId: log.personId,
+        origin: log.origin,
+        createdAt: log.createdAt,
+        records: [],
+      };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    const recordKey = `${log.tableName}|${log.recordId}`;
+    let rec = g.records.find((r) => r.recordKey === recordKey);
+    if (!rec) {
+      rec = { recordKey, tableName: log.tableName, recordId: log.recordId, entries: [] };
+      g.records.push(rec);
+    }
+    rec.entries.push(log);
+  }
+  /* Grupos seguem recentes-primeiro (ordem da API: a 1ª aparição de cada
+     operação define a posição); dentro do grupo, Pessoa primeiro e filhos
+     depois; campos de cada registro na ordem do formulário. Só apresentação. */
+  for (const g of groups) {
+    g.records = g.records
+      .map((rec, index) => ({ rec, index }))
+      .sort((a, b) => auditRecordRank(a.rec.tableName) - auditRecordRank(b.rec.tableName) || a.index - b.index)
+      .map(({ rec }) => rec);
+    for (const rec of g.records) rec.entries = orderAuditEntries(rec.entries, rec.tableName);
+  }
+  return groups;
+}
+
+function auditTimeValue(createdAt: string): number {
+  const value = Date.parse(createdAt);
+  return Number.isNaN(value) ? 0 : value;
+}
+
+function chapterMinLogId(group: AuditGroup): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (const record of group.records) {
+    for (const entry of record.entries) min = Math.min(min, entry.id);
+  }
+  return Number.isFinite(min) ? min : 0;
+}
+
+function chapterHasPersonRecord(group: AuditGroup): boolean {
+  return group.records.some((record) => record.tableName.trim().toLowerCase() === 'persons');
+}
+
+function chapterLabel(group: AuditGroup): string {
+  const originSuffix =
+    group.origin === 'Cascade' ? ' em cascata' : group.origin === 'Individual' ? ' individual' : '';
+  const itemLabels = Array.from(
+    new Set(
+      group.records.map((record) =>
+        (TABLE_LABELS[record.tableName] ?? record.tableName).toLowerCase(),
+      ),
+    ),
+  );
+  const itemLabel = chapterHasPersonRecord(group)
+    ? null
+    : itemLabels.length === 1
+      ? itemLabels[0]
+      : itemLabels.length > 1
+        ? 'itens'
+        : null;
+
+  switch (group.operation) {
+    case 'Insert':
+      return 'Cadastro';
+    case 'Update':
+      return 'Atualização';
+    case 'Delete':
+      return itemLabel ? `Exclusão de ${itemLabel}${originSuffix}` : `Exclusão${originSuffix}`;
+    case 'Restore':
+      return itemLabel ? `Restauração de ${itemLabel}${originSuffix}` : `Restauração${originSuffix}`;
+    default:
+      return group.operation;
+  }
+}
+
+interface PersonTimeline {
+  key: string;
+  personId: number | null;
+  label: string;
+  status: 'Ativa' | 'Excluída' | null;
+  chapters: AuditGroup[];
+  latestTime: number;
+  latestMinLogId: number;
+  firstGroupIndex: number;
+}
+
+/**
+ * IMP-027: agrupa os capítulos existentes por pessoa. Os cartões seguem a
+ * atividade mais recente primeiro; dentro de cada cartão, os capítulos são
+ * cronológicos ascendentes, com desempate pelo menor id de log do capítulo.
+ * Logs sem personId usam a identidade de fallback do primeiro registro.
+ */
+function buildPersonTimelines(
+  logs: AuditLog[],
+  personIdentities: Map<number, PersonIdentity>,
+): PersonTimeline[] {
+  const groups = groupLogs(logs);
+  const buckets = new Map<
+    string,
+    { personId: number | null; chapters: AuditGroup[]; firstGroupIndex: number }
+  >();
+
+  groups.forEach((group, groupIndex) => {
+    let key: string;
+    if (group.personId != null) {
+      key = `person:${group.personId}`;
+    } else {
+      const firstRecord = group.records[0];
+      key = firstRecord
+        ? `fallback:${firstRecord.tableName}|${firstRecord.recordId}`
+        : `fallback:group:${group.key}`;
+    }
+
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { personId: group.personId, chapters: [], firstGroupIndex: groupIndex };
+      buckets.set(key, bucket);
+    }
+    bucket.chapters.push(group);
+  });
+
+  const timelines: PersonTimeline[] = [];
+  for (const [key, bucket] of buckets) {
+    const chapters = [...bucket.chapters].sort(
+      (a, b) =>
+        auditTimeValue(a.createdAt) - auditTimeValue(b.createdAt) ||
+        chapterMinLogId(a) - chapterMinLogId(b),
+    );
+
+    let status: PersonTimeline['status'] = null;
+    for (const chapter of chapters) {
+      if (!chapterHasPersonRecord(chapter)) continue;
+      status = chapter.operation === 'Delete' ? 'Excluída' : 'Ativa';
+    }
+
+    const identity = bucket.personId != null ? personIdentities.get(bucket.personId) : undefined;
+    const firstRecord = chapters[0]?.records[0];
+    const label = identity?.name
+      ? identity.cpf
+        ? `${identity.name} — CPF ${auditValue('Cpf', identity.cpf)}`
+        : identity.name
+      : bucket.personId != null
+        ? `Pessoa #${bucket.personId}`
+        : firstRecord
+          ? `${TABLE_LABELS[firstRecord.tableName] ?? firstRecord.tableName} #${firstRecord.recordId}`
+          : 'Registro sem pessoa';
+
+    const latestChapter = chapters[chapters.length - 1];
+    timelines.push({
+      key,
+      personId: bucket.personId,
+      label,
+      status,
+      chapters,
+      latestTime: latestChapter ? auditTimeValue(latestChapter.createdAt) : 0,
+      latestMinLogId: latestChapter ? chapterMinLogId(latestChapter) : 0,
+      firstGroupIndex: bucket.firstGroupIndex,
+    });
+  }
+
+  return timelines.sort(
+    (a, b) =>
+      b.latestTime - a.latestTime ||
+      b.latestMinLogId - a.latestMinLogId ||
+      a.firstGroupIndex - b.firstGroupIndex,
+  );
+}
+
+function personHeaderSummary(person: PersonTimeline): string {
+  const parts: string[] = [person.label];
+  if (person.status) parts.push(person.status);
+  if (person.chapters.length > 0) {
+    parts.push(`${person.chapters.length} capítulo${person.chapters.length === 1 ? '' : 's'}`);
+    const first = formatDateLocal(person.chapters[0].createdAt);
+    const last = formatDateLocal(person.chapters[person.chapters.length - 1].createdAt);
+    if (first && last && first !== last) parts.push(`${first} → ${last}`);
+    else if (first) parts.push(first);
+  }
+  return parts.join(' · ');
+}
+
+/* IMP-028: cada pessoa na História vira seu próprio accordion, fechado por
+   padrão. O estado de expansão vive num Set de chaves de pessoa, local a este
+   componente (não persiste entre navegações). Vários podem ficar abertos ao
+   mesmo tempo. */
+function PersonTimelineList({ timelines }: { timelines: PersonTimeline[] }) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  if (timelines.length === 0) return <p className="empty-note">Nenhum registro.</p>;
+  return (
+    <div className="person-timelines">
+      {timelines.map((person) => (
+        <Accordion
+          key={person.key}
+          id={`audit-person-${person.key.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
+          title={personHeaderSummary(person)}
+          open={expanded.has(person.key)}
+          onOpenChange={(nextOpen) => {
+            setExpanded((prev) => {
+              const nxt = new Set(prev);
+              if (nextOpen) nxt.add(person.key);
+              else nxt.delete(person.key);
+              return nxt;
+            });
+          }}
+        >
+          <ol className="timeline">
+            {person.chapters.map((g, chapterIndex) => (
+              <li key={g.key} className="timeline__chapter">
+                <span className="timeline__node" aria-hidden="true">
+                  {String(chapterIndex + 1).padStart(2, '0')}
+                </span>
+                <div className="timeline__body">
+                  <header className="timeline__chapter-head">
+                    <strong>{chapterLabel(g)}</strong>
+                    {g.operation === 'Restore' ? (
+                      <>
+                        <span className="tag tag--restored">Restaurado</span>
+                        {g.origin ? <span className="tag">{originLabel(g.origin)}</span> : null}
+                      </>
+                    ) : null}
+                    <time>{formatAuditDateTime(g.createdAt)}</time>
+                  </header>
+                  {g.records.map((rec) => {
+                    const showRecordLabel = g.records.length > 1 || rec.tableName !== 'Persons';
+                    return (
+                      <div key={rec.recordKey} className="audit-record">
+                        {showRecordLabel ? (
+                          <p className="audit-record__label">
+                            {TABLE_LABELS[rec.tableName] ?? rec.tableName} #{rec.recordId}
+                          </p>
+                        ) : null}
+                        <ul className="audit-fields">
+                          {rec.entries.map((e) => {
+                            const oldV = auditValue(e.fieldName, e.oldValue);
+                            const newV = auditValue(e.fieldName, e.newValue);
+                            const hasOld = e.oldValue != null && String(e.oldValue).trim() !== '';
+                            return (
+                              <li key={e.id}>
+                                <strong>{fieldLabel(e.fieldName)}:</strong>{' '}
+                                {hasOld ? `${oldV} → ${newV}` : newV}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Accordion>
+      ))}
+    </div>
+  );
+}
+interface AuditPanelProps {
+  active: boolean;
+  pushToast: PushToast;
+  /** Nonce do pedido "Restaurar em Auditoria" do toast de exclusão (0 = nenhum pedido). */
+  restoreTotalRequest: number;
+}
+
+function AuditPanel({ active, pushToast, restoreTotalRequest }: AuditPanelProps) {
+  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [restorePersons, setRestorePersons] = useState<RestorePerson[]>([]);
+  const [restoreItems, setRestoreItems] = useState<RestoreItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  /* IMP-017R/B: "Restaurar total" controlado; nasce aberto como o antigo `defaultOpen`. */
+  const [restoreTotalOpen, setRestoreTotalOpen] = useState(true);
+  const restoreTotalTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const handledRestoreTotalRequestRef = useRef(0);
+  const [pendingRestoreTotalFocus, setPendingRestoreTotalFocus] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setAuditError(null);
+    try {
+      const [audit, persons, items] = await Promise.all([
+        fetchAudit(),
+        fetchRestorePersons(),
+        fetchRestoreItems(),
+      ]);
+      setLogs(audit);
+      setRestorePersons(persons);
+      setRestoreItems(items);
+    } catch (err) {
+      /* Leitura da auditoria: inline na própria região (IMP-011/F8), sem toast. */
+      setAuditError(errorMessage(err, 'Não foi possível carregar a auditoria.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (active) void loadAll();
+  }, [active, loadAll]);
+
+  /* IMP-017R/B: consome o pedido do toast (nonce) só com o painel ativo —
+     expande "Restaurar total" via estado, sem clique sintético nem timer. */
+  useEffect(() => {
+    if (!active || restoreTotalRequest === 0) return;
+    if (handledRestoreTotalRequestRef.current === restoreTotalRequest) return;
+    handledRestoreTotalRequestRef.current = restoreTotalRequest;
+    setRestoreTotalOpen(true);
+    setPendingRestoreTotalFocus(true);
+  }, [active, restoreTotalRequest]);
+
+  useEffect(() => {
+    if (!active || !pendingRestoreTotalFocus || !restoreTotalOpen) return;
+    const trigger = restoreTotalTriggerRef.current;
+    if (!trigger) return;
+    setPendingRestoreTotalFocus(false);
+    trigger.scrollIntoView({ block: 'start' });
+    trigger.focus({ preventScroll: true });
+  }, [active, pendingRestoreTotalFocus, restoreTotalOpen]);
+
+  const personIdentities = useMemo(() => buildPersonIdentityMap(logs), [logs]);
+  const personTimelines = useMemo(
+    () => buildPersonTimelines(logs, personIdentities),
+    [logs, personIdentities],
+  );
+
+  const handleRestoreTotal = async (person: RestorePerson) => {
+    setBusyKey(`total-${person.id}`);
+    try {
+      await restoreTotal(person.id);
+      pushToast('success', `Pessoa “${person.name}” restaurada com sucesso.`);
+      await loadAll();
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível restaurar a pessoa.'));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRestoreItem = async (item: RestoreItem) => {
+    setBusyKey(`item-${item.kind}-${item.id}`);
+    try {
+      await restoreItem(item.kind, item.id);
+      pushToast('success', 'Item restaurado com sucesso.');
+      await loadAll();
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível restaurar o item.'));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <div className="audit-panel">
+      <p className="audit-help">
+        História por pessoa: de cima para baixo, cada cartão conta a história daquela pessoa — do
+        cadastro à última exclusão. Procure pelo nome ou CPF no título do cartão; a marca no topo
+        indica se ela está ativa ou excluída. Como restaurar: <strong>Restaurar total</strong> (botão
+        “Restaurar”) traz a pessoa de volta junto com os contatos e endereços que foram excluídos ao
+        mesmo tempo que ela — use quando a pessoa foi excluída por engano.{' '}
+        <strong>Restaurar individual</strong> (botão “Restaurar item”) traz de volta um único contato
+        ou endereço que foi excluído sozinho, sem mexer no resto — só aparece com a pessoa cadastrada
+        e ativa.
+      </p>
+      {auditError ? (
+        <InlineReadError message={auditError} onRetry={() => void loadAll()} />
+      ) : null}
+      {loading ? <p className="empty-note">Carregando auditoria...</p> : null}
+
+      <Accordion id="audit-history" title="História por pessoa" count={personTimelines.length} defaultOpen>
+        {personTimelines.length ? (
+          <PersonTimelineList key={active ? 'active' : 'inactive'} timelines={personTimelines} />
+        ) : (
+          <p className="empty-note">Nenhum registro de auditoria.</p>
+        )}
+      </Accordion>
+
+      <Accordion
+        id="audit-restore-total"
+        title="Restaurar total"
+        count={restorePersons.length}
+        open={restoreTotalOpen}
+        onOpenChange={setRestoreTotalOpen}
+        triggerRef={restoreTotalTriggerRef}
+      >
+        {restorePersons.length === 0 ? (
+          <p className="empty-note">Nenhuma pessoa excluída aguardando restauração total.</p>
+        ) : (
+          <ul className="restore-list">
+            {restorePersons.map((p) => (
+              <li key={p.id} className="restore-row">
+                <span>
+                  <strong>{p.name}</strong> — CPF {formatCpf(p.cpf)}
+                  {p.deletedAt ? <> · Excluída em {formatAuditDateTime(p.deletedAt)}</> : null}
+                  {p.cascadeItems ? (
+                    <>
+                      <br />
+                      {p.cascadeItems.length > 0 ? (
+                        <>Voltará junto: {p.cascadeItems.map((i) => i.label).join('; ')}</>
+                      ) : (
+                        <>Nenhum contato ou endereço foi excluído junto com esta pessoa — volta só a pessoa.</>
+                      )}
+                    </>
+                  ) : null}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={busyKey === `total-${p.id}`}
+                  onClick={() => void handleRestoreTotal(p)}
+                >
+                  {busyKey === `total-${p.id}` ? 'Restaurando...' : 'Restaurar'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Accordion>
+
+      <Accordion id="audit-restore-items" title="Restaurar individual" count={restoreItems.length} defaultOpen>
+        {restoreItems.length === 0 ? (
+          <p className="empty-note">Nenhum contato ou endereço excluído individualmente para restaurar.</p>
+        ) : (
+          <ul className="restore-list">
+            {restoreItems.map((item) => (
+              <li key={`${item.kind}-${item.id}`} className="restore-row">
+                <span>
+                  <strong>{item.kind === 'contacts' ? 'Contato' : 'Endereço'}</strong>: {item.label} —{' '}
+                  {item.personName} (CPF {formatCpf(item.personCpf)})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  disabled={busyKey === `item-${item.kind}-${item.id}`}
+                  onClick={() => void handleRestoreItem(item)}
+                >
+                  {busyKey === `item-${item.kind}-${item.id}` ? 'Restaurando...' : 'Restaurar item'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Accordion>
+    </div>
+  );
+}
+/* ---------------- App ---------------- */
+
+type TabId = 'pessoas' | 'auditoria';
+type FormSession = { kind: 'new' } | { kind: 'edit'; person: PersonDetail };
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>('pessoas');
+  /* IMP-017R/B: pedido "Restaurar em Auditoria" como nonce consumido pelo AuditPanel (0 = nenhum). */
+  const [restoreTotalRequest, setRestoreTotalRequest] = useState(0);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [formSession, setFormSession] = useState<FormSession | null>(null);
+  const [openingEditId, setOpeningEditId] = useState<number | null>(null);
+
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [items, setItems] = useState<PersonListItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editErrorItem, setEditErrorItem] = useState<PersonListItem | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<PersonListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { dialogRef: deleteDialogRef, captureTrigger: captureDeleteTrigger } = useModalFocusTrap(
+    pendingDelete !== null,
+    () => setPendingDelete(null),
+  );
+  const loadSeq = useRef(0);
+
+  const pessoasTabRef = useRef<HTMLButtonElement | null>(null);
+  const auditoriaTabRef = useRef<HTMLButtonElement | null>(null);
+
+  /* IMP-023(2): quem abriu o formulário, para devolver o foco ao mesmo botão
+     ("Nova pessoa" ou o "Editar" da linha) ao voltar à lista — no cancelar e
+     no salvar. */
+  const newPersonBtnRef = useRef<HTMLButtonElement | null>(null);
+  const editBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const formLauncherRef = useRef<{ kind: 'new' } | { kind: 'edit'; id: number } | null>(null);
+
+  const restoreFormLauncherFocus = () => {
+    const launcher = formLauncherRef.current;
+    if (!launcher) return;
+    window.setTimeout(() => {
+      const el =
+        launcher.kind === 'new' ? newPersonBtnRef.current : editBtnRefs.current.get(launcher.id) ?? null;
+      el?.focus();
+    }, 50);
+  };
+
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
+  const toastsRef = useRef<Toast[]>([]);
+
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    toastsRef.current = toastsRef.current.filter((t) => t.id !== id);
+    setToasts(toastsRef.current);
+  }, []);
+
+  const pushToast = useCallback<PushToast>(
+    (kind, message, action) => {
+      const duration = kind === 'error' || kind === 'warning' ? 8000 : 5000;
+      const existing = toastsRef.current.find((t) => t.kind === kind && t.message === message);
+      if (existing) {
+        const prevTimer = toastTimersRef.current.get(existing.id);
+        if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+        if (action) {
+          toastsRef.current = toastsRef.current.map((t) =>
+            t.id === existing.id ? { ...t, action } : t,
+          );
+          setToasts(toastsRef.current);
+        }
+        toastTimersRef.current.set(existing.id, window.setTimeout(() => dismissToast(existing.id), duration));
+        return;
+      }
+      const id = toastSeq++;
+      toastsRef.current = [...toastsRef.current, { id, kind, message, action }];
+      setToasts(toastsRef.current);
+      toastTimersRef.current.set(id, window.setTimeout(() => dismissToast(id), duration));
+    },
+    [dismissToast],
+  );
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const seq = ++loadSeq.current;
+    setListLoading(true);
+    setListError(null);
+    listPersons(search, page)
+      .then((data) => {
+        if (loadSeq.current !== seq) return;
+        setItems(data.items);
+        setTotal(data.total);
+        setPageSize(data.pageSize || 10);
+        if (data.page !== page) setPage(data.page);
+      })
+      .catch((err: unknown) => {
+        if (loadSeq.current !== seq) return;
+        setListError(errorMessage(err, 'Não foi possível carregar a lista de pessoas.'));
+      })
+      .finally(() => {
+        if (loadSeq.current === seq) setListLoading(false);
+      });
+  }, [search, page, reloadKey]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    setPage(1);
+    setEditError(null);
+    setEditErrorItem(null);
+  };
+
+  const openEdit = async (item: PersonListItem) => {
+    /* IMP-023(4): "Abrindo…" só neste botão; os demais seguem operáveis. */
+    setOpeningEditId(item.id);
+    setEditError(null);
+    setEditErrorItem(null);
+    try {
+      const detail = await getPerson(item.id);
+      formLauncherRef.current = { kind: 'edit', id: item.id };
+      setFormSession({ kind: 'edit', person: detail });
+    } catch (err) {
+      /* Abrir edição é leitura: inline na lista, com retry (IMP-011/F8). */
+      setEditError(errorMessage(err, 'Não foi possível abrir a pessoa para edição.'));
+      setEditErrorItem(item);
+    } finally {
+      setOpeningEditId(null);
+    }
+  };
+
+  const handleFormSaved = (mode: 'create' | 'edit') => {
+    setFormSession(null);
+    if (mode === 'create') {
+      setSearch('');
+      setPage(1);
+    }
+    setReloadKey((k) => k + 1);
+    restoreFormLauncherFocus();
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    try {
+      await deletePerson(pendingDelete.id);
+      pushToast('success', `Pessoa “${pendingDelete.name}” excluída com sucesso.`, {
+        label: 'Restaurar em Auditoria',
+        onClick: () => {
+          setTab('auditoria');
+          setRestoreTotalRequest((n) => n + 1);
+        },
+      });
+      setPendingDelete(null);
+      if (items.length <= 1 && page > 1) setPage((p) => p - 1);
+      else setReloadKey((k) => k + 1);
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível excluir a pessoa.'));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  /* Esc + trap de Tab + retorno de foco do modal de exclusão: useModalFocusTrap (IMP-014/F12). */
+
+  const switchTab = (next: TabId, focus = false) => {
+    setTab(next);
+    if (focus) {
+      window.setTimeout(() => {
+        (next === 'pessoas' ? pessoasTabRef.current : auditoriaTabRef.current)?.focus();
+      }, 0);
+    }
+  };
+
+  const onTabKeyDown = (e: { key: string; preventDefault: () => void }, current: TabId) => {
+    const other: TabId = current === 'pessoas' ? 'auditoria' : 'pessoas';
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      switchTab(other, true);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      switchTab('pessoas', true);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      switchTab('auditoria', true);
+    }
+  };
+
+  const formInitial = formSession?.kind === 'edit' ? formSession.person : null;
+  const formKey = formSession?.kind === 'edit' ? `edit-${formSession.person.id}` : 'new';
+  return (
+    <div className="app">
+      <header className="app-header">
+        <h1>Cadastro de Pessoas</h1>
+      </header>
+
+      <ToastViewport toasts={toasts} dismiss={dismissToast} />
+
+      <div className="tabs" role="tablist" aria-label="Seções">
+        <button
+          type="button"
+          role="tab"
+          id="tab-pessoas"
+          ref={pessoasTabRef}
+          className="tab"
+          aria-selected={tab === 'pessoas'}
+          aria-controls="panel-pessoas"
+          tabIndex={tab === 'pessoas' ? 0 : -1}
+          onClick={() => setTab('pessoas')}
+          onKeyDown={(e) => onTabKeyDown(e, 'pessoas')}
+        >
+          Pessoas
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-auditoria"
+          ref={auditoriaTabRef}
+          className="tab"
+          aria-selected={tab === 'auditoria'}
+          aria-controls="panel-auditoria"
+          tabIndex={tab === 'auditoria' ? 0 : -1}
+          onClick={() => setTab('auditoria')}
+          onKeyDown={(e) => onTabKeyDown(e, 'auditoria')}
+        >
+          Auditoria
+        </button>
+      </div>
+
+      <main>
+        <section
+          role="tabpanel"
+          id="panel-pessoas"
+          aria-labelledby="tab-pessoas"
+          hidden={tab !== 'pessoas'}
+        >
+          {formSession ? (
+            <PersonForm
+              key={formKey}
+              initial={formInitial}
+              pushToast={pushToast}
+              onCancel={() => {
+                setFormSession(null);
+                restoreFormLauncherFocus();
+              }}
+              onSaved={handleFormSaved}
+            />
+          ) : (
+            <div className="people-view">
+              <div className="toolbar">
+                <div className="field field--grow">
+                  <label htmlFor="people-search">Busca (nome ou CPF)</label>
+                  <input
+                    id="people-search"
+                    type="search"
+                    value={search}
+                    placeholder="Digite trecho do nome ou do CPF"
+                    onChange={(e) => handleSearchChange(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  ref={newPersonBtnRef}
+                  onClick={() => {
+                    formLauncherRef.current = { kind: 'new' };
+                    setFormSession({ kind: 'new' });
+                  }}
+                >
+                  Nova pessoa
+                </button>
+              </div>
+
+              {listError ? (
+                <InlineReadError
+                  message={listError}
+                  onRetry={() => setReloadKey((k) => k + 1)}
+                />
+              ) : null}
+
+              {editError ? (
+                <InlineReadError
+                  message={editError}
+                  onRetry={() => {
+                    if (editErrorItem) void openEdit(editErrorItem);
+                  }}
+                />
+              ) : null}
+
+              <div className="table-wrap">
+                <table className="people-table" aria-busy={openingEditId !== null}>
+                  <caption className="visually-hidden">Pessoas cadastradas</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Estação</th>
+                      <th scope="col">Nome</th>
+                      <th scope="col">CPF</th>
+                      <th scope="col">Nascimento</th>
+                      <th scope="col">Idade</th>
+                      <th scope="col">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {listLoading ? (
+                      <tr>
+                        <td colSpan={6}>Carregando pessoas...</td>
+                      </tr>
+                    ) : items.length === 0 ? (
+                      <tr>
+                        <td colSpan={6}>
+                          {search.trim()
+                            ? `Nenhuma pessoa encontrada para “${search.trim()}”.`
+                            : 'Nenhuma pessoa cadastrada ainda.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      items.map((item, index) => (
+                        <tr key={item.id}>
+                          <td className="station-cell">
+                            <span className="station-node" aria-hidden="true">
+                              {String((page - 1) * pageSize + index + 1).padStart(2, '0')}
+                            </span>
+                            <span className="visually-hidden">
+                              Estação {String((page - 1) * pageSize + index + 1).padStart(2, '0')}
+                            </span>
+                          </td>
+                          <td data-label="Nome">{item.name}</td>
+                          <td data-label="CPF">{formatCpf(item.cpf)}</td>
+                          <td data-label="Nascimento">{formatDateLocal(item.birthDate)}</td>
+                          <td data-label="Idade">{calculateAge(item.birthDate)} anos</td>
+                          <td data-label="Ações">
+                            <span className="row-actions">
+                              <button
+                                type="button"
+                                className="btn btn--secondary btn--small"
+                                ref={(el) => {
+                                  if (el) editBtnRefs.current.set(item.id, el);
+                                  else editBtnRefs.current.delete(item.id);
+                                }}
+                                disabled={openingEditId === item.id}
+                                onClick={() => void openEdit(item)}
+                              >
+                                {openingEditId === item.id ? 'Abrindo…' : 'Editar'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--danger-outline btn--small"
+                                onClick={() => {
+                                  captureDeleteTrigger();
+                                  setPendingDelete(item);
+                                }}
+                              >
+                                Excluir
+                              </button>
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalPages > 1 ? (
+                <nav className="pagination" aria-label="Paginação de pessoas">
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={page <= 1 || listLoading}
+                    onClick={() => setPage(1)}
+                  >
+                    Primeira
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={page <= 1 || listLoading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Anterior
+                  </button>
+                  <span aria-live="polite">
+                    Página {page} de {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={page >= totalPages || listLoading}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Próxima
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={page >= totalPages || listLoading}
+                    onClick={() => setPage(totalPages)}
+                  >
+                    Última
+                  </button>
+                </nav>
+              ) : null}
+            </div>
+          )}
+        </section>
+
+        <section
+          role="tabpanel"
+          id="panel-auditoria"
+          aria-labelledby="tab-auditoria"
+          hidden={tab !== 'auditoria'}
+        >
+          <AuditPanel active={tab === 'auditoria'} pushToast={pushToast} restoreTotalRequest={restoreTotalRequest} />
+        </section>
+      </main>
+
+      {pendingDelete ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPendingDelete(null);
+          }}
+        >
+          <div
+            ref={deleteDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            aria-describedby="delete-dialog-desc"
+            className="modal"
+          >
+            <h2 id="delete-dialog-title">Excluir pessoa</h2>
+            <p id="delete-dialog-desc">
+              Confirmar a exclusão de <strong>{pendingDelete.name}</strong> (CPF{' '}
+              {formatCpf(pendingDelete.cpf)})? Ela será oculta das telas; o registro fica
+              preservado para restauração.
+            </p>
+            <div className="modal__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                autoFocus
+                disabled={deleting}
+                onClick={() => setPendingDelete(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger"
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
+              >
+                {deleting ? 'Excluindo...' : 'Excluir pessoa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

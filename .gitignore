@@ -1,0 +1,9 @@
+node_modules/
+dist/
+server-dist/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+backups/
+.DS_Store
