@@ -588,6 +588,24 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
   const isDirty =
     serializeFormValues({ name, cpf, birthDate, additionalInfo, contacts, addresses }) !== initialSnapshotRef.current;
 
+  /* R1: guarda anti-spam do aviso de falha ao salvar o rascunho — true enquanto
+     o episódio de falha persistir; um setItem bem-sucedido rearma (false). */
+  const draftSaveWarnedRef = useRef(false);
+  /* R2: token por linha da busca ViaCEP mais recente (Map<rowKey, seq>). Cada
+     busca captura o token ao iniciar; resposta cujo token não é mais o da
+     linha é ignorada por completo. Entradas nunca são removidas do Map:
+     chaves de linha nunca são reutilizadas e desfazer (undo) reinsere a
+     mesma chave — manter o seq monotônico evita colisão de token antigo. */
+  const cepSearchSeqRef = useRef<Map<number, number>>(new Map());
+  const nextCepSearchToken = (key: number): number => {
+    const next = (cepSearchSeqRef.current.get(key) ?? 0) + 1;
+    cepSearchSeqRef.current.set(key, next);
+    return next;
+  };
+  const invalidateCepSearch = (key: number) => {
+    nextCepSearchToken(key);
+  };
+
   const clearDraftStorage = useCallback(() => {
     try {
       localStorage.removeItem(draftKey);
@@ -597,6 +615,11 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
   }, [draftKey]);
 
   const resetToCleanInitial = useCallback(() => {
+    /* R2: o reset substitui todas as linhas — invalida buscas em voo das
+       chaves antigas (extensão do gatilho (c) remover a linha). */
+    for (const k of Array.from(cepSearchSeqRef.current.keys())) {
+      cepSearchSeqRef.current.set(k, (cepSearchSeqRef.current.get(k) ?? 0) + 1);
+    }
     const clean = cleanFormValues(initial);
     setName(clean.name);
     setCpf(clean.cpf);
@@ -633,12 +656,22 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
           draftKey,
           JSON.stringify({ name, cpf, birthDate, additionalInfo, contacts, addresses } satisfies FormDraft),
         );
+        /* R1: sucesso rearma o aviso — a próxima falha volta a avisar. */
+        draftSaveWarnedRef.current = false;
       } catch {
-        /* armazenamento indisponível/cheio: segue sem persistir */
+        /* R1: uma vez por episódio de falha (sem spam a cada tecla); o
+           formulário segue funcionando normalmente sem storage. */
+        if (!draftSaveWarnedRef.current) {
+          draftSaveWarnedRef.current = true;
+          pushToast(
+            'warning',
+            'Não foi possível salvar o rascunho automático. Se a janela fechar agora, o que você digitou pode se perder.',
+          );
+        }
       }
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [name, cpf, birthDate, additionalInfo, contacts, addresses, isDirty, draftKey, clearDraftStorage]);
+  }, [name, cpf, birthDate, additionalInfo, contacts, addresses, isDirty, draftKey, clearDraftStorage, pushToast]);
 
   useEffect(() => {
     if (!restoredDraft) return;
@@ -698,7 +731,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       patch.value !== undefined || patch.type !== undefined ? { ...patch, touched: true } : patch;
     setContacts((rows) => rows.map((r) => (r.key === key ? { ...r, ...effectivePatch } : r)));
   };
-  const patchAddress = (key: number, patch: Partial<AddressRow>) => {
+  const patchAddress = (key: number, patch: Partial<AddressRow>, opts?: { fromSearch?: boolean }) => {
     const cleared: string[] = [];
     if (patch.zipCode !== undefined) cleared.push(`address-zip-${key}`);
     if (patch.number !== undefined) cleared.push(`address-number-${key}`);
@@ -715,7 +748,15 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       patch.city !== undefined ||
       patch.state !== undefined ||
       patch.complement !== undefined;
-    const effectivePatch = isFieldChange ? { ...patch, touched: true } : patch;
+    /* R2 (b): edição do usuário em qualquer campo do endereço invalida a
+       busca em voo da linha e desliga `searching` na hora (não há mais busca
+       vigente). Patches internos do searchCep passam { fromSearch: true }
+       e nunca se autoinvalidam. */
+    const invalidatesSearch = isFieldChange && !opts?.fromSearch;
+    if (invalidatesSearch) invalidateCepSearch(key);
+    const effectivePatch = isFieldChange
+      ? { ...patch, touched: true, ...(invalidatesSearch ? { searching: false } : {}) }
+      : patch;
     setAddresses((rows) => rows.map((r) => (r.key === key ? { ...r, ...effectivePatch } : r)));
   };
 
@@ -745,6 +786,9 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
   };
 
   const removeAddressRow = (row: AddressRow, index: number) => {
+    /* R2 (c): remover a linha invalida a busca em voo (vale mesmo após Desfazer,
+       que reinsere a mesma chave com searching:false). */
+    invalidateCepSearch(row.key);
     clearFieldErrors(addressFieldIds(row.key));
     setAddresses((rows) => rows.filter((r) => r.key !== row.key));
     if (row.id === undefined && !addressHasContent(row)) return;
@@ -826,22 +870,34 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       }
       return;
     }
-    patchAddress(row.key, { searching: true });
+    /* R2 (a): iniciar a busca emite um novo token para a linha, invalidando
+       qualquer busca anterior ainda em voo. O token capturado é conferido
+       antes de aplicar sucesso ou erro; divergindo, a resposta é ignorada
+       por completo — sem patch e sem toast — e `searching` continua
+       refletindo a busca mais recente da linha. */
+    const token = nextCepSearchToken(row.key);
+    patchAddress(row.key, { searching: true }, { fromSearch: true });
     try {
       const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as ViaCepResponse;
       if (data.erro) throw new Error('CEP não encontrado');
-      patchAddress(row.key, {
-        zipCode: maskCep(data.cep ?? cep),
-        street: data.logradouro ?? '',
-        neighborhood: data.bairro ?? '',
-        city: data.localidade ?? '',
-        state: (data.uf ?? '').trim().toUpperCase(),
-        searching: false,
-      });
+      if (cepSearchSeqRef.current.get(row.key) !== token) return;
+      patchAddress(
+        row.key,
+        {
+          zipCode: maskCep(data.cep ?? cep),
+          street: data.logradouro ?? '',
+          neighborhood: data.bairro ?? '',
+          city: data.localidade ?? '',
+          state: (data.uf ?? '').trim().toUpperCase(),
+          searching: false,
+        },
+        { fromSearch: true },
+      );
     } catch {
-      patchAddress(row.key, { searching: false });
+      if (cepSearchSeqRef.current.get(row.key) !== token) return;
+      patchAddress(row.key, { searching: false }, { fromSearch: true });
       pushToast(
         'error',
         'Não foi possível buscar o CEP. Preencha logradouro, bairro, cidade e UF manualmente.',
