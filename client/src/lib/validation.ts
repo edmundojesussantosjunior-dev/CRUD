@@ -101,6 +101,11 @@ export function calculateAge(birthDate: MaybeString): number {
   return age;
 }
 
+/** Idade formatada em pt-BR, com singular para exatamente 1 ano. */
+export function formatAge(age: number): string {
+  return age === 1 ? '1 ano' : `${age} anos`;
+}
+
 /**
  * Nome obrigatório (após trim), com no máximo 200 caracteres e sem `<`/`>`
  * (IMP-030/D1; textos espelhados em `server/validation.ts`).

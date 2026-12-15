@@ -11,6 +11,7 @@ import type {
 import {
   BRAZIL_UFS,
   calculateAge,
+  formatAge,
   formatCpf,
   formatDateLocal,
   formatPhoneInput,
@@ -1212,7 +1213,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
           <div className="field">
             <label htmlFor="person-age">Idade</label>
             <p id="person-age" className="field__read-only">
-              {age != null ? `${age} anos · calculada da data` : '— · calculada da data'}
+              {age != null ? `${formatAge(age)} · calculada da data` : '— · calculada da data'}
             </p>
           </div>
         </div>
@@ -2536,7 +2537,7 @@ export default function App() {
                           <td data-label="Nome">{item.name}</td>
                           <td data-label="CPF">{formatCpf(item.cpf)}</td>
                           <td data-label="Nascimento">{formatDateLocal(item.birthDate)}</td>
-                          <td data-label="Idade">{calculateAge(item.birthDate)} anos</td>
+                          <td data-label="Idade">{formatAge(calculateAge(item.birthDate))}</td>
                           <td data-label="Ações">
                             <span className="row-actions">
                               <button
