@@ -24,20 +24,20 @@ colors:
   info-bg: "#eef3fb"
 typography:
   display:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontFamily: "Geist, \"Segoe UI Variable Text\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "22px"
     fontWeight: 650
     letterSpacing: "-0.01em"
   headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontFamily: "Geist, \"Segoe UI Variable Text\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "19px"
     fontWeight: 700
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontFamily: "Geist, \"Segoe UI Variable Text\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "15px"
     lineHeight: 1.45
   label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    fontFamily: "Geist, \"Segoe UI Variable Text\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
     fontSize: "13px"
     fontWeight: 700
     letterSpacing: "0.06em"
@@ -232,7 +232,7 @@ Paleta de sinalização de trânsito sobre papel branco: esmalte profundo, um az
 
 ## Typography
 
-**Body Font:** pilha de sistema (`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`) — sem webfont, para o app local nascer instantâneo em qualquer máquina.
+**Body Font:** Geist auto-hospedada (variável wght 100–900, OFL 1.1, servida do próprio build em `/fonts/geist-latin.woff2`, sem CDN em runtime) + fallbacks (`"Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`) — se o arquivo faltar, a pilha de sistema assume sem quebra.
 **Mono Font:** `ui-monospace, "Cascadia Mono", Consolas, monospace`, restrita aos números de estação/auditoria.
 
 ### Hierarchy
@@ -241,7 +241,7 @@ Paleta de sinalização de trânsito sobre papel branco: esmalte profundo, um az
 - **Headline** (19px, peso 700): título do formulário; modal usa 18px.
 - **Body** (15px / 1.45): texto corrido, inputs e tabela.
 - **Label** (13px, peso 700, caixa-alta, tracking 0.06em): abas; cabeçalho de tabela em 12,5px com o mesmo tracking; rótulos de campo em 13,5px peso 600.
-- **Mono tabular** (`font-variant-numeric: tabular-nums`): `station-node` (12px), `timeline__node` dos capítulos da História por pessoa (11px, reiniciando por pessoa) e a coluna de CPF (`td:nth-child(3)`, com tabular-nums sobre a pilha de sistema).
+- **Mono tabular** (`font-variant-numeric: tabular-nums`): `station-node` (12px), `timeline__node` dos capítulos da História por pessoa (11px, reiniciando por pessoa) e a coluna de CPF (`td:nth-child(3)`, com tabular-nums sobre a Geist).
 
 **The Tabular Station Rule.** Números de estação, auditoria e colunas numéricas usam tabular-nums para alinhar sem tremer; mono só nos nós de estação/auditoria.
 

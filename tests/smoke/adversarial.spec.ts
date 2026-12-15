@@ -1045,6 +1045,10 @@ test('10. aviso vanilla: sucesso renderiza .ef-aviso no canto inferior, hover pa
   const playState = () =>
     tempo.evaluate((el) => el.getAnimations()[0]?.playState);
   await expect.poll(playState).toBe('paused');
+  // IMP-034: Geist auto-hospedada aplicada no body e no texto do aviso (poll ate o computed style refletir).
+  const familyOf = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).fontFamily);
+  await expect.poll(() => familyOf(page.locator('body'))).toContain('Geist');
+  await expect.poll(() => familyOf(aviso.locator('.ef-aviso-texto'))).toContain('Geist');
   await page.mouse.move(0, 0);
   await expect.poll(playState).toBe('running');
   await aviso.locator('.ef-aviso-fechar').click();

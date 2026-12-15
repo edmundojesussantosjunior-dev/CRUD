@@ -10,7 +10,7 @@
     s.textContent = `
 .ef-avisos { position: fixed; right: 16px; bottom: 16px; z-index: 2147483600; display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
 .ef-aviso-linha { box-sizing: border-box; padding-top: 10px; }
-:where(.ef-aviso) { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 12px; border-radius: 14px; font-size: 14px; line-height: 1.4;
+:where(.ef-aviso) { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 12px; border-radius: 14px; font-family: var(--font); font-size: var(--toast-font-size, 15px); line-height: 1.4;
   background: var(--aviso-fundo, #141c2e); color: var(--aviso-texto, #d6e2f5); border: 1px solid rgb(143 180 234 / .16);
   box-shadow: 0 18px 40px -14px rgb(0 0 0 / .75), inset 0 1px 0 rgb(214 226 245 / .05); }
 .ef-aviso { --ef-cor: var(--aviso-neutro, #8fb4ea); position: relative; overflow: hidden; pointer-events: auto; }

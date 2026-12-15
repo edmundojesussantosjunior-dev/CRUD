@@ -213,3 +213,8 @@ description: Aprendizado vivo do sistema web local de cadastro de pessoas (TypeS
 - Toast: delegação total ao `Efeitos.avisar` com extensão retrocompatível de ação (`{rotulo, aoClicar}`, botão 44px, `textContent`); React ToastViewport só como fallback sem script (provado com abort). Defeito ao vivo do dono (exclusão mostrando o toast antigo) veio de manter toasts com ação no caminho antigo — ação é parte do aviso, não exceção.
 - Abas-pasta: vanilla como camada idempotente sobre o estado React (classes espelhadas no JSX; handlers convergem sob o invariante roving). Divergência residual só com foco sintético em aba inativa — inalcançável por Tab/clique.
 - LOWs fechados: guards de restore por alvo + `busyKeys` em Set; anti-drift cliente×servidor do teto de 115 pinado via API (mensagens exatas); comentário de `isBirthDateValid`; IMP-002 superseded (info = neutro com progresso/pausa).
+
+### 2026-12-15 — IMP-034: Geist + cores dos efeitos derivadas dos tokens
+
+- Lição do dono: efeito copiado com tons próprios do template denuncia-se como "corpo estranho" (azul diferente do cabeçalho/botões, fonte diferente). Cor de efeito deve DERIVAR dos tokens do sistema via `color-mix` (mesma família de matiz), fundo/texto por referência direta ao token — igualdade por construção, conferível em computed style (`rgb()` idêntico).
+- Tipografia: Geist Variable auto-hospedada (29KB latin, wght 100–900) como token `--font` único; efeitos declaram `font-family: var(--font)` + tamanho do token em vez de valores do template. Sem CDN/dependência; fallbacks de sistema mantidos. Alternativas levantadas e não escolhidas: pilha sistema próxima geração (Segoe UI Variable/SF/Cantarell), Instrument Sans, Figtree, Atkinson Hyperlegible.
