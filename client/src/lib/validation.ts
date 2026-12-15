@@ -102,12 +102,38 @@ export function calculateAge(birthDate: MaybeString): number {
 }
 
 /**
+ * Nome obrigatório (após trim), com no máximo 200 caracteres e sem `<`/`>`
+ * (IMP-030/D1; textos espelhados em `server/validation.ts`).
+ * @returns mensagem pt-BR ou `null` se válido.
+ */
+export function validateName(name: MaybeString): string | null {
+  const trimmed = str(name).trim();
+  if (!trimmed) return 'Informe o nome.';
+  if (trimmed.length > 200) return 'O nome deve ter no máximo 200 caracteres.';
+  if (/[<>]/.test(trimmed)) return 'O nome não pode conter "<" ou ">".';
+  return null;
+}
+
+/**
+ * Data de nascimento obrigatória, real, não futura e com ano ≥ 1900
+ * (IMP-030/D4; texto do piso espelhado em `server/validation.ts`).
+ * @returns mensagem pt-BR ou `null` se válida.
+ */
+export function validateBirthDate(birthDate: MaybeString): string | null {
+  if (!str(birthDate).trim()) return 'Informe a data de nascimento.';
+  const birth = parseDateOnly(birthDate);
+  if (!birth) return 'Data de nascimento inválida.';
+  if (birth.y < 1900) return 'A data de nascimento deve ser a partir de 1900.';
+  if (cmpDate(birth, todayLocal()) > 0) return 'A data de nascimento não pode ser futura.';
+  return null;
+}
+
+/**
  * Data de nascimento obrigatória e não futura (data local de hoje é válida).
  * @returns `true` se preenchida, data real e não futura.
  */
 export function isBirthDateValid(birthDate: MaybeString): boolean {
-  const birth = parseDateOnly(birthDate);
-  return birth !== null && cmpDate(birth, todayLocal()) <= 0;
+  return validateBirthDate(birthDate) === null;
 }
 
 /** @returns `true` se `uf` (sem caixa) é uma das 27 UFs. */

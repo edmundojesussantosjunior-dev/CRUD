@@ -242,6 +242,8 @@ input:disabled, select:disabled, textarea:disabled {
   color: var(--ink);
   border-bottom: 1px solid var(--border-strong);
 }
+/* IMP-030/D2: nome longo sem espaços quebra dentro da célula (não estoura a viewport). */
+.people-table td:nth-child(2) { overflow-wrap: anywhere; }
 .people-table tbody tr:last-child td { border-bottom: none; }
 .people-table tbody tr:hover { background: #f2f6fc; }
 .people-table tbody tr:focus-within { background: #eef3fb; }
@@ -395,7 +397,7 @@ input:disabled, select:disabled, textarea:disabled {
 .form-errors a { color: var(--error-ink); font-weight: 600; }
 
 .form-required-legend { margin: 0 0 4px; font-size: 13px; color: var(--ink-soft); }
-.field__read-only { font: inherit; color: var(--ink-soft); min-height: 40px; display: flex; align-items: center; }
+.field__read-only { font: inherit; color: var(--ink); min-height: 40px; display: flex; align-items: center; margin: 0; padding-inline-start: 10px; }
 
 .field__error { margin: 0; color: var(--error-ink); font-size: 13px; font-weight: 600; }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {

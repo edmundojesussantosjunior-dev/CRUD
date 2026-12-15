@@ -1,4 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { DatabaseSync } from 'node:sqlite';
+import os from 'node:os';
+import path from 'node:path';
 
 /*
  * Adversarial E2E (Round 2) — tentativas de quebra contra o sandbox 127.0.0.1:3935.
@@ -7,6 +10,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
  * onde o produto aceita entrada abusiva, o teste falha registrando a evidencia.
  * Semeadura via API do sandbox (POST /api/persons) so onde indicado no titulo/comentario,
  * para velocidade; mutacoes reais de UI continuam sendo exercitadas pela tela.
+ * Excecao declarada: teste 8 semeia direto no SQLite do sandbox (dado legado).
  */
 
 const RUN = String(Date.now()).slice(-6);
@@ -110,6 +114,32 @@ async function seedPerson(
   const body = await res.json().catch(() => ({}));
   expect(res.ok(), `seed POST /api/persons ${name} -> ${res.status()} ${JSON.stringify(body)}`).toBeTruthy();
   return body;
+}
+
+/**
+ * Semeadura DIRETA no SQLite do sandbox (mesmo diretorio do prepare.mjs) —
+ * bypass deliberado da validacao da API, so para o dado legado hostil do
+ * teste 8: desde o D1 a API rejeita nomes com `<`/`>`, mas um registro assim
+ * pode existir em repouso (criado antes da regra) e a UI deve exibi-lo escapado.
+ * Schema minimo conforme server/db.ts (Persons + 1 contato + 1 endereco).
+ */
+function seedLegacyHostilePersonDirectSqlite(name: string, cpfDigits: string): void {
+  const sandboxDb = path.join(os.tmpdir(), 'cadastro-smoke-sandbox', 'database.sqlite');
+  const db = new DatabaseSync(sandboxDb);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    const person = db
+      .prepare('INSERT INTO Persons (Name, Cpf, BirthDate, AdditionalInfo, IsDeleted) VALUES (?, ?, ?, ?, 0)')
+      .run(name, cpfDigits, BIRTH, 'dado legado hostil semeado direto no SQLite do sandbox (teste 8)');
+    const personId = Number(person.lastInsertRowid);
+    db.prepare('INSERT INTO Contacts (PersonId, Type, FormattedValue, DigitsValue, IsDeleted) VALUES (?, ?, ?, ?, 0)')
+      .run(personId, 'CellPhone', '(11) 98765-4321', CELL);
+    db.prepare(
+      'INSERT INTO Addresses (PersonId, ZipCode, Street, Number, Complement, Neighborhood, City, State, IsDeleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    ).run(personId, '01310100', 'Avenida Paulista', '1000', '', 'Bela Vista', 'São Paulo', 'SP');
+  } finally {
+    db.close();
+  }
 }
 
 /* ---------- helpers de UI (mesmos seletores do Round 1) ---------- */
@@ -359,9 +389,10 @@ test('1n. contato Outro so com espacos e rejeitado; texto valido confirma em seg
 test('2a. dois contatos (Celular+E-mail) e dois enderecos salvos e conferidos via API', async ({ page, request }) => {
   const w = watch(page);
   const name = uName('MultiLinhas');
+  const cpfDigits = nextCpfDigits();
   const email = `multi${RUN}@exemplo.com`;
   await openNewPerson(page);
-  await fillPersonal(page, name, formatCpf(nextCpfDigits()));
+  await fillPersonal(page, name, formatCpf(cpfDigits));
   await confirmContactRow(page, 1, 'Celular', CELL);
   await expect(page.getByRole('button', { name: 'Adicionar contato' })).toBeEnabled();
   await page.getByRole('button', { name: 'Adicionar contato' }).click();
@@ -374,8 +405,12 @@ test('2a. dois contatos (Celular+E-mail) e dois enderecos salvos e conferidos vi
   await expect(page.getByText('Endereços confirmados 2/2')).toBeVisible();
   await saveButton(page).click();
   await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
-  const found = await searchPersonsApi(request, name);
+  // Sonda inequívoca: o nome completo contém os dígitos do RUN e a busca OR
+  // nome/CPF casaria CPFs de outros testes (ex.: 1e). Fragmento só de letras,
+  // único desta pessoa, + conferência do CPF exato no item retornado.
+  const found = await searchPersonsApi(request, 'MultiLinhas');
   expect(found.total).toBe(1);
+  expect(found.items[0].cpf).toBe(formatCpf(cpfDigits));
   const detail = await getPersonApi(request, found.items[0].id);
   expect(detail.contacts.map((c: any) => c.type).sort()).toEqual(['CellPhone', 'Email']);
   expect(detail.contacts.map((c: any) => c.value)).toContain(email);
@@ -818,9 +853,10 @@ test('8. busca hostil: aspas/script, CPF parcial pontuado, acento x sem acento, 
   const accented = `José Águia ${uName('Busca')}`;
   const accentedCpf = nextCpfDigits();
   await seedPerson(request, accented, accentedCpf, [cellPayload], [addrPayload('1000')]);
-  // Dado hostil em repouso semeado via API do sandbox: a renderizacao deve escapar.
+  // Dado hostil em repouso (legado): a API rejeita nomes com `<`/`>` desde o
+  // D1, então a semeadura é direta no SQLite do sandbox; a renderização deve escapar.
   const payload = `<img src=x onerror="alert(1)"> ${uName('BuscaImg')}`;
-  await seedPerson(request, payload, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  seedLegacyHostilePersonDirectSqlite(payload, nextCpfDigits());
 
   await page.goto('/');
   await searchInput(page).fill('jose');

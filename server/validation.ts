@@ -106,6 +106,7 @@ export function parseBirthDate(raw: unknown): string {
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
     throw new HttpError(400, "Data de nascimento inválida.");
   }
+  if (y < 1900) throw new HttpError(400, "A data de nascimento deve ser a partir de 1900.");
   const iso = `${y}-${pad2(mo)}-${pad2(d)}`;
   if (iso > todayLocalIso()) throw new HttpError(400, "Data de nascimento não pode ser futura.");
   return iso;
@@ -244,6 +245,8 @@ function parseAddresses(raw: unknown): CanonicalAddress[] {
 export function parsePersonPayload(body: unknown): CanonicalPerson {
   if (!isObj(body)) throw new HttpError(400, "Dados inválidos.");
   const name = requiredTrimmed(body.name, "Nome é obrigatório.");
+  if (name.length > 200) throw new HttpError(400, "O nome deve ter no máximo 200 caracteres.");
+  if (/[<>]/.test(name)) throw new HttpError(400, 'O nome não pode conter "<" ou ">".');
   const cpfDigits = validateCpf(body.cpf);
   const birthDate = parseBirthDate(body.birthDate);
   let additionalInfo: string | null = null;

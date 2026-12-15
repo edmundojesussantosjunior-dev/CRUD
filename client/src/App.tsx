@@ -14,14 +14,15 @@ import {
   formatCpf,
   formatDateLocal,
   formatPhoneInput,
-  isBirthDateValid,
   normalizeCpfDigits,
   phoneDigits,
   validateAddress,
   validateAddressFields,
   type AddressField,
+  validateBirthDate,
   validateContact,
   validateCpf,
+  validateName,
 } from './lib/validation';
 import {
   createPerson,
@@ -360,6 +361,50 @@ function draftKeyFor(initial: PersonDetail | null): string {
   return initial ? `cadastro-pessoas:draft:v1:person:${initial.id}` : 'cadastro-pessoas:draft:v1:new';
 }
 
+/* IMP-030/D3: saneamento linha a linha do rascunho — linha malformada é
+   descartada, nunca castada; `saved`/`touched` só são verdadeiros com `=== true`. */
+const DRAFT_CONTACT_TYPES: ReadonlySet<string> = new Set(['LandlinePhone', 'CellPhone', 'Email', 'Other']);
+
+function sanitizeDraftContactRow(raw: unknown): ContactRow | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'number' || !Number.isFinite(r.key)) return null;
+  if (typeof r.type !== 'string' || !DRAFT_CONTACT_TYPES.has(r.type)) return null;
+  if (typeof r.value !== 'string') return null;
+  if (r.id !== undefined && (typeof r.id !== 'number' || !Number.isFinite(r.id))) return null;
+  return {
+    key: r.key,
+    ...(r.id !== undefined ? { id: r.id } : {}),
+    type: r.type as ContactType,
+    value: r.value,
+    saved: r.saved === true,
+    touched: r.touched === true,
+  };
+}
+
+function sanitizeDraftAddressRow(raw: unknown): AddressRow | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'number' || !Number.isFinite(r.key)) return null;
+  const stringFields = ['zipCode', 'number', 'complement', 'street', 'neighborhood', 'city', 'state'] as const;
+  for (const f of stringFields) if (typeof r[f] !== 'string') return null;
+  if (r.id !== undefined && (typeof r.id !== 'number' || !Number.isFinite(r.id))) return null;
+  return {
+    key: r.key,
+    ...(r.id !== undefined ? { id: r.id } : {}),
+    zipCode: r.zipCode as string,
+    number: r.number as string,
+    complement: r.complement as string,
+    street: r.street as string,
+    neighborhood: r.neighborhood as string,
+    city: r.city as string,
+    state: r.state as string,
+    saved: r.saved === true,
+    searching: false,
+    touched: r.touched === true,
+  };
+}
+
 function loadFormDraft(key: string): FormDraft | null {
   try {
     const raw = localStorage.getItem(key);
@@ -376,8 +421,10 @@ function loadFormDraft(key: string): FormDraft | null {
     ) {
       return null;
     }
-    const contacts = p.contacts as ContactRow[];
-    const addresses = (p.addresses as AddressRow[]).map((r) => ({ ...r, searching: false }));
+    const contacts = p.contacts.map(sanitizeDraftContactRow).filter((r): r is ContactRow => r !== null);
+    const addresses = p.addresses.map(sanitizeDraftAddressRow).filter((r): r is AddressRow => r !== null);
+    /* Sem nenhuma linha válida de contato ou de endereço: trata como sem rascunho. */
+    if (contacts.length === 0 || addresses.length === 0) return null;
     /* Chaves restauradas nunca colidem com nextRowKey futuro. */
     let maxKey = 0;
     for (const r of contacts) if (r.key > maxKey) maxKey = r.key;
@@ -526,6 +573,9 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
   const [birthDate, setBirthDate] = useState(restoredDraft?.birthDate ?? (initial?.birthDate ?? ''));
   const [additionalInfo, setAdditionalInfo] = useState(restoredDraft?.additionalInfo ?? (initial?.additionalInfo ?? ''));
   const [saving, setSaving] = useState(false);
+  /* IMP-030/D5: guarda síncrona anti-duplo-clique do Salvar (o estado `saving`
+     só reflete após o re-render; o 2º clique no mesmo tick lê esta ref). */
+  const savingRef = useRef(false);
   const [contacts, setContacts] = useState<ContactRow[]>(() => {
     if (restoredDraft) return restoredDraft.contacts;
     if (initial && initial.contacts.length > 0) {
@@ -905,15 +955,17 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     }
   };
   const handleSave = async () => {
+    /* IMP-030/D5: checagem/ set síncronos na entrada — 2º clique no mesmo tick
+       retorna aqui sem emitir nova requisição. */
+    if (savingRef.current) return;
+    savingRef.current = true;
     const errors: FormFieldError[] = [];
-    if (!name.trim())
-      errors.push({ fieldId: 'person-name', section: 'personal', message: 'Informe o nome.' });
+    const nameErr = validateName(name);
+    if (nameErr) errors.push({ fieldId: 'person-name', section: 'personal', message: nameErr });
     const cpfErr = validateCpf(cpf);
     if (cpfErr) errors.push({ fieldId: 'person-cpf', section: 'personal', message: cpfErr });
-    if (!birthDate)
-      errors.push({ fieldId: 'person-birthdate', section: 'personal', message: 'Informe a data de nascimento.' });
-    else if (!isBirthDateValid(birthDate))
-      errors.push({ fieldId: 'person-birthdate', section: 'personal', message: 'A data de nascimento não pode ser futura.' });
+    const birthErr = validateBirthDate(birthDate);
+    if (birthErr) errors.push({ fieldId: 'person-birthdate', section: 'personal', message: birthErr });
 
     if (contacts.length === 0)
       errors.push({ section: 'contacts', message: 'Cadastre ao menos 1 contato válido.' });
@@ -950,6 +1002,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       setFormErrors(errors);
       openFirstSectionWithError(errors);
       scheduleFocusError(errors[0]);
+      savingRef.current = false;
       return;
     }
     setFormErrors([]);
@@ -1006,6 +1059,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
         pushToast('error', message);
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -1937,9 +1991,10 @@ interface AuditPanelProps {
   pushToast: PushToast;
   /** Nonce do pedido "Restaurar em Auditoria" do toast de exclusão (0 = nenhum pedido). */
   restoreTotalRequest: number;
+  /** IMP-030/D0: chamado após restauração (total ou item) com sucesso, p/ o App recarregar a lista. */
+  onRestored: () => void;
 }
-
-function AuditPanel({ active, pushToast, restoreTotalRequest }: AuditPanelProps) {
+function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: AuditPanelProps) {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [restorePersons, setRestorePersons] = useState<RestorePerson[]>([]);
   const [restoreItems, setRestoreItems] = useState<RestoreItem[]>([]);
@@ -2001,28 +2056,41 @@ function AuditPanel({ active, pushToast, restoreTotalRequest }: AuditPanelProps)
     [logs, personIdentities],
   );
 
+  /* IMP-030/D5: guardas síncronas anti-duplo-clique (o `busyKey` só vale após re-render). */
+  const restoreTotalInFlightRef = useRef(false);
+  const restoreItemInFlightRef = useRef(false);
+
   const handleRestoreTotal = async (person: RestorePerson) => {
+    if (restoreTotalInFlightRef.current) return;
+    restoreTotalInFlightRef.current = true;
     setBusyKey(`total-${person.id}`);
     try {
       await restoreTotal(person.id);
       pushToast('success', `Pessoa “${person.name}” restaurada com sucesso.`);
+      /* IMP-030/D0: sinaliza o App p/ recarregar a lista de Pessoas (sem isso ela fica stale). */
+      onRestored();
       await loadAll();
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível restaurar a pessoa.'));
     } finally {
+      restoreTotalInFlightRef.current = false;
       setBusyKey(null);
     }
   };
 
   const handleRestoreItem = async (item: RestoreItem) => {
+    if (restoreItemInFlightRef.current) return;
+    restoreItemInFlightRef.current = true;
     setBusyKey(`item-${item.kind}-${item.id}`);
     try {
       await restoreItem(item.kind, item.id);
       pushToast('success', 'Item restaurado com sucesso.');
+      onRestored();
       await loadAll();
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível restaurar o item.'));
     } finally {
+      restoreItemInFlightRef.current = false;
       setBusyKey(null);
     }
   };
@@ -2146,6 +2214,8 @@ export default function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingDelete, setPendingDelete] = useState<PersonListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  /* IMP-030/D5: guarda síncrona anti-duplo-clique na confirmação de exclusão. */
+  const deletingRef = useRef(false);
   const { dialogRef: deleteDialogRef, captureTrigger: captureDeleteTrigger } = useModalFocusTrap(
     pendingDelete !== null,
     () => setPendingDelete(null),
@@ -2277,6 +2347,8 @@ export default function App() {
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await deletePerson(pendingDelete.id);
@@ -2293,6 +2365,7 @@ export default function App() {
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível excluir a pessoa.'));
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -2546,7 +2619,12 @@ export default function App() {
           aria-labelledby="tab-auditoria"
           hidden={tab !== 'auditoria'}
         >
-          <AuditPanel active={tab === 'auditoria'} pushToast={pushToast} restoreTotalRequest={restoreTotalRequest} />
+          <AuditPanel
+            active={tab === 'auditoria'}
+            pushToast={pushToast}
+            restoreTotalRequest={restoreTotalRequest}
+            onRestored={() => setReloadKey((k) => k + 1)}
+          />
         </section>
       </main>
 
