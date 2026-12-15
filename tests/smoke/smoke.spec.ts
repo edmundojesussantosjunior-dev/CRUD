@@ -293,3 +293,65 @@ test('8. auditoria: Cadastro → Exclusão → Restauração → Atualização n
     'Atualização',
   ]);
 });
+
+test('abas-pasta: classe ativa + troca por clique e teclado', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  const pessoas = page.locator('#tab-pessoas');
+  const auditoria = page.locator('#tab-auditoria');
+  await expect(page.locator('[data-efeito~="abas-pasta"]')).toHaveAttribute('data-cantos', 'retos');
+  await expect(pessoas).toHaveClass(/ef-pasta-aba/);
+  await expect(pessoas).toHaveClass(/ef-ativa/);
+  await expect(auditoria).toHaveClass(/ef-pasta-aba/);
+  await expect(auditoria).not.toHaveClass(/ef-ativa/);
+  await expect(page.locator('#panel-auditoria')).toBeHidden();
+  await expect(page.locator('#panel-pessoas')).toBeVisible();
+
+  // Clique: .ef-ativa migra, aria-selected inverte e os paineis trocam o hidden.
+  await auditoria.click();
+  await expect(auditoria).toHaveClass(/ef-ativa/);
+  await expect(pessoas).not.toHaveClass(/ef-ativa/);
+  await expect(auditoria).toHaveAttribute('aria-selected', 'true');
+  await expect(pessoas).toHaveAttribute('aria-selected', 'false');
+  await expect(page.locator('#panel-pessoas')).toBeHidden();
+  await expect(page.locator('#panel-auditoria')).toBeVisible();
+
+  // Teclado (invariante roving: o foco esta na aba ATIVA, como no uso real — Tab so
+  // pousa nela, tabIndex 0): ArrowRight a partir de Auditoria faz wrap para Pessoas com foco.
+  await auditoria.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(pessoas).toHaveClass(/ef-ativa/);
+  await expect(pessoas).toBeFocused();
+  await expect(auditoria).not.toHaveClass(/ef-ativa/);
+  await expect(page.locator('#panel-pessoas')).toBeVisible();
+  await expect(page.locator('#panel-auditoria')).toBeHidden();
+  // A partir de Pessoas, ArrowRight vai para Auditoria com foco...
+  await page.keyboard.press('ArrowRight');
+  await expect(auditoria).toHaveClass(/ef-ativa/);
+  await expect(auditoria).toBeFocused();
+  await expect(page.locator('#panel-auditoria')).toBeVisible();
+  await expect(page.locator('#panel-pessoas')).toBeHidden();
+  // ...e outro ArrowRight (wrap-around) volta para Pessoas, com foco nela.
+  await page.keyboard.press('ArrowRight');
+  await expect(pessoas).toHaveClass(/ef-ativa/);
+  await expect(pessoas).toBeFocused();
+  await expect(page.locator('#panel-pessoas')).toBeVisible();
+  await expect(page.locator('#panel-auditoria')).toBeHidden();
+
+  // Evidencia visual do tab strip trapezoidal (conferida na re-revisao).
+  await page.waitForTimeout(500);
+  await test.info().attach('abas-pasta-tabs', {
+    body: await page.locator('.tabs').screenshot(),
+    contentType: 'image/png',
+  });
+
+  // 320px: sem overflow horizontal da pagina com as abas de pasta montadas.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  await expect(pessoas).toHaveClass(/ef-ativa/);
+  const overflow = await page.evaluate(() =>
+    Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0),
+  );
+  expect(overflow).toBeLessThanOrEqual(320);
+});

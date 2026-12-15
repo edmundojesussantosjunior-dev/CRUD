@@ -359,6 +359,25 @@ test('1j3. idade de 116 anos e rejeitada inline (limite de 115)', async ({ page 
   await expectClean(w);
 });
 
+test('1j4. API espelha teto de 115 anos e futuro (anti-drift cliente×servidor)', async ({ request }) => {
+  const now = new Date();
+  const p2 = (v: number) => String(v).padStart(2, '0');
+  const fmt = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const d116 = fmt(new Date(now.getFullYear() - 116, now.getMonth(), now.getDate()));
+
+  const payload116 = seedPayload(uName('Api116'), nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  payload116.birthDate = d116;
+  const res116 = await request.post('/api/persons', { data: payload116 });
+  expect(res116.status(), '116 anos via API deve ser 400').toBe(400);
+  expect((await res116.json()).message).toBe('A data de nascimento deve corresponder a uma idade de até 115 anos.');
+
+  const payloadFuturo = seedPayload(uName('ApiFuturo'), nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  payloadFuturo.birthDate = `${now.getFullYear() + 1}-01-01`;
+  const resFuturo = await request.post('/api/persons', { data: payloadFuturo });
+  expect(resFuturo.status(), 'futuro via API deve ser 400').toBe(400);
+  expect((await resFuturo.json()).message).toBe('A data de nascimento não pode ser futura.');
+});
+
 test('1k. e-mail malformado no tipo E-mail: Confirmar e Salvar mostram E-mail invalido', async ({ page }) => {
   const w = watch(page);
   await openNewPerson(page);
@@ -460,6 +479,9 @@ test('2b. remover linha preenchida e Desfazer restaura contato e endereco', asyn
   await expect(page.locator('.contact-row')).toHaveCount(1);
   await expect(contactRow(page, 1).getByText('Confirmado nesta tela')).toBeVisible();
   await expect(page.getByLabel('Valor do contato 1 *')).toHaveValue(/98765/);
+  // O aviso vanilla sai com animacao (~0,5s ate remover do DOM): o proximo "Desfazer"
+  // so e unico depois que o anterior termina de sair (no React a remocao era imediata).
+  await expect(page.locator('.ef-aviso').filter({ hasText: 'Contato removido.' })).toHaveCount(0);
 
   await confirmAddressRow(page, 1);
   await addressRow(page, 1).getByRole('button', { name: 'Remover' }).click();
@@ -997,5 +1019,68 @@ test('9. viewport 320x640: criar pessoa so com Tab/Enter/teclado ate salvar, sem
   await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
   expect(await noHorizontalOverflow(page)).toBeLessThanOrEqual(320);
   await expectPersonInList(page, name);
+  await expectClean(w);
+});
+
+test('10. aviso vanilla: sucesso renderiza .ef-aviso no canto inferior, hover pausa a barra, fechar dispensa', async ({ page }) => {
+  const w = watch(page);
+  await openNewPerson(page);
+  await fillValidPerson(page, uName('AvisoVanilla'), nextCpfDigits());
+  await saveButton(page).click();
+  const aviso = page.locator('.ef-aviso').filter({ hasText: 'Pessoa cadastrada com sucesso.' });
+  await expect(aviso).toBeVisible();
+  // Pausa primeiro (hover logo ao aparecer, dentro dos 5s) para nao expirar durante as assercoes.
+  await aviso.hover();
+  const box = await aviso.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box, 'boundingBox do .ef-aviso').not.toBeNull();
+  expect(viewport, 'viewportSize').not.toBeNull();
+  // Terco inferior direito da viewport.
+  expect(box!.x).toBeGreaterThan((viewport!.width * 2) / 3);
+  expect(box!.y).toBeGreaterThan((viewport!.height * 2) / 3);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
+  const tempo = aviso.locator('.ef-aviso-tempo');
+  await expect(tempo).toHaveCount(1);
+  const playState = () =>
+    tempo.evaluate((el) => el.getAnimations()[0]?.playState);
+  await expect.poll(playState).toBe('paused');
+  await page.mouse.move(0, 0);
+  await expect.poll(playState).toBe('running');
+  await aviso.locator('.ef-aviso-fechar').click();
+  await expect(aviso).toHaveCount(0);
+  await expectClean(w);
+});
+
+test('11. aviso vanilla com acao: excluir mostra Restaurar em Auditoria e restaura pela Auditoria', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('AvisoAcaoExcluir');
+  const seeded = await seedPerson(request, name, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  await page.goto('/');
+  await searchInput(page).fill(name.toLowerCase());
+  await expect(rowByName(page, name)).toBeVisible();
+  await rowByName(page, name).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir pessoa', exact: true }).click();
+
+  // O toast de exclusao e o aviso vanilla (data-tipo ok), com o botao de acao dentro dele.
+  const aviso = page.locator('.ef-aviso[data-tipo="ok"]').filter({
+    hasText: `Pessoa “${name}” excluída com sucesso.`,
+  });
+  await expect(aviso).toBeVisible();
+  const acao = aviso.getByRole('button', { name: 'Restaurar em Auditoria' });
+  await expect(acao).toBeVisible();
+
+  // Clicar na acao: aba Auditoria ativa com "Restaurar total" expandido (IMP-017R).
+  await acao.click();
+  await expect(page.getByRole('tab', { name: 'Auditoria' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: /Restaurar total/ })).toHaveAttribute('aria-expanded', 'true');
+  const row = page.locator('.restore-row').filter({ hasText: name }).first();
+  await expect(row).toBeVisible();
+
+  // Restaurar funciona: a pessoa volta a lista.
+  await row.getByRole('button', { name: 'Restaurar', exact: true }).click();
+  await expect(page.getByText(`Pessoa “${name}” restaurada com sucesso.`)).toBeVisible();
+  await expectPersonInList(page, name);
+  expect((await getPersonApi(request, seeded.id)).name).toBe(name);
   await expectClean(w);
 });

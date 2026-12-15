@@ -140,8 +140,8 @@ export function validateBirthDate(birthDate: MaybeString): string | null {
 }
 
 /**
- * Data de nascimento obrigatória e não futura (data local de hoje é válida).
- * @returns `true` se preenchida, data real e não futura.
+ * Data de nascimento obrigatória, não futura e com idade ≤ `MAX_AGE_YEARS` (data local de hoje é válida).
+ * @returns `true` se preenchida, data real, não futura e dentro do teto de idade.
  */
 export function isBirthDateValid(birthDate: MaybeString): boolean {
   return validateBirthDate(birthDate) === null;

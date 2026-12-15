@@ -206,3 +206,10 @@ description: Aprendizado vivo do sistema web local de cadastro de pessoas (TypeS
 - Regras fixadas: idade ≤115 anos completos substitui piso de ano fixo (cliente+servidor, mesmo texto; `min` do input = hoje−116a+1d, `max`=hoje); idade calculada só é exibida se a data é válida (`isBirthDateValid`), senão `—` — inclusive p/ registro legado na lista; singular só em exatamente 1 (`formatAge` único no form e na lista).
 - Sondas de busca com CPF parcial têm de ser determinísticas: CPFs sequenciais da suíte compartilham prefixo e a paginação (10/pag.) empurra o alvo p/ página 2 — parcial longo com o sequencial único preserva a intenção sem afrouxar asserção.
 - Re-revisão independente tentou quebrar como usuário (1800/futuro/115/116/29-fev/API direta) e não quebrou: 44/44 nas duas medições.
+
+### 2026-12-15 — IMP-032/033: efeitos vanilla do dono (toast + abas-pasta) e LOWs
+
+- Efeitos JS puros em `public/efeitos/` (verbatim), carregados no fim do body; integração com React por API (`window.Efeitos.*`) em `useEffect`/call sites, nunca por atributo `data-efeito` em botão React (monta tarde + clique dispararia sucesso falso). Scripts em `index.html` só entram com reload completo da página.
+- Toast: delegação total ao `Efeitos.avisar` com extensão retrocompatível de ação (`{rotulo, aoClicar}`, botão 44px, `textContent`); React ToastViewport só como fallback sem script (provado com abort). Defeito ao vivo do dono (exclusão mostrando o toast antigo) veio de manter toasts com ação no caminho antigo — ação é parte do aviso, não exceção.
+- Abas-pasta: vanilla como camada idempotente sobre o estado React (classes espelhadas no JSX; handlers convergem sob o invariante roving). Divergência residual só com foco sintético em aba inativa — inalcançável por Tab/clique.
+- LOWs fechados: guards de restore por alvo + `busyKeys` em Set; anti-drift cliente×servidor do teto de 115 pinado via API (mensagens exatas); comentário de `isBirthDateValid`; IMP-002 superseded (info = neutro com progresso/pausa).

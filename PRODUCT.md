@@ -114,7 +114,7 @@ Três accordions **abertos por padrão** (emenda 2026-12-15 — IMP-027): Histó
 
 ## Alertas (toasts)
 
-Todos os alertas do sistema são toasts no canto superior direito, empilhando, com cores semânticas (sucesso/erro/aviso/informação) e dimensões **20% maiores** que o toast-base do sistema (fonte/espaçamento/ícone × 1,2, mensurável em tokens CSS). Sucesso/informação fecham em ~5s; erro/aviso em ~8s — com fechamento manual imediato disponível para todos os tipos (decisão do usuário na rodada impeccable de 2026-12-14, que substitui a premissa anterior de erro/aviso manual).
+Todos os alertas do sistema são toasts no canto **inferior direito**, empilhando, com cores semânticas (sucesso/erro/aviso/informação). Todos os toasts são renderizados via `efeitos/aviso.js` (empilha máx. 4, barra de progresso-relógio, pausa com mouse/foco/aba oculta, respeita `prefers-reduced-motion`; tipos ok/erro/neutro; sucesso·info ~5s, erro·aviso ~8s, fechar manual), inclusive os **com ação** (Desfazer remoção, Descartar rascunho, Restaurar em Auditoria), que levam botão de ação no mesmo aviso. As dimensões **20% maiores** (×1,2 em tokens CSS) valem no caminho React, que é só o fallback quando o efeito está ausente. Sucesso/informação fecham em ~5s; erro/aviso em ~8s — com fechamento manual imediato disponível para todos os tipos (decisão do usuário na rodada impeccable de 2026-12-14, que substitui a premissa anterior de erro/aviso manual).
 
 ## Visual e acessibilidade
 

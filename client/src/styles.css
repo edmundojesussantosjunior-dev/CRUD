@@ -30,6 +30,14 @@
   --amber: #9a6b00;
   --dark-green: #1e7a46;
 
+  /* IMP-032: tokens do efeito vanilla de avisos simples (public/efeitos/aviso.js), paleta Metro.
+     Contraste vs --aviso-fundo medido: texto 10,71:1; ok 5,74:1; erro 6,32:1; neutro 6,59:1. */
+  --aviso-fundo: #1b2a52;
+  --aviso-texto: #d6e2f5;
+  --aviso-ok: #5fb878;
+  --aviso-erro: #ff8f7d;
+  --aviso-neutro: #8fb4ea;
+
   /* Toast-base × 1,2 (PRODUCT.md): fonte, espaçamento, ícone e gap 20% maiores. */
   --toast-base-font-size: 13px;
   --toast-font-size: calc(var(--toast-base-font-size) * 1.2);
@@ -91,8 +99,18 @@ input, select, textarea { caret-color: var(--primary-blue); }
   text-transform: uppercase;
 }
 
-/* Tabs as metro lines: active tab carries the station node on the line */
+/* Tabs as metro lines: active tab carries the station node on the line.
+   IMP-033: visual trapezoidal via efeito abas-pasta (public/efeitos/abas-pasta.js) na
+   paleta Metro — as variáveis abaixo são consumidas pelo CSS do efeito; .tabs (classe)
+   vence o :where() do efeito em display/gap/border-bottom/padding-top.
+   Contraste medido: texto da aba ativa #ffffff sobre --abas-tinta #1f4e9c = 7,99:1;
+   texto da inativa --abas-tinta sobre --abas-papel #ffffff = 7,99:1. */
 .tabs {
+  --abas-tinta: #1f4e9c;
+  --abas-papel: #ffffff;
+  --abas-texto: #ffffff;
+  --abas-altura: 44px;
+  --abas-fonte: 13px;
   display: flex;
   gap: 4px;
   border-bottom: 2px solid var(--primary-blue);
@@ -130,6 +148,18 @@ input, select, textarea { caret-color: var(--primary-blue); }
   border: 3px solid var(--primary-blue);
   transform: translateX(-50%);
   box-sizing: border-box;
+}
+/* IMP-033: no contexto trapezoidal, a aba ativa preenchida faz o papel do nó-estação —
+   desliga o ::after da ativa (o foco visível do efeito, quando houver, é reposto abaixo). */
+[data-efeito~="abas-pasta"] .tab[aria-selected="true"]::after { display: none; }
+/* A regra acima também esconderia o sublinhado de foco do efeito na aba ativa (que é sempre
+   a focada na navegação por teclado, por tabIndex rolante): repõe só esse sublinhado no
+   :focus-visible, neutralizando a geometria/borda do nó-estação. */
+[data-efeito~="abas-pasta"] .tab[aria-selected="true"]:focus-visible::after {
+  display: block;
+  width: auto;
+  border: 0;
+  transform: none;
 }
 
 /* Foco visível forte em tudo que é operável (verde-escuro) */
@@ -576,10 +606,12 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   margin-top: 18px;
 }
 
-/* Toasts (canto superior direito, empilhando; dimensões = toast-base × 1,2) */
+/* Fallback React dos toasts (IMP-032+correção: com Efeitos, todos os toasts — inclusive
+   os com ação — vão ao .ef-avisos vanilla; este viewport só renderiza sem o efeito.
+   Canto inferior direito; dimensões = toast-base × 1,2) */
 .toast-viewport {
   position: fixed;
-  top: 12px;
+  bottom: 12px;
   right: 12px;
   z-index: 50;
   display: flex;

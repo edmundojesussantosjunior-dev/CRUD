@@ -109,7 +109,7 @@ export function parseBirthDate(raw: unknown): string {
     throw new HttpError(400, "Data de nascimento inválida.");
   }
   const iso = `${y}-${pad2(mo)}-${pad2(d)}`;
-  if (iso > todayLocalIso()) throw new HttpError(400, "Data de nascimento não pode ser futura.");
+  if (iso > todayLocalIso()) throw new HttpError(400, "A data de nascimento não pode ser futura.");
   const [ty, tm, td] = todayLocalIso().split("-").map(Number);
   let age = ty - y;
   if (tm < mo || (tm === mo && td < d)) age--;

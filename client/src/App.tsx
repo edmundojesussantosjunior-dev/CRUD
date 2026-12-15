@@ -56,6 +56,26 @@ interface Toast {
 }
 type PushToast = (kind: ToastKind, message: string, action?: ToastAction) => void;
 
+/* IMP-032 (+correção): TODOS os toasts são delegados ao efeito vanilla
+   (public/efeitos/aviso.js, carregado por index.html), com ação via `opcoes.acao`;
+   o ToastViewport React é apenas o fallback quando Efeitos está ausente. */
+declare global {
+  interface Window {
+    Efeitos?: {
+      avisar?: (
+        texto: string,
+        opcoes?: {
+          tipo?: 'ok' | 'erro' | 'neutro';
+          tempo?: number;
+          acao?: { rotulo: string; aoClicar: () => void };
+        },
+      ) => { fechar: () => void } | undefined;
+      /* IMP-033: inicia o efeito de abas de pasta (public/efeitos/abas-pasta.js) num container. */
+      'abas-pasta'?: (el: HTMLElement) => void;
+    };
+  }
+}
+
 let toastSeq = 1;
 
 function ToastViewport({ toasts, dismiss }: { toasts: Toast[]; dismiss: (id: number) => void }) {
@@ -2012,7 +2032,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
   const [restorePersons, setRestorePersons] = useState<RestorePerson[]>([]);
   const [restoreItems, setRestoreItems] = useState<RestoreItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
   const [auditError, setAuditError] = useState<string | null>(null);
   /* IMP-017R/B: "Restaurar total" controlado; nasce aberto como o antigo `defaultOpen`. */
   const [restoreTotalOpen, setRestoreTotalOpen] = useState(true);
@@ -2069,14 +2089,17 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     [logs, personIdentities],
   );
 
-  /* IMP-030/D5: guardas síncronas anti-duplo-clique (o `busyKey` só vale após re-render). */
-  const restoreTotalInFlightRef = useRef(false);
-  const restoreItemInFlightRef = useRef(false);
+  /* IMP-030/D5 + IMP-032: guardas síncronas anti-duplo-clique POR ALVO (o estado `busyKeys`
+     só vale após re-render). Duplo clique no mesmo alvo continua 1 requisição; alvos
+     diferentes podem correr em paralelo, cada um com seu selo "Restaurando...". */
+  const restoreTotalInFlightRef = useRef<Set<number>>(new Set());
+  const restoreItemInFlightRef = useRef<Set<string>>(new Set());
 
   const handleRestoreTotal = async (person: RestorePerson) => {
-    if (restoreTotalInFlightRef.current) return;
-    restoreTotalInFlightRef.current = true;
-    setBusyKey(`total-${person.id}`);
+    if (restoreTotalInFlightRef.current.has(person.id)) return;
+    restoreTotalInFlightRef.current.add(person.id);
+    const key = `total-${person.id}`;
+    setBusyKeys((current) => new Set(current).add(key));
     try {
       await restoreTotal(person.id);
       pushToast('success', `Pessoa “${person.name}” restaurada com sucesso.`);
@@ -2086,15 +2109,22 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível restaurar a pessoa.'));
     } finally {
-      restoreTotalInFlightRef.current = false;
-      setBusyKey(null);
+      restoreTotalInFlightRef.current.delete(person.id);
+      setBusyKeys((current) => {
+        if (!current.has(key)) return current;
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
   const handleRestoreItem = async (item: RestoreItem) => {
-    if (restoreItemInFlightRef.current) return;
-    restoreItemInFlightRef.current = true;
-    setBusyKey(`item-${item.kind}-${item.id}`);
+    const itemKey = `${item.kind}:${item.id}`;
+    if (restoreItemInFlightRef.current.has(itemKey)) return;
+    restoreItemInFlightRef.current.add(itemKey);
+    const key = `item-${item.kind}-${item.id}`;
+    setBusyKeys((current) => new Set(current).add(key));
     try {
       await restoreItem(item.kind, item.id);
       pushToast('success', 'Item restaurado com sucesso.');
@@ -2103,8 +2133,13 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível restaurar o item.'));
     } finally {
-      restoreItemInFlightRef.current = false;
-      setBusyKey(null);
+      restoreItemInFlightRef.current.delete(itemKey);
+      setBusyKeys((current) => {
+        if (!current.has(key)) return current;
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
@@ -2164,10 +2199,10 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
                 <button
                   type="button"
                   className="btn btn--secondary"
-                  disabled={busyKey === `total-${p.id}`}
+                  disabled={busyKeys.has(`total-${p.id}`)}
                   onClick={() => void handleRestoreTotal(p)}
                 >
-                  {busyKey === `total-${p.id}` ? 'Restaurando...' : 'Restaurar'}
+                  {busyKeys.has(`total-${p.id}`) ? 'Restaurando...' : 'Restaurar'}
                 </button>
               </li>
             ))}
@@ -2189,10 +2224,10 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
                 <button
                   type="button"
                   className="btn btn--secondary"
-                  disabled={busyKey === `item-${item.kind}-${item.id}`}
+                  disabled={busyKeys.has(`item-${item.kind}-${item.id}`)}
                   onClick={() => void handleRestoreItem(item)}
                 >
-                  {busyKey === `item-${item.kind}-${item.id}` ? 'Restaurando...' : 'Restaurar item'}
+                  {busyKeys.has(`item-${item.kind}-${item.id}`) ? 'Restaurando...' : 'Restaurar item'}
                 </button>
               </li>
             ))}
@@ -2237,6 +2272,16 @@ export default function App() {
 
   const pessoasTabRef = useRef<HTMLButtonElement | null>(null);
   const auditoriaTabRef = useRef<HTMLButtonElement | null>(null);
+  /* IMP-033: container das abas (efeito vanilla abas-pasta inicia aqui pós-mount). */
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+
+  /* IMP-033: o DOMContentLoaded do abas-pasta.js pode correr antes do React montar;
+     por isso a iniciação é refeita (uma vez) no mount. O guard dataset.efAbaspasta
+     do script impede init duplo se o container já tiver sido pego. */
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (el) window.Efeitos?.['abas-pasta']?.(el);
+  }, []);
 
   /* IMP-023(2): quem abriu o formulário, para devolver o foco ao mesmo botão
      ("Nova pessoa" ou o "Editar" da linha) ao voltar à lista — no cancelar e
@@ -2257,6 +2302,8 @@ export default function App() {
 
   const toastTimersRef = useRef<Map<number, number>>(new Map());
   const toastsRef = useRef<Toast[]>([]);
+  /* IMP-032: handles dos avisos vanilla (chave `${kind}:${message}`) p/ dedup (refresh) e cleanup. */
+  const vanillaToastHandlesRef = useRef<Map<string, { fechar: () => void }>>(new Map());
 
   const dismissToast = useCallback((id: number) => {
     const timer = toastTimersRef.current.get(id);
@@ -2271,6 +2318,28 @@ export default function App() {
   const pushToast = useCallback<PushToast>(
     (kind, message, action) => {
       const duration = kind === 'error' || kind === 'warning' ? 8000 : 5000;
+      const vanillaKey = `${kind}:${message}`;
+      const avisar = typeof window !== 'undefined' ? window.Efeitos?.avisar : undefined;
+      /* IMP-032 (+correção, defeito do dono no dev): com Efeitos disponível TODOS os toasts
+         vão ao aviso vanilla (canto inferior direito, máx. 4, pausa em hover/foco/aba oculta),
+         inclusive os com ação (Desfazer/Restaurar/Descartar via `acao`). Dedup kind+mensagem:
+         fecha o handle anterior do Map e emite o novo, já com a ação atual (refresh do timer).
+         Sem Efeitos: cai no caminho React abaixo, intacto (inclusive a ação). */
+      if (typeof avisar === 'function') {
+        vanillaToastHandlesRef.current.get(vanillaKey)?.fechar();
+        const tipo = kind === 'success' ? 'ok' : kind === 'error' ? 'erro' : 'neutro';
+        const handle = avisar(message, {
+          tipo,
+          tempo: duration,
+          ...(action ? { acao: { rotulo: action.label, aoClicar: action.onClick } } : {}),
+        });
+        if (handle && typeof handle.fechar === 'function') {
+          vanillaToastHandlesRef.current.set(vanillaKey, handle);
+        } else {
+          vanillaToastHandlesRef.current.delete(vanillaKey);
+        }
+        return;
+      }
       const existing = toastsRef.current.find((t) => t.kind === kind && t.message === message);
       if (existing) {
         const prevTimer = toastTimersRef.current.get(existing.id);
@@ -2294,9 +2363,19 @@ export default function App() {
 
   useEffect(() => {
     const timers = toastTimersRef.current;
+    const vanillaHandles = vanillaToastHandlesRef.current;
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
       timers.clear();
+      /* IMP-032: fecha todos os avisos vanilla vivos no unmount. */
+      vanillaHandles.forEach((handle) => {
+        try {
+          handle.fechar();
+        } catch {
+          /* handle já encerrado pelo próprio efeito */
+        }
+      });
+      vanillaHandles.clear();
     };
   }, []);
 
@@ -2418,13 +2497,20 @@ export default function App() {
 
       <ToastViewport toasts={toasts} dismiss={dismissToast} />
 
-      <div className="tabs" role="tablist" aria-label="Seções">
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Seções"
+        data-efeito="abas-pasta"
+        data-cantos="retos"
+        ref={tabsRef}
+      >
         <button
           type="button"
           role="tab"
           id="tab-pessoas"
           ref={pessoasTabRef}
-          className="tab"
+          className={`tab ef-pasta-aba${tab === 'pessoas' ? ' ef-ativa' : ''}`}
           aria-selected={tab === 'pessoas'}
           aria-controls="panel-pessoas"
           tabIndex={tab === 'pessoas' ? 0 : -1}
@@ -2438,7 +2524,7 @@ export default function App() {
           role="tab"
           id="tab-auditoria"
           ref={auditoriaTabRef}
-          className="tab"
+          className={`tab ef-pasta-aba${tab === 'auditoria' ? ' ef-ativa' : ''}`}
           aria-selected={tab === 'auditoria'}
           aria-controls="panel-auditoria"
           tabIndex={tab === 'auditoria' ? 0 : -1}
