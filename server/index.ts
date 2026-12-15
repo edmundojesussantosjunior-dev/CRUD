@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   db,
+  dbPath,
   withTransaction,
   logAudit,
   nowLocalTimestamp,
@@ -29,9 +30,20 @@ import {
   type CanonicalAddress,
   type CanonicalPerson,
 } from "./validation.js";
+import {
+  createBackupSnapshot,
+  createPreRestoreSnapshot,
+  listBackups,
+  resolveBackupPath,
+  spawnRestart,
+  shouldAutoRestart,
+} from "./backup.js";
 
 const app = express();
 app.use(express.json());
+
+/* IMP-039: preenchido na subida se o snapshot automático falhar (servidor sobe mesmo assim). */
+let startupError: string | null = null;
 
 function sendError(res: express.Response, err: unknown): void {
   if (err instanceof HttpError) {
@@ -382,6 +394,150 @@ app.delete("/api/persons/:id", (req, res) => {
   }
 });
 
+// GET /api/backups
+app.get("/api/backups", (_req, res) => {
+  try {
+    res.json({ items: listBackups(), startupError });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/backups
+app.post("/api/backups", (_req, res) => {
+  try {
+    const item = createBackupSnapshot();
+    res.status(201).json(item);
+  } catch (err) {
+    console.error(err);
+    sendError(res, new HttpError(500, "Não foi possível fazer a cópia de segurança."));
+  }
+});
+
+// GET /api/export
+app.get("/api/export", (_req, res) => {
+  try {
+    const persons = db.prepare(`SELECT * FROM Persons ORDER BY Id ASC`).all() as unknown as PersonRow[];
+    const contacts = db.prepare(`SELECT * FROM Contacts ORDER BY Id ASC`).all() as unknown as ContactRow[];
+    const addresses = db.prepare(`SELECT * FROM Addresses ORDER BY Id ASC`).all() as unknown as AddressRow[];
+    const auditLogs = db.prepare(`SELECT * FROM AuditLogs ORDER BY Id ASC`).all() as unknown as AuditRow[];
+    const contactsByPerson = new Map<number, ContactRow[]>();
+    for (const c of contacts) {
+      const arr = contactsByPerson.get(c.PersonId) ?? [];
+      arr.push(c);
+      contactsByPerson.set(c.PersonId, arr);
+    }
+    const addressesByPerson = new Map<number, AddressRow[]>();
+    for (const a of addresses) {
+      const arr = addressesByPerson.get(a.PersonId) ?? [];
+      arr.push(a);
+      addressesByPerson.set(a.PersonId, arr);
+    }
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      persons: persons.map((p) => ({
+        id: p.Id,
+        name: p.Name,
+        cpf: p.Cpf,
+        birthDate: p.BirthDate,
+        additionalInfo: p.AdditionalInfo,
+        isDeleted: p.IsDeleted === 1,
+        deleteOrigin: p.DeleteOrigin,
+        cascadeGroupId: p.CascadeGroupId,
+        contacts: (contactsByPerson.get(p.Id) ?? []).map((c) => ({
+          id: c.Id,
+          type: c.Type,
+          formattedValue: c.FormattedValue,
+          digitsValue: c.DigitsValue,
+          isDeleted: c.IsDeleted === 1,
+          deleteOrigin: c.DeleteOrigin,
+          cascadeGroupId: c.CascadeGroupId,
+        })),
+        addresses: (addressesByPerson.get(p.Id) ?? []).map((a) => ({
+          id: a.Id,
+          zipCode: a.ZipCode,
+          street: a.Street,
+          number: a.Number,
+          complement: a.Complement,
+          neighborhood: a.Neighborhood,
+          city: a.City,
+          state: a.State,
+          isDeleted: a.IsDeleted === 1,
+          deleteOrigin: a.DeleteOrigin,
+          cascadeGroupId: a.CascadeGroupId,
+        })),
+      })),
+      auditLogs: auditLogs.map((r) => ({
+        id: r.Id,
+        operationId: r.OperationId,
+        operation: r.Operation,
+        origin: r.Origin,
+        personId: r.PersonId,
+        tableName: r.TableName,
+        recordId: r.RecordId,
+        fieldName: r.FieldName,
+        oldValue: r.OldValue,
+        newValue: r.NewValue,
+        createdAt: r.CreatedAt,
+      })),
+    };
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Content-Disposition", "attachment; filename=\"cadastro-exportacao.json\"");
+    res.send(JSON.stringify(payload, null, 2));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/backups/restore
+app.post("/api/backups/restore", (req, res) => {
+  const fileName = (req.body as { fileName?: unknown } | undefined)?.fileName;
+  const snapshotPath = resolveBackupPath(fileName);
+  if (!snapshotPath || typeof fileName !== "string") {
+    res.status(400).json({ message: "Cópia de segurança inválida." });
+    return;
+  }
+  try {
+    createPreRestoreSnapshot();
+  } catch (err) {
+    console.error(err);
+    sendError(res, new HttpError(500, "Não foi possível fazer a cópia de segurança."));
+    return;
+  }
+  let closed = false;
+  try {
+    db.close();
+    closed = true;
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Não foi possível restaurar a cópia de segurança." });
+    return;
+  }
+  try {
+    fs.copyFileSync(snapshotPath, dbPath);
+  } catch (err) {
+    console.error(`Falha ao restaurar a cópia ${fileName} após fechar o banco: ${String(err)} — reabra com npm start`);
+    process.exitCode = 1;
+    setTimeout(() => process.exit(1), 400);
+    return;
+  }
+  res.json({ restoring: true });
+  const restart = shouldAutoRestart(process.argv[1]);
+  if (restart) {
+    /* Spawn tardio dentro da janela de ~400ms, ainda antes de sair: dar tempo de o
+       node filho subir os módulos e só então tentar o listen — com spawn imediato ele
+       nascia e morria em EADDRINUSE antes de este processo liberar a porta (sonda 3937). */
+    setTimeout(() => {
+      try {
+        spawnRestart();
+      } catch (err) {
+        console.error(`Falha ao reiniciar após restaurar a cópia ${fileName}: ${String(err)} — reabra com npm start`);
+      }
+    }, 300);
+  }
+  setTimeout(() => process.exit(0), 400);
+});
+
 // GET /api/audit
 app.get("/api/audit", (_req, res) => {
   try {
@@ -557,6 +713,14 @@ app.use((req, res) => {
   }
   res.status(404).json({ message: "Recurso não encontrado." });
 });
+
+/* IMP-039: snapshot automático a cada abertura; falha não derruba o servidor. */
+try {
+  createBackupSnapshot();
+} catch (err) {
+  startupError = "A cópia automática de hoje não foi gravada; sua única cópia é o banco atual.";
+  console.error(`[backup] snapshot de abertura falhou: ${String(err)}`);
+}
 
 const portEnv = Number(process.env.PORT ?? 3001);
 const port = Number.isInteger(portEnv) && portEnv > 0 ? portEnv : 3001;

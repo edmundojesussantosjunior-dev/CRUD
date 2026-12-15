@@ -1,5 +1,7 @@
 import type {
   AuditLog,
+  BackupItem,
+  BackupsResponse,
   PagedPersons,
   PersonDetail,
   PersonPayload,
@@ -92,6 +94,51 @@ export function fetchRestoreItems(): Promise<RestoreItem[]> {
 /** Restauração total: pessoa + filhos da sua cascata. */
 export function restoreTotal(id: number): Promise<void> {
   return request<void>(`/persons/${idSegment(id)}/restore-total`, { method: 'POST' });
+}
+
+/** Lista de cópias de segurança + erro do snapshot de abertura, se houve. */
+export function fetchBackups(): Promise<BackupsResponse> {
+  return request<BackupsResponse>('/backups');
+}
+
+/** Cria snapshot manual agora. */
+export function createBackup(): Promise<BackupItem> {
+  return request<BackupItem>('/backups', { method: 'POST' });
+}
+
+/** Restaura a cópia indicada; o servidor responde {restoring:true} e reinicia sozinho quando aplicável. */
+export function restoreBackup(fileName: string): Promise<{ restoring: boolean }> {
+  return request<{ restoring: boolean }>('/backups/restore', {
+    method: 'POST',
+    body: JSON.stringify({ fileName }),
+  });
+}
+
+/**
+ * Baixa a exportação JSON lógica via fetch blob (funciona no sandbox do
+ * Playwright e no dev, sem depender de navegação de âncora).
+ */
+export async function downloadExport(): Promise<void> {
+  const res = await fetch(`${BASE}/export`);
+  if (!res.ok) {
+    let message = `Erro ${res.status} na requisição.`;
+    try {
+      const data = (await res.json()) as { message?: unknown };
+      if (typeof data?.message === 'string') message = data.message;
+    } catch {
+      // corpo não-JSON: mantém a mensagem por status
+    }
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'cadastro-exportacao.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 /** Restauração individual de contato/endereço. */

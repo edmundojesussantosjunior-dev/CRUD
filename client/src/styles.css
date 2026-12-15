@@ -655,6 +655,32 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   margin-top: 18px;
 }
 
+/* IMP-039: cópias de segurança (só layout; cores/tokens existentes) */
+.backup-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.backup-filename { color: var(--ink-soft); overflow-wrap: anywhere; }
+.restore-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(27, 42, 82, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+.restore-overlay__card {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-top: 4px solid var(--primary-blue);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(22, 34, 46, 0.18);
+  max-width: 440px;
+  width: 100%;
+  padding: 20px;
+  text-align: center;
+}
+.restore-overlay__card h2 { margin-top: 0; font-size: 18px; }
+
 /* Fallback React dos toasts (IMP-032+correção: com Efeitos, todos os toasts — inclusive
    os com ação — vão ao .ef-avisos vanilla; este viewport só renderiza sem o efeito.
    Canto inferior direito; dimensões = toast-base × 1,2) */

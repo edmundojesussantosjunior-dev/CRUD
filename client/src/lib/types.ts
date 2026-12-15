@@ -76,6 +76,17 @@ export interface RestoreItem {
   label: string;
 }
 
+export interface BackupItem {
+  fileName: string;
+  createdAt: string;
+  sizeBytes: number;
+}
+
+export interface BackupsResponse {
+  items: BackupItem[];
+  startupError: string | null;
+}
+
 export interface PagedPersons {
   total: number;
   page: number;

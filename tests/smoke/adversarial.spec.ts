@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -1221,4 +1222,69 @@ test('15. cabecalho da auditoria comprimido: sem overflow e chevron alinhado ao 
   const docOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(docOverflow, 'pagina sem overflow horizontal a 320px').toBeLessThanOrEqual(1);
   await expectClean(w);
+});
+
+/* IMP-039: backup — snapshot da abertura listado, cópia manual soma item e exportação JSON baixa com pessoas.
+   Não clica Restaurar aqui (restauração real é sondada fora da suíte, item 11 do escopo). */
+test('16. backup: snapshot da abertura listado, cópia manual soma item e exportação JSON baixa com pessoas', async ({ page, request }) => {
+  const w = watch(page);
+  const seededName = uName('BackupExport');
+  await seedPerson(request, seededName, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expandIfClosed(page, /Cópias de segurança/);
+
+  const panel = page.locator('#audit-backups-panel');
+  const rows = panel.locator('.restore-row');
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.count();
+  expect(before, 'ao menos o snapshot da abertura do sandbox').toBeGreaterThanOrEqual(1);
+
+  await panel.getByRole('button', { name: 'Fazer cópia agora' }).click();
+  await expect(page.getByText(/Cópia de segurança feita:/)).toBeVisible();
+  await expect.poll(async () => rows.count()).toBeGreaterThan(before);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('button', { name: 'Exportar dados (JSON)' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toContain('cadastro-exportacao.json');
+  const downloadPath = await download.path();
+  expect(downloadPath, 'arquivo baixado deve existir no disco').toBeTruthy();
+  const parsed = JSON.parse(fs.readFileSync(downloadPath!, 'utf8')) as any;
+  expect(parsed.exportedAt).toBeTruthy();
+  expect(Array.isArray(parsed.persons)).toBe(true);
+  expect(parsed.persons.some((p: any) => p.name === seededName)).toBe(true);
+  expect(Array.isArray(parsed.auditLogs)).toBe(true);
+  expect(parsed.persons.length).toBeGreaterThanOrEqual(1);
+  await expectClean(w);
+});
+
+/* IMP-039 REVISE: backups/ bloqueado por um arquivo no lugar da pasta não pode virar 500
+   na listagem (mascarava o startupError). Só API — nada de UI neste teste. */
+test('16b. backups/ bloqueado: GET /api/backups devolve 200 com lista vazia', async ({ request }) => {
+  const sandboxDir = path.join(os.tmpdir(), 'cadastro-smoke-sandbox');
+  const backupsDir = path.join(sandboxDir, 'backups');
+  const backupsOrig = path.join(sandboxDir, 'backups-orig');
+  const hadDir = fs.existsSync(backupsDir);
+  try {
+    if (hadDir) {
+      fs.rmSync(backupsOrig, { recursive: true, force: true });
+      fs.renameSync(backupsDir, backupsOrig);
+    }
+    fs.writeFileSync(backupsDir, 'arquivo no lugar da pasta backups/ (teste 16b)', 'utf8');
+    const res = await request.get('/api/backups');
+    expect(res.status(), 'GET /api/backups com backups/ bloqueado deve ser 200, nunca 500').toBe(200);
+    const body = await res.json();
+    expect(body.items).toEqual([]);
+    expect('startupError' in body).toBe(true);
+  } finally {
+    fs.rmSync(backupsDir, { force: true });
+    if (hadDir && fs.existsSync(backupsOrig)) fs.renameSync(backupsOrig, backupsDir);
+  }
+  // Sanidade pós-cleanup: a pasta voltou e a listagem enxerga as cópias outra vez.
+  const restored = await request.get('/api/backups');
+  expect(restored.status()).toBe(200);
+  expect((await restored.json()).items.length).toBeGreaterThanOrEqual(1);
 });

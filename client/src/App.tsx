@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type {
   AuditLog,
+  BackupItem,
   ContactType,
   PersonDetail,
   PersonListItem,
@@ -28,13 +29,17 @@ import {
   validateName,
 } from './lib/validation';
 import {
+  createBackup,
   createPerson,
   deletePerson,
+  downloadExport,
+  fetchBackups,
   fetchAudit,
   fetchRestoreItems,
   fetchRestorePersons,
   getPerson,
   listPersons,
+  restoreBackup,
   restoreItem,
   restoreTotal,
   updatePerson,
@@ -240,6 +245,16 @@ function birthDateMinIsoLocal(): string {
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
+}
+
+/* IMP-039: exibição de cópias — data pt-BR local e tamanho em KB (1 casa). */
+function formatBackupDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function formatBackupSize(sizeBytes: number): string {
+  return `${(sizeBytes / 1024).toFixed(1).replace('.', ',')} KB`;
 }
 
 /* A lib de API não expõe o status HTTP; o servidor responde ao CPF duplicado
@@ -2079,6 +2094,21 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
   const [loading, setLoading] = useState(false);
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
   const [auditError, setAuditError] = useState<string | null>(null);
+  /* IMP-039: cópias de segurança */
+  const [backups, setBackups] = useState<BackupItem[]>([]);
+  const [backupsError, setBackupsError] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState<BackupItem | null>(null);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const [restoreTimedOut, setRestoreTimedOut] = useState(false);
+  const backupRestoreInFlightRef = useRef(false);
+  const { dialogRef: backupDialogRef, captureTrigger: captureBackupTrigger } = useModalFocusTrap(
+    pendingBackup !== null && !restoringBackup,
+    () => {
+      if (!backupRestoreInFlightRef.current) setPendingBackup(null);
+    },
+  );
   /* IMP-017R/B: "Restaurar total" controlado; nasce aberto como o antigo `defaultOpen`. */
   const [restoreTotalOpen, setRestoreTotalOpen] = useState(true);
   const restoreTotalTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -2105,9 +2135,82 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     }
   }, []);
 
+  const loadBackups = useCallback(async () => {
+    try {
+      const data = await fetchBackups();
+      setBackups(data.items);
+      setBackupsError(null);
+      return data;
+    } catch (err) {
+      setBackupsError(errorMessage(err, 'Não foi possível carregar as cópias de segurança.'));
+      return null;
+    }
+  }, []);
+
+  const handleCreateBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const item = await createBackup();
+      pushToast('success', `Cópia de segurança feita: ${item.fileName}`);
+      await loadBackups();
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível fazer a cópia de segurança.'));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleExport = async () => {
+    if (exportBusy) return;
+    setExportBusy(true);
+    try {
+      await downloadExport();
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível exportar os dados.'));
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleConfirmBackupRestore = async () => {
+    const target = pendingBackup;
+    if (!target || backupRestoreInFlightRef.current) return;
+    backupRestoreInFlightRef.current = true;
+    setRestoringBackup(true);
+    setRestoreTimedOut(false);
+    try {
+      await restoreBackup(target.fileName);
+    } catch {
+      /* O servidor pode cair logo após responder; o polling abaixo é a fonte da verdade. */
+    }
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      /* 1s entre sondagens — e nunca sondar antes de ~1s, p/ não pegar o
+         servidor antigo ainda vivo na janela de ~400ms até ele sair. */
+      await new Promise((r) => window.setTimeout(r, 1000));
+      try {
+        await fetchBackups();
+        window.location.reload();
+        return;
+      } catch {
+        if (Date.now() >= deadline) {
+          setRestoreTimedOut(true);
+          setRestoringBackup(false);
+          backupRestoreInFlightRef.current = false;
+          return;
+        }
+      }
+    }
+  };
+
   useEffect(() => {
     if (active) void loadAll();
   }, [active, loadAll]);
+
+  useEffect(() => {
+    if (active) void loadBackups();
+  }, [active, loadBackups]);
 
   /* IMP-017R/B: consome o pedido do toast (nonce) só com o painel ativo —
      expande "Restaurar total" via estado, sem clique sintético nem timer. */
@@ -2205,6 +2308,61 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
       ) : null}
       {loading ? <p className="empty-note">Carregando auditoria...</p> : null}
 
+      <Accordion id="audit-backups" title="Cópias de segurança" count={backups.length}>
+        <p className="audit-help">
+          Uma cópia do banco inteiro, guardada ao lado dele. Ao abrir o sistema, uma cópia nova é
+          feita sozinha e só as 10 mais recentes ficam guardadas. Se algo der errado, dá para voltar
+          a qualquer cópia da lista — o banco atual é guardado antes como pré-restauração.
+        </p>
+        <div className="backup-actions">
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={backupBusy}
+            onClick={() => void handleCreateBackup()}
+          >
+            {backupBusy ? 'Fazendo cópia...' : 'Fazer cópia agora'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--secondary"
+            disabled={exportBusy}
+            onClick={() => void handleExport()}
+          >
+            {exportBusy ? 'Exportando...' : 'Exportar dados (JSON)'}
+          </button>
+        </div>
+        {backupsError ? (
+          <InlineReadError message={backupsError} onRetry={() => void loadBackups()} />
+        ) : null}
+        {backups.length === 0 && !backupsError ? (
+          <p className="empty-note">Nenhuma cópia de segurança guardada ainda.</p>
+        ) : (
+          <ul className="restore-list">
+            {backups.map((b) => (
+              <li key={b.fileName} className="restore-row">
+                <span>
+                  <strong>{formatBackupDateTime(b.createdAt)}</strong> · {formatBackupSize(b.sizeBytes)} ·{' '}
+                  <span className="backup-filename">{b.fileName}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--small"
+                  disabled={restoringBackup}
+                  onClick={() => {
+                    captureBackupTrigger();
+                    setRestoreTimedOut(false);
+                    setPendingBackup(b);
+                  }}
+                >
+                  Restaurar…
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Accordion>
+
       <Accordion id="audit-history" title="História por pessoa" count={personTimelines.length} defaultOpen>
         {personTimelines.length ? (
           <PersonTimelineList key={active ? 'active' : 'inactive'} timelines={personTimelines} />
@@ -2279,6 +2437,72 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
           </ul>
         )}
       </Accordion>
+
+      {pendingBackup && !restoringBackup ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !backupRestoreInFlightRef.current) setPendingBackup(null);
+          }}
+        >
+          <div
+            ref={backupDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="backup-restore-dialog-title"
+            aria-describedby="backup-restore-dialog-desc"
+            className="modal"
+          >
+            <h2 id="backup-restore-dialog-title">Restaurar esta cópia?</h2>
+            <p id="backup-restore-dialog-desc">
+              Cópia <strong>{pendingBackup.fileName}</strong> de{' '}
+              <strong>{formatBackupDateTime(pendingBackup.createdAt)}</strong> ({formatBackupSize(pendingBackup.sizeBytes)}).
+              O banco atual será guardado antes como pré-restauração e dá para voltar. Tudo o que foi
+              cadastrado depois desta cópia deixa de valer.
+            </p>
+            <div className="modal__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                autoFocus
+                onClick={() => setPendingBackup(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger"
+                onClick={() => void handleConfirmBackupRestore()}
+              >
+                Restaurar esta cópia
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {restoringBackup ? (
+        <div className="restore-overlay" role="alert" aria-live="assertive">
+          <div className="restore-overlay__card">
+            <h2>Restaurando a cópia… o sistema está voltando</h2>
+            <p>Aguarde um instante. Esta tela recarrega sozinha quando o sistema voltar.</p>
+          </div>
+        </div>
+      ) : null}
+
+      {restoreTimedOut ? (
+        <div className="restore-overlay" role="alert" aria-live="assertive">
+          <div className="restore-overlay__card">
+            <h2>O sistema não voltou sozinho</h2>
+            <p>reabra o sistema (npm start — ou reinicie o servidor de desenvolvimento) e recarregue a página.</p>
+            <div className="modal__actions">
+              <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
+                Recarregar página
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -2327,6 +2551,7 @@ export default function App() {
     const el = tabsRef.current;
     if (el) window.Efeitos?.['abas-pasta']?.(el);
   }, []);
+
 
   /* IMP-023(2): quem abriu o formulário, para devolver o foco ao mesmo botão
      ("Nova pessoa" ou o "Editar" da linha) ao voltar à lista — no cancelar e
@@ -2423,6 +2648,20 @@ export default function App() {
       vanillaHandles.clear();
     };
   }, []);
+
+  /* IMP-039: aviso único de falha do snapshot de abertura (1 fetch no mount). */
+  const backupStartupWarningShownRef = useRef(false);
+  useEffect(() => {
+    if (backupStartupWarningShownRef.current) return;
+    backupStartupWarningShownRef.current = true;
+    fetchBackups()
+      .then((data) => {
+        if (data.startupError) pushToast('warning', data.startupError);
+      })
+      .catch(() => {
+        /* Leitura de status no mount não bloqueia a tela; as cópias têm seu próprio retry. */
+      });
+  }, [pushToast]);
 
   useEffect(() => {
     const seq = ++loadSeq.current;

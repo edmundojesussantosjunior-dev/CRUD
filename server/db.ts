@@ -52,7 +52,7 @@ export interface AuditRow {
   CreatedAt: string;
 }
 
-const dbPath = path.join(process.cwd(), "database.sqlite");
+export const dbPath = path.join(process.cwd(), "database.sqlite");
 export const db = new DatabaseSync(dbPath);
 db.exec("PRAGMA foreign_keys = ON;");
 db.exec(`
