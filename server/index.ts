@@ -359,6 +359,99 @@ function diffAddress(oldA: AddressRow, a: CanonicalAddress, operationId: string,
   }
 }
 
+/* IMP-041a: Importação em lote + conferência */
+function calculateDuplicateHint(person: PersonRow): string | null {
+  const normalizedName = normalizeText(person.Name);
+  const contacts = activeContacts(person.Id);
+  
+  // Check other active persons for matches
+  const others = db.prepare(`SELECT * FROM Persons WHERE Id != ? AND IsDeleted = 0`).all(person.Id) as unknown as PersonRow[];
+  
+  for (const other of others) {
+    // Check name match
+    if (normalizeText(other.Name) === normalizedName) {
+      return `possível cadastro duplicado pelos registros: nome igual a "${other.Name}" (CPF ${maskCpf(other.Cpf)})`;
+    }
+    
+    // Check contact match
+    const otherContacts = activeContacts(other.Id);
+    for (const contact of contacts) {
+      for (const otherContact of otherContacts) {
+        if (contact.Type === "Email" && otherContact.Type === "Email" && contact.FormattedValue === otherContact.FormattedValue) {
+          return `possível cadastro duplicado pelos registros: e-mail igual a "${other.Name}" (CPF ${maskCpf(other.Cpf)})`;
+        }
+        if ((contact.Type === "CellPhone" || contact.Type === "LandlinePhone") && 
+            (otherContact.Type === "CellPhone" || otherContact.Type === "LandlinePhone") &&
+            contact.DigitsValue && otherContact.DigitsValue && contact.DigitsValue === otherContact.DigitsValue) {
+          return `possível cadastro duplicado pelos registros: telefone igual a "${other.Name}" (CPF ${maskCpf(other.Cpf)})`;
+        }
+      }
+    }
+  }
+  
+  return null;
+}
+
+async function importPreview(peopleCsv: string, contactsCsv: string, addressesCsv: string) {
+  // Import will be handled by the import module
+  const { previewImport } = await import("./import.js");
+  return previewImport(peopleCsv, contactsCsv, addressesCsv);
+}
+
+async function importConfirm(peopleCsv: string, contactsCsv: string, addressesCsv: string) {
+  const { confirmImport, buildPayloadsFromCsv } = await import("./import.js");
+  
+  // Validate first
+  const previewResult = await (await import("./import.js")).previewImport(peopleCsv, contactsCsv, addressesCsv);
+  if (!previewResult.canImport) {
+    const firstError = previewResult.errors[0];
+    throw new HttpError(400, `Importação inválida: ${firstError ? `${firstError.source} linha ${firstError.line}: ${firstError.message}` : 'erros encontrados'}`);
+  }
+  
+  // Archive files and get folder
+  const operationId = randomUUID();
+  const createdAt = nowLocalTimestamp();
+  const archiveResult = await confirmImport(peopleCsv, contactsCsv, addressesCsv, operationId);
+  
+  // Build payloads for insertion
+  const payloads = buildPayloadsFromCsv(peopleCsv, contactsCsv, addressesCsv);
+  
+  // Insert all people in a single transaction with pending flag
+  let importedCount = 0;
+  withTransaction(() => {
+    for (const payload of payloads) {
+      // Validate via parsePersonPayload (reusing existing validation)
+      const canonical = parsePersonPayload({
+        name: payload.name,
+        cpf: payload.cpf,
+        birthDate: payload.birthDate,
+        additionalInfo: payload.additionalInfo,
+        contacts: payload.contacts,
+        addresses: payload.addresses,
+      });
+      
+      checkCpfUnique(canonical.cpfDigits);
+      
+      const info = db
+        .prepare(`INSERT INTO Persons (Name, Cpf, BirthDate, AdditionalInfo, IsDeleted, ImportedPending, ImportedAt) VALUES (?, ?, ?, ?, 0, 1, ?)`)
+        .run(canonical.name, canonical.cpfDigits, canonical.birthDate, canonical.additionalInfo, createdAt);
+      const personId = Number(info.lastInsertRowid);
+      
+      applyPersonPayload(personId, canonical, operationId, createdAt, true);
+      for (const c of canonical.contacts) insertContact(personId, c, operationId, createdAt);
+      for (const a of canonical.addresses) insertAddress(personId, a, operationId, createdAt);
+      
+      importedCount++;
+    }
+  });
+  
+  return {
+    importedCount,
+    archivedFolder: archiveResult.archivedFolder,
+    operationId,
+  };
+}
+
 // GET /api/persons?search=&page=1
 app.get("/api/persons", (req, res) => {
   try {
@@ -502,6 +595,14 @@ app.put("/api/persons/:id", (req, res) => {
         for (const oldL of oldLinks) {
           if (!keptLinkIds.has(oldL.Id)) removeLinkPair(oldL, operationId, createdAt);
         }
+      }
+      // IMP-041a: se estava pendente de conferência, quita ao salvar
+      if (existing.ImportedPending === 1) {
+        db.prepare(`UPDATE Persons SET ImportedPending = 0, ImportedAt = NULL WHERE Id = ?`).run(id);
+        logAudit({
+          operationId, operation: "Update", origin: null, personId: id, tableName: "Persons", recordId: id,
+          fieldName: "Conferência de importação", oldValue: "Pendente", newValue: "Conferido", createdAt,
+        });
       }
     });
     res.json(personDetail(id));
@@ -889,6 +990,86 @@ app.post("/api/restores/items/:kind/:id", (req, res) => {
       const updated = db.prepare(`SELECT * FROM Addresses WHERE Id = ?`).get(id) as unknown as AddressRow;
       return { kind, ...addressToApi(updated), personId: updated.PersonId };
     });
+    res.json(result);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/preview
+app.post("/api/import/preview", async (req, res) => {
+  try {
+    const { peopleCsv, contactsCsv, addressesCsv } = req.body;
+    if (!peopleCsv || !contactsCsv || !addressesCsv) {
+      throw new HttpError(400, "Os três arquivos CSV são obrigatórios.");
+    }
+    const result = await importPreview(peopleCsv, contactsCsv, addressesCsv);
+    res.json(result);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// GET /api/import/pending
+app.get("/api/import/pending", (_req, res) => {
+  try {
+    const rows = db.prepare(`SELECT * FROM Persons WHERE IsDeleted = 0 AND ImportedPending = 1 ORDER BY Id ASC`).all() as unknown as PersonRow[];
+    const pending = rows.map((p) => {
+      const hint = calculateDuplicateHint(p);
+      return {
+        id: p.Id,
+        name: p.Name,
+        cpf: maskCpf(p.Cpf),
+        birthDate: p.BirthDate,
+        importedAt: p.ImportedAt,
+        duplicateHint: hint,
+      };
+    });
+    res.json(pending);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/confirm-pending
+app.post("/api/import/confirm-pending", (req, res) => {
+  try {
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new HttpError(400, "Ids são obrigatórios.");
+    }
+    const operationId = randomUUID();
+    const createdAt = nowLocalTimestamp();
+    let confirmedCount = 0;
+    withTransaction(() => {
+      for (const id of ids) {
+        if (!Number.isInteger(id) || id <= 0) continue;
+        const person = getActivePerson(id);
+        if (!person || person.ImportedPending !== 1) continue;
+        const oldPending = person.ImportedPending;
+        const oldImportedAt = person.ImportedAt;
+        db.prepare(`UPDATE Persons SET ImportedPending = 0, ImportedAt = NULL WHERE Id = ?`).run(id);
+        logAudit({
+          operationId, operation: "Update", origin: null, personId: id, tableName: "Persons", recordId: id,
+          fieldName: "Conferência de importação", oldValue: "Pendente", newValue: "Conferido", createdAt,
+        });
+        confirmedCount++;
+      }
+    });
+    res.json({ confirmedCount });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/confirm
+app.post("/api/import/confirm", async (req, res) => {
+  try {
+    const { peopleCsv, contactsCsv, addressesCsv } = req.body;
+    if (!peopleCsv || !contactsCsv || !addressesCsv) {
+      throw new HttpError(400, "Os três arquivos CSV são obrigatórios.");
+    }
+    const result = await importConfirm(peopleCsv, contactsCsv, addressesCsv);
     res.json(result);
   } catch (err) {
     sendError(res, err);

@@ -109,6 +109,34 @@ export interface BackupsResponse {
   startupError: string | null;
 }
 
+export interface ImportError {
+  source: 'pessoas' | 'contatos' | 'enderecos';
+  line: number;
+  field?: string;
+  message: string;
+}
+export interface ImportWarning { message: string; }
+export interface ImportCounts { people: number; validPeople: number; errors: number; warnings: number; }
+export interface ImportPreviewResult {
+  canImport: boolean;
+  errors: ImportError[];
+  warnings: ImportWarning[];
+  counts: ImportCounts;
+}
+export interface ImportConfirmResult {
+  importedCount: number;
+  archivedFolder: string;
+  operationId: string;
+}
+export interface PendingImportPerson {
+  id: number;
+  name: string;
+  cpf: string;
+  birthDate: string;
+  importedAt: string | null;
+  duplicateHint: string | null;
+}
+
 export interface PagedPersons {
   total: number;
   page: number;

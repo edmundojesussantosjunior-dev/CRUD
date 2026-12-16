@@ -10,6 +10,8 @@ export interface PersonRow {
   IsDeleted: number;
   DeleteOrigin: string | null;
   CascadeGroupId: string | null;
+  ImportedPending: number;
+  ImportedAt: string | null;
 }
 
 export interface ContactRow {
@@ -88,67 +90,77 @@ export const db = new DatabaseSync(dbPath);
 db.exec("PRAGMA foreign_keys = ON;");
 db.exec(`
 CREATE TABLE IF NOT EXISTS Persons (
-  Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  Name TEXT NOT NULL,
-  Cpf TEXT NOT NULL,
-  BirthDate TEXT NOT NULL,
-  AdditionalInfo TEXT,
-  IsDeleted INTEGER NOT NULL DEFAULT 0,
-  DeleteOrigin TEXT,
-  CascadeGroupId TEXT
+   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+   Name TEXT NOT NULL,
+   Cpf TEXT NOT NULL,
+   BirthDate TEXT NOT NULL,
+   AdditionalInfo TEXT,
+   IsDeleted INTEGER NOT NULL DEFAULT 0,
+   DeleteOrigin TEXT,
+   CascadeGroupId TEXT
 );
 CREATE TABLE IF NOT EXISTS Contacts (
-  Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  PersonId INTEGER NOT NULL REFERENCES Persons(Id),
-  Type TEXT NOT NULL,
-  FormattedValue TEXT NOT NULL,
-  DigitsValue TEXT,
-  IsDeleted INTEGER NOT NULL DEFAULT 0,
-  DeleteOrigin TEXT,
-  CascadeGroupId TEXT
+   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+   PersonId INTEGER NOT NULL REFERENCES Persons(Id),
+   Type TEXT NOT NULL,
+   FormattedValue TEXT NOT NULL,
+   DigitsValue TEXT,
+   IsDeleted INTEGER NOT NULL DEFAULT 0,
+   DeleteOrigin TEXT,
+   CascadeGroupId TEXT
 );
 CREATE TABLE IF NOT EXISTS Addresses (
-  Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  PersonId INTEGER NOT NULL REFERENCES Persons(Id),
-  ZipCode TEXT NOT NULL,
-  Street TEXT NOT NULL,
-  Number TEXT NOT NULL,
-  Complement TEXT,
-  Neighborhood TEXT NOT NULL,
-  City TEXT NOT NULL,
-  State TEXT NOT NULL,
-  IsDeleted INTEGER NOT NULL DEFAULT 0,
-  DeleteOrigin TEXT,
-  CascadeGroupId TEXT
+   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+   PersonId INTEGER NOT NULL REFERENCES Persons(Id),
+   ZipCode TEXT NOT NULL,
+   Street TEXT NOT NULL,
+   Number TEXT NOT NULL,
+   Complement TEXT,
+   Neighborhood TEXT NOT NULL,
+   City TEXT NOT NULL,
+   State TEXT NOT NULL,
+   IsDeleted INTEGER NOT NULL DEFAULT 0,
+   DeleteOrigin TEXT,
+   CascadeGroupId TEXT
 );
 CREATE TABLE IF NOT EXISTS AuditLogs (
-  Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  OperationId TEXT NOT NULL,
-  Operation TEXT NOT NULL,
-  Origin TEXT,
-  PersonId INTEGER,
-  TableName TEXT NOT NULL,
-  RecordId INTEGER NOT NULL,
-  FieldName TEXT NOT NULL,
-  OldValue TEXT,
-  NewValue TEXT,
-  CreatedAt TEXT NOT NULL
+   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+   OperationId TEXT NOT NULL,
+   Operation TEXT NOT NULL,
+   Origin TEXT,
+   PersonId INTEGER,
+   TableName TEXT NOT NULL,
+   RecordId INTEGER NOT NULL,
+   FieldName TEXT NOT NULL,
+   OldValue TEXT,
+   NewValue TEXT,
+   CreatedAt TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_cpf ON Persons(Cpf);
 CREATE TABLE IF NOT EXISTS PersonLinks (
-  Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  PersonId INTEGER NOT NULL REFERENCES Persons(Id),
-  OtherPersonId INTEGER NOT NULL REFERENCES Persons(Id),
-  PairId TEXT NOT NULL,
-  PairKey TEXT NOT NULL,
-  Type TEXT NOT NULL,
-  Observation TEXT,
-  IsDeleted INTEGER NOT NULL DEFAULT 0,
-  DeleteOrigin TEXT,
-  CascadeGroupId TEXT
+   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+   PersonId INTEGER NOT NULL REFERENCES Persons(Id),
+   OtherPersonId INTEGER NOT NULL REFERENCES Persons(Id),
+   PairId TEXT NOT NULL,
+   PairKey TEXT NOT NULL,
+   Type TEXT NOT NULL,
+   Observation TEXT,
+   IsDeleted INTEGER NOT NULL DEFAULT 0,
+   DeleteOrigin TEXT,
+   CascadeGroupId TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_person_links_pairkey_active ON PersonLinks(PairKey) WHERE IsDeleted = 0;
 `);
+
+// IMP-041a: migração segura para colunas ImportedPending e ImportedAt
+const columns = db.prepare("PRAGMA table_info(Persons)").all() as Array<{ name: string }>;
+const columnNames = columns.map(c => c.name);
+if (!columnNames.includes('ImportedPending')) {
+  db.exec("ALTER TABLE Persons ADD COLUMN ImportedPending INTEGER DEFAULT 0");
+}
+if (!columnNames.includes('ImportedAt')) {
+  db.exec("ALTER TABLE Persons ADD COLUMN ImportedAt TEXT");
+}
 
 export function withTransaction<T>(fn: () => T): T {
   db.exec("BEGIN");

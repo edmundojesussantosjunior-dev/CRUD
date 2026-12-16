@@ -3,6 +3,8 @@ import type {
   AuditLog,
   BackupItem,
   ContactType,
+  ImportPreviewResult,
+  PendingImportPerson,
   PersonDetail,
   PersonLinkType,
   PersonListItem,
@@ -30,16 +32,20 @@ import {
   validateName,
 } from './lib/validation';
 import {
+  confirmImport,
+  confirmPendingImport,
   createBackup,
   createPerson,
   deletePerson,
   downloadExport,
   fetchBackups,
   fetchAudit,
+  fetchPendingImport,
   fetchRestoreItems,
   fetchRestorePersons,
   getPerson,
   listPersons,
+  previewImport,
   restoreBackup,
   restoreItem,
   restoreTotal,
@@ -721,9 +727,10 @@ interface PersonFormProps {
   pushToast: PushToast;
   onCancel: () => void;
   onSaved: (mode: 'create' | 'edit') => void;
+  isPendingImport?: boolean;
 }
 
-function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) {
+function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = false }: PersonFormProps) {
   const isEdit = initial != null;
   const draftKey = draftKeyFor(initial);
   const [restoredDraft] = useState<FormDraft | null>(() => loadFormDraft(draftKey));
@@ -1410,6 +1417,12 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       </div>
       <p className="form-required-legend">* obrigatórios</p>
 
+      {isPendingImport ? (
+        <div className="import-pending-banner" role="status">
+          <p>Cadastro importado, ainda não conferido — confira os dados e salve para concluir a revisão.</p>
+        </div>
+      ) : null}
+
       <div className="form-steps" aria-label="Etapas do cadastro">
         <p className="form-steps__line">
           <strong>1 Confirme cada contato e endereço</strong>
@@ -2027,6 +2040,253 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     </form>
   );
 }
+/* ---------------- Importação (IMP-041b) ---------------- */
+
+type ImportPhase = 'select' | 'preview' | 'confirm' | 'done';
+type CsvKind = 'pessoas' | 'contatos' | 'enderecos';
+interface CsvPick { file: File | null; name: string; dataRows: number; text: string; }
+const CSV_TITLES: Record<CsvKind, string> = { pessoas: 'Pessoas', contatos: 'Contatos', enderecos: 'Endereços' };
+const CSV_HEADERS: Record<CsvKind, string> = {
+  pessoas: 'nome,cpf,data_nascimento,informacoes_adicionais',
+  contatos: 'cpf,tipo,valor',
+  enderecos: 'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf',
+};
+function countDataRows(text: string): number {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return Math.max(0, lines.length - 1);
+}
+function downloadTemplate(kind: CsvKind) {
+  const blob = new Blob([`${CSV_HEADERS[kind]}\n`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${kind}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+const emptyPick = (): CsvPick => ({ file: null, name: '', dataRows: 0, text: '' });
+
+interface ImportWizardProps {
+  pushToast: PushToast;
+  onBackToPeople: () => void;
+  onGoConference: () => void;
+  onImported: () => void;
+}
+function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }: ImportWizardProps) {
+  const [phase, setPhase] = useState<ImportPhase>('select');
+  const [picks, setPicks] = useState<Record<CsvKind, CsvPick>>({ pessoas: emptyPick(), contatos: emptyPick(), enderecos: emptyPick() });
+  const [preview, setPreview] = useState<ImportPreviewResult | null>(null);
+  const [result, setResult] = useState<{ importedCount: number; archivedFolder: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const kinds: CsvKind[] = ['pessoas', 'contatos', 'enderecos'];
+  const enabled = (k: CsvKind) => kinds.indexOf(k) === 0 || picks[kinds[kinds.indexOf(k) - 1]].dataRows >= 1;
+  const allReady = kinds.every((k) => picks[k].dataRows >= 1);
+  const steps: Array<{ id: ImportPhase; label: string }> = [
+    { id: 'select', label: 'Selecionar' },
+    { id: 'preview', label: 'Visualizar' },
+    { id: 'confirm', label: 'Confirmar' },
+    { id: 'done', label: 'Concluir' },
+  ];
+  const handlePick = async (kind: CsvKind, file: File | null) => {
+    if (!file) { setPicks((p) => ({ ...p, [kind]: emptyPick() })); return; }
+    const text = await file.text();
+    setPicks((p) => ({ ...p, [kind]: { file, name: file.name, dataRows: countDataRows(text), text } }));
+  };
+  const readTexts = async () => ({
+    peopleCsv: picks.pessoas.file ? await picks.pessoas.file.text() : picks.pessoas.text,
+    contactsCsv: picks.contatos.file ? await picks.contatos.file.text() : picks.contatos.text,
+    addressesCsv: picks.enderecos.file ? await picks.enderecos.file.text() : picks.enderecos.text,
+  });
+  const handleValidate = async () => {
+    setBusy(true); setError(null);
+    try {
+      const t = await readTexts();
+      const data = await previewImport(t.peopleCsv, t.contactsCsv, t.addressesCsv);
+      setPreview(data);
+      setPhase('preview');
+    } catch (err) {
+      setError(errorMessage(err, 'Não foi possível validar os dados.'));
+    } finally { setBusy(false); }
+  };
+  const handleConfirm = async () => {
+    setBusy(true); setError(null);
+    try {
+      const t = await readTexts();
+      const data = await confirmImport(t.peopleCsv, t.contactsCsv, t.addressesCsv);
+      setResult(data);
+      setPhase('done');
+      onImported();
+    } catch (err) {
+      setError(errorMessage(err, 'Não foi possível importar.'));
+      pushToast('error', errorMessage(err, 'Não foi possível importar.'));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="import-wizard">
+      <div className="form-title-row"><h2>Importar pessoas</h2></div>
+      <ol className="import-steps" aria-label="Etapas da importação">
+        {steps.map((s) => (
+          <li key={s.id} className="import-step" aria-current={phase === s.id ? 'step' : undefined}>{s.label}</li>
+        ))}
+      </ol>
+      {error ? <div className="inline-error" role="alert"><p>{error}</p></div> : null}
+      {phase === 'select' ? (
+        <>
+          {kinds.map((kind) => (
+            <fieldset key={kind} className="import-section" disabled={!enabled(kind)}>
+              <legend>{CSV_TITLES[kind]}</legend>
+              <div className="import-section__actions">
+                <button type="button" className="btn btn--secondary" onClick={() => downloadTemplate(kind)}>Baixar modelo CSV</button>
+                <div className="field field--grow">
+                  <label htmlFor={`import-${kind}-file`}>Arquivo de {CSV_TITLES[kind].toLowerCase()} (CSV)</label>
+                  <input id={`import-${kind}-file`} type="file" accept=".csv,text/csv" aria-label={`Arquivo de ${CSV_TITLES[kind].toLowerCase()}`}
+                    onChange={(e) => void handlePick(kind, e.target.files?.[0] ?? null)} />
+                </div>
+              </div>
+              {picks[kind].file ? <p className="import-file-info">{picks[kind].name} — {picks[kind].dataRows} {picks[kind].dataRows === 1 ? 'linha' : 'linhas'} de dados</p> : null}
+            </fieldset>
+          ))}
+          <div className="form-footer">
+            <button type="button" className="btn btn--secondary" onClick={onBackToPeople}>Voltar</button>
+            <button type="button" className="btn btn--primary" disabled={!allReady || busy} onClick={() => void handleValidate()}>
+              {busy ? 'Validando…' : 'Validar dados'}
+            </button>
+          </div>
+        </>
+      ) : null}
+      {phase === 'preview' && preview ? (
+        <>
+          <p className="import-summary">{preview.counts.validPeople} pessoas válidas · {preview.counts.errors} erros · {preview.counts.warnings} avisos</p>
+          {preview.errors.length > 0 ? (
+            <div className="import-errors-list">
+              <ul>
+                {preview.errors.map((e, i) => (
+                  <li key={i}>{e.source} linha {e.line}{e.field ? ` · ${e.field}` : ''}: {e.message}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (<p className="empty-note">Nenhum erro encontrado.</p>)}
+          {preview.warnings.length > 0 ? (
+            <div className="import-warnings-list">
+              <ul>
+                {preview.warnings.map((wn, i) => (<li key={i}>{wn.message}</li>))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="form-footer">
+            <button type="button" className="btn btn--secondary" onClick={() => setPhase('select')}>Voltar</button>
+            <button type="button" className="btn btn--primary" disabled={!preview.canImport} onClick={() => setPhase('confirm')}>Continuar</button>
+          </div>
+        </>
+      ) : null}
+      {phase === 'confirm' ? (
+        <>
+          <p className="import-summary">{picks.pessoas.dataRows} pessoas, {picks.contatos.dataRows} contatos, {picks.enderecos.dataRows} endereços nos CSVs. A pasta-fonte será arquivada com os três arquivos originais.</p>
+          <div className="form-footer">
+            <button type="button" className="btn btn--secondary" onClick={() => setPhase('preview')}>Voltar</button>
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void handleConfirm()}>
+              {busy ? 'Importando…' : `Importar ${picks.pessoas.dataRows} pessoas`}
+            </button>
+          </div>
+        </>
+      ) : null}
+      {phase === 'done' && result ? (
+        <>
+          <p className="import-summary">{result.importedCount} pessoas importadas, pendentes de conferência.</p>
+          <p className="import-summary">Arquivados em: <strong>{result.archivedFolder}</strong></p>
+          <div className="form-footer">
+            <button type="button" className="btn btn--secondary" onClick={onBackToPeople}>Voltar às Pessoas</button>
+            <button type="button" className="btn btn--primary" onClick={onGoConference}>Ir para a Conferência</button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+interface ConferenceViewProps {
+  pending: PendingImportPerson[];
+  loadError: string | null;
+  onReload: () => void;
+  onBack: () => void;
+  onOpenPerson: (item: PendingImportPerson) => void;
+  onConfirmed: () => void;
+  pushToast: PushToast;
+}
+function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, onConfirmed, pushToast }: ConferenceViewProps) {
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { dialogRef, captureTrigger } = useModalFocusTrap(showConfirm, () => setShowConfirm(false));
+  const toggle = (id: number) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allSelected = pending.length > 0 && pending.every((p) => selected.has(p.id));
+  const handleConfirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await confirmPendingImport(Array.from(selected));
+      pushToast('success', `${selected.size} ${selected.size === 1 ? 'pessoa conferida' : 'pessoas conferidas'} com sucesso.`);
+      setSelected(new Set());
+      setShowConfirm(false);
+      onConfirmed();
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível marcar como conferidas.'));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="import-wizard">
+      <div className="form-title-row"><h2>Conferência de importação</h2></div>
+      {loadError ? <InlineReadError message={loadError} onRetry={onReload} /> : null}
+      <label className="conference-select-all">
+        <input type="checkbox" checked={allSelected} disabled={pending.length === 0}
+          onChange={(e) => setSelected(e.target.checked ? new Set(pending.map((p) => p.id)) : new Set())} /> Selecionar todos
+      </label>
+      {pending.length === 0 && !loadError ? (
+        <p className="empty-note">Nenhuma pessoa pendente de conferência.</p>
+      ) : (
+        <ul className="restore-list">
+          {pending.map((p) => (
+            <li key={p.id} className="restore-row conference-row">
+              <label className="conference-row__main">
+                <input type="checkbox" aria-label={`Selecionar ${p.name}`} checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
+                <span>
+                  <strong>{p.name}</strong> — CPF {formatCpf(p.cpf)} · Nascimento {formatDateLocal(p.birthDate)}
+                  {p.importedAt ? <> · importado em {formatAuditDateTime(p.importedAt)}</> : null}
+                  {p.duplicateHint ? <><br />{p.duplicateHint}</> : null}
+                </span>
+              </label>
+              <button type="button" className="btn btn--secondary btn--small" onClick={() => onOpenPerson(p)}>Abrir ficha</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="form-footer">
+        <button type="button" className="btn btn--secondary" onClick={onBack}>Voltar</button>
+        <button type="button" className="btn btn--primary" disabled={selected.size === 0 || busy}
+          onClick={() => { captureTrigger(); setShowConfirm(true); }}>
+          {`Marcar selecionados como conferidos (${selected.size})`}
+        </button>
+      </div>
+      {showConfirm ? (
+        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) setShowConfirm(false); }}>
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-pending-title" aria-describedby="confirm-pending-desc" className="modal">
+            <h2 id="confirm-pending-title">Marcar como conferidas?</h2>
+            <p id="confirm-pending-desc">Marcar {selected.size} {selected.size === 1 ? 'pessoa' : 'pessoas'} como conferidas? O registro fica auditado.</p>
+            <div className="modal__actions">
+              <button type="button" className="btn btn--secondary" autoFocus disabled={busy} onClick={() => setShowConfirm(false)}>Cancelar</button>
+              <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void handleConfirm()}>{busy ? 'Marcando…' : 'Marcar como conferidas'}</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* ---------------- Auditoria ---------------- */
 
 const FIELD_LABELS: Record<string, string> = {
@@ -2889,6 +3149,11 @@ export default function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [formSession, setFormSession] = useState<FormSession | null>(null);
   const [openingEditId, setOpeningEditId] = useState<number | null>(null);
+  /* IMP-041b: telas de importação/conferência substituem o conteúdo de Pessoas (abas permanecem). */
+  const [screen, setScreen] = useState<'people' | 'import' | 'conference'>('people');
+  const [pendingImport, setPendingImport] = useState<PendingImportPerson[]>([]);
+  const [pendingError, setPendingError] = useState<string | null>(null);
+  const returnToConferenceRef = useRef(false);
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -3020,6 +3285,17 @@ export default function App() {
     };
   }, []);
 
+  const loadPending = useCallback(async () => {
+    try {
+      const data = await fetchPendingImport();
+      setPendingImport(data);
+      setPendingError(null);
+    } catch (err) {
+      setPendingError(errorMessage(err, 'Não foi possível carregar as pessoas pendentes de conferência.'));
+    }
+  }, []);
+  useEffect(() => { void loadPending(); }, [loadPending]);
+
   /* IMP-039: aviso único de falha do snapshot de abertura (1 fetch no mount). */
   const backupStartupWarningShownRef = useRef(false);
   useEffect(() => {
@@ -3082,11 +3358,28 @@ export default function App() {
     }
   };
 
+  const openFromConference = async (item: PendingImportPerson) => {
+    try {
+      const detail = await getPerson(item.id);
+      returnToConferenceRef.current = true;
+      formLauncherRef.current = { kind: 'edit', id: item.id };
+      setScreen('people');
+      setFormSession({ kind: 'edit', person: detail });
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível abrir a ficha da pessoa.'));
+    }
+  };
+
   const handleFormSaved = (mode: 'create' | 'edit') => {
     setFormSession(null);
     if (mode === 'create') {
       setSearch('');
       setPage(1);
+    }
+    void loadPending();
+    if (returnToConferenceRef.current) {
+      returnToConferenceRef.current = false;
+      setScreen('conference');
     }
     setReloadKey((k) => k + 1);
     restoreFormLauncherFocus();
@@ -3197,13 +3490,35 @@ export default function App() {
           aria-labelledby="tab-pessoas"
           hidden={tab !== 'pessoas'}
         >
-          {formSession ? (
+          {screen === 'import' && !formSession ? (
+            <ImportWizard
+              pushToast={pushToast}
+              onBackToPeople={() => { setScreen('people'); setReloadKey((k) => k + 1); }}
+              onGoConference={() => setScreen('conference')}
+              onImported={() => { void loadPending(); setReloadKey((k) => k + 1); }}
+            />
+          ) : screen === 'conference' && !formSession ? (
+            <ConferenceView
+              pending={pendingImport}
+              loadError={pendingError}
+              onReload={() => void loadPending()}
+              onBack={() => setScreen('people')}
+              onOpenPerson={(item) => void openFromConference(item)}
+              onConfirmed={() => void loadPending()}
+              pushToast={pushToast}
+            />
+          ) : formSession ? (
             <PersonForm
               key={formKey}
               initial={formInitial}
+              isPendingImport={formSession.kind === 'edit' && pendingImport.some((p) => p.id === formSession.person.id)}
               pushToast={pushToast}
               onCancel={() => {
                 setFormSession(null);
+                if (returnToConferenceRef.current) {
+                  returnToConferenceRef.current = false;
+                  setScreen('conference');
+                }
                 restoreFormLauncherFocus();
               }}
               onSaved={handleFormSaved}
@@ -3232,6 +3547,22 @@ export default function App() {
                 >
                   Nova pessoa
                 </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setScreen('import')}
+                >
+                  Importar
+                </button>
+                {pendingImport.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => setScreen('conference')}
+                  >
+                    {`Conferência de importação (${pendingImport.length})`}
+                  </button>
+                ) : null}
               </div>
 
               {listError ? (

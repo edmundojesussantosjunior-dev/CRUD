@@ -854,3 +854,23 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   .tab, .btn, .accordion__trigger { transition: background-color 120ms ease; }
 }
 
+/* IMP-041b: importação + conferência (só tokens existentes) */
+.import-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; }
+.import-step { border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; color: var(--ink-soft); background: var(--surface); font-size: 13.5px; }
+.import-step[aria-current="step"] { border-color: var(--primary-blue); color: var(--primary-blue); font-weight: 700; background: var(--info-bg); }
+.import-section { border: 1px solid var(--border); border-radius: var(--radius); margin: 0 0 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.import-section legend { font-weight: 650; padding: 0 6px; }
+.import-section__actions { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.import-file-info { margin: 0; color: var(--ink-soft); font-size: 13.5px; overflow-wrap: anywhere; }
+.import-summary { margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
+.import-errors-list, .import-warnings-list { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; }
+.import-errors-list { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); }
+.import-warnings-list { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-ink); }
+.import-errors-list ul, .import-warnings-list ul { margin: 0; padding-left: 18px; }
+.import-errors-list li, .import-warnings-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.import-pending-banner { background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning-ink); border-radius: var(--radius); padding: 10px 14px; }
+.import-pending-banner p { margin: 0; }
+.conference-select-all { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 12px; min-height: 44px; }
+.conference-row__main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
+.conference-row__main input[type="checkbox"] { margin-top: 4px; flex: none; }
+

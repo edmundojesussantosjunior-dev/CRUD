@@ -1426,3 +1426,160 @@ test('17. vínculos entre pessoas: espelho, conflito nomeado, cascata, restaura�
 
   await expectClean(w);
 });
+
+/* IMP-041b: importação em lote — wizard 3 CSVs atômico, conferência e duplicata sinalizada. */
+test('18. importação: wizard 3 CSVs atômico com conferência e duplicata sinalizada', async ({ page, request }) => {
+  const w = watch(page);
+  const name1 = uName('ImportaUm');
+  const name2 = uName('ImportaDois');
+  const cpf1 = nextCpfDigits();
+  const cpf2 = nextCpfDigits();
+  const phone = '(11) 98765-4321';
+  const pessoasCsv = [
+    'nome,cpf,data_nascimento,informacoes_adicionais',
+    `${name1},${formatCpf(cpf1)},20/05/1990,primeira importada`,
+    `${name2},${cpf2},1990-05-20,segunda importada`,
+    '',
+  ].join('\n');
+  const contatosCsv = [
+    'cpf,tipo,valor',
+    `${formatCpf(cpf1)},celular,${phone}`,
+    `${cpf1},e-mail,importa18@exemplo.com`,
+    `${cpf2},celular,${phone}`,
+    '',
+  ].join('\n');
+  const enderecosCsv = [
+    'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf',
+    `${cpf1},01310-100,1000,,Avenida Paulista,Bela Vista,São Paulo,SP`,
+    `${cpf2},01310100,2000,,Rua Augusta,Consolação,São Paulo,SP`,
+    '',
+  ].join('\n');
+  const csvFile = (name: string, content: string) => ({
+    name, mimeType: 'text/csv', buffer: Buffer.from(content, 'utf8'),
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Importar pessoas' })).toBeVisible();
+  // Ordem das seções: sem pessoas, contatos está desabilitado.
+  await expect(page.getByLabel(/Arquivo de contatos/)).toBeDisabled();
+  await expect(page.getByLabel(/Arquivo de endereços/)).toBeDisabled();
+
+  await page.getByLabel(/Arquivo de pessoas/).setInputFiles(csvFile('pessoas.csv', pessoasCsv));
+  await expect(page.getByText(/pessoas\.csv — 2 linhas de dados/)).toBeVisible();
+  await expect(page.getByLabel(/Arquivo de contatos/)).toBeEnabled();
+  await page.getByLabel(/Arquivo de contatos/).setInputFiles(csvFile('contatos.csv', contatosCsv));
+  await expect(page.getByText(/contatos\.csv — 3 linhas de dados/)).toBeVisible();
+  await page.getByLabel(/Arquivo de endereços/).setInputFiles(csvFile('enderecos.csv', enderecosCsv));
+  await expect(page.getByText(/enderecos\.csv — 2 linhas de dados/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Validar dados' }).click();
+  await expect(page.getByText('2 pessoas válidas · 0 erros · 1 avisos')).toBeVisible();
+  await expect(page.getByText(/possível cadastro duplicado pelos registros:/)).toBeVisible();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+
+  await expect(page.getByText(/2 pessoas, 3 contatos, 2 endereços nos CSVs\. A pasta-fonte será arquivada/)).toBeVisible();
+  await page.getByRole('button', { name: 'Importar 2 pessoas' }).click();
+  await expect(page.getByText('2 pessoas importadas, pendentes de conferência.')).toBeVisible();
+  await expect(page.getByText(/Arquivados em:/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ir para a Conferência' }).click();
+  await expect(page.getByRole('heading', { name: 'Conferência de importação' })).toBeVisible();
+  const confRow1 = page.locator('.conference-row').filter({ hasText: name1 });
+  const confRow2 = page.locator('.conference-row').filter({ hasText: name2 });
+  await expect(confRow1).toBeVisible();
+  await expect(confRow2).toBeVisible();
+  await expect(confRow2).toContainText(/possível cadastro duplicado pelos registros:/);
+  await expect(page.locator('.conference-row')).toHaveCount(2);
+
+  // Abrir ficha da 1ª e salvar quita a pendência (servidor já faz); banner aparece na ficha.
+  await confRow1.getByRole('button', { name: 'Abrir ficha' }).click();
+  await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+  await expect(page.getByText('Cadastro importado, ainda não conferido — confira os dados e salve para concluir a revisão.')).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conferência de importação' })).toBeVisible();
+  await expect(page.locator('.conference-row').filter({ hasText: name1 })).toHaveCount(0);
+  await expect(confRow2).toBeVisible();
+
+  // Checkbox na 2ª + marcar conferidos (modal de confirmação nomeando a quantidade).
+  await confRow2.getByRole('checkbox', { name: new RegExp(name2) }).check();
+  await page.getByRole('button', { name: 'Marcar selecionados como conferidos (1)' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Marcar 1 pessoa como conferidas?');
+  await dialog.getByRole('button', { name: 'Marcar como conferidas', exact: true }).click();
+  await expect(page.locator('.conference-row')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Conferência de importação/ })).toHaveCount(0);
+
+  // API: pessoas existem, pending=0, auditoria contém a conferência em lote.
+  expect((await searchPersonsApi(request, 'ImportaUm')).total).toBe(1);
+  const found2 = await searchPersonsApi(request, 'ImportaDois');
+  expect(found2.total).toBe(1);
+  const person2Id = found2.items[0].id as number;
+  const pendingRes = await request.get('/api/import/pending');
+  expect(pendingRes.ok()).toBeTruthy();
+  expect(await pendingRes.json()).toEqual([]);
+  const audit = await (await request.get('/api/audit')).json();
+  expect(audit.some((r: any) => r.personId === person2Id && r.fieldName === 'Conferência de importação')).toBe(true);
+  await expectClean(w);
+});
+
+test('18b. importação inválida: prévia nomeia linhas e confirmar não grava', async ({ request }) => {
+  const nameBad = uName('ImportaInvalida');
+  const nameNoAddr = uName('ImportaSemEndereco');
+  const nameDupDb = uName('ImportaJaCadastrada');
+  const existingName = uName('ImportaExistente');
+  const goodBad = nextCpfDigits();
+  // Checksum inválido: troca o último dígito verificador.
+  const badCpf = `${goodBad.slice(0, 10)}${String((Number(goodBad[10]) + 1) % 10)}`;
+  const cpfNoAddr = nextCpfDigits();
+  const cpfOrphan = nextCpfDigits();
+  const cpfExisting = nextCpfDigits();
+  // Pessoa já existente no banco (via API): a prévia deve nomeá-la como bloqueio.
+  await seedPerson(request, existingName, cpfExisting, [cellPayload], [addrPayload('1000')]);
+  const pessoasCsv = [
+    'nome,cpf,data_nascimento,informacoes_adicionais',
+    `${nameBad},${badCpf},20/05/1990,checksum invalido`,
+    `${nameNoAddr},${cpfNoAddr},20/05/1990,sem endereco`,
+    `${nameDupDb},${cpfExisting},20/05/1990,cpf ja cadastrado`,
+    '',
+  ].join('\n');
+  const contatosCsv = [
+    'cpf,tipo,valor',
+    `${badCpf},celular,(11) 98765-4321`,
+    `${cpfNoAddr},celular,(11) 98765-4321`,
+    `${cpfOrphan},celular,(11) 98765-4321`,
+    `${cpfExisting},celular,(11) 98765-4321`,
+    '',
+  ].join('\n');
+  const enderecosCsv = [
+    'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf',
+    `${badCpf},01310100,1000,,Avenida Paulista,Bela Vista,São Paulo,SP`,
+    `${cpfExisting},01310100,1000,,Avenida Paulista,Bela Vista,São Paulo,SP`,
+    '',
+  ].join('\n');
+  const payload = { peopleCsv: pessoasCsv, contactsCsv: contatosCsv, addressesCsv: enderecosCsv };
+
+  const previewRes = await request.post('/api/import/preview', { data: payload });
+  expect(previewRes.ok(), `preview -> ${previewRes.status()}`).toBeTruthy();
+  const preview = await previewRes.json();
+  expect(preview.canImport).toBe(false);
+  expect(preview.errors.length).toBeGreaterThanOrEqual(4);
+  expect(preview.errors.every((e: any) => e.line >= 2)).toBe(true);
+  // (a) Checksum inválido nomeado na prévia: fonte pessoas, campo cpf, linha real 2.
+  expect(preview.errors.some((e: any) => e.source === 'pessoas' && e.field === 'cpf' && e.line === 2 && String(e.message).includes('CPF inválido'))).toBe(true);
+  // (b) CPF já existente no banco nomeado na prévia (linha real 4), com o nome da pessoa existente.
+  expect(preview.errors.some((e: any) => e.source === 'pessoas' && e.field === 'cpf' && e.line === 4 && String(e.message).includes(existingName) && String(e.message).includes('já cadastrada'))).toBe(true);
+  expect(preview.errors.some((e: any) => e.source === 'contatos' && e.line >= 2 && String(e.message).includes('órfão'))).toBe(true);
+  expect(preview.errors.some((e: any) => e.source === 'pessoas' && e.line >= 2 && String(e.message).includes('sem endereço'))).toBe(true);
+
+  const confirmRes = await request.post('/api/import/confirm', { data: payload });
+  expect(confirmRes.status()).toBe(400);
+  expect((await searchPersonsApi(request, 'ImportaInvalida')).total).toBe(0);
+  expect((await searchPersonsApi(request, 'ImportaSemEndereco')).total).toBe(0);
+  expect((await searchPersonsApi(request, 'ImportaJaCadastrada')).total).toBe(0);
+});

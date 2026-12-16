@@ -2,7 +2,10 @@ import type {
   AuditLog,
   BackupItem,
   BackupsResponse,
+  ImportConfirmResult,
+  ImportPreviewResult,
   PagedPersons,
+  PendingImportPerson,
   PersonDetail,
   PersonPayload,
   RestoreItem,
@@ -139,6 +142,31 @@ export async function downloadExport(): Promise<void> {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export function previewImport(peopleCsv: string, contactsCsv: string, addressesCsv: string): Promise<ImportPreviewResult> {
+  return request<ImportPreviewResult>('/import/preview', {
+    method: 'POST',
+    body: JSON.stringify({ peopleCsv, contactsCsv, addressesCsv }),
+  });
+}
+
+export function confirmImport(peopleCsv: string, contactsCsv: string, addressesCsv: string): Promise<ImportConfirmResult> {
+  return request<ImportConfirmResult>('/import/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ peopleCsv, contactsCsv, addressesCsv }),
+  });
+}
+
+export function fetchPendingImport(): Promise<PendingImportPerson[]> {
+  return request<PendingImportPerson[]>('/import/pending');
+}
+
+export function confirmPendingImport(ids: number[]): Promise<{ confirmedCount: number }> {
+  return request<{ confirmedCount: number }>('/import/confirm-pending', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
 }
 
 /** Restauração individual de contato/endereço/vínculo (vínculo pelo pairId). */
