@@ -38,6 +38,37 @@ export interface AddressRow {
   CascadeGroupId: string | null;
 }
 
+export interface PersonLinkRow {
+  Id: number;
+  PersonId: number;
+  OtherPersonId: number;
+  PairId: string;
+  PairKey: string;
+  Type: string;
+  Observation: string | null;
+  IsDeleted: number;
+  DeleteOrigin: string | null;
+  CascadeGroupId: string | null;
+}
+
+/** Catálogo neutro de vínculos (IMP-040): código → rótulo; inverso por perspectiva. */
+export const PERSON_LINK_LABELS_PT: Record<string, string> = {
+  spouse: "Cônjuge/companheiro(a)",
+  parent: "Pai ou mãe",
+  child: "Filho ou filha",
+  sibling: "Irmão ou irmã",
+};
+export const PERSON_LINK_INVERSE: Record<string, string> = {
+  spouse: "spouse",
+  parent: "child",
+  child: "parent",
+  sibling: "sibling",
+};
+/** Chave direcional da linha (PersonId→OtherPersonId): única entre ativas por sentido; o par é ligado por PairId. */
+export function pairKeyFor(a: number, b: number): string {
+  return `${a}:${b}`;
+}
+
 export interface AuditRow {
   Id: number;
   OperationId: string;
@@ -104,6 +135,19 @@ CREATE TABLE IF NOT EXISTS AuditLogs (
   CreatedAt TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_cpf ON Persons(Cpf);
+CREATE TABLE IF NOT EXISTS PersonLinks (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT,
+  PersonId INTEGER NOT NULL REFERENCES Persons(Id),
+  OtherPersonId INTEGER NOT NULL REFERENCES Persons(Id),
+  PairId TEXT NOT NULL,
+  PairKey TEXT NOT NULL,
+  Type TEXT NOT NULL,
+  Observation TEXT,
+  IsDeleted INTEGER NOT NULL DEFAULT 0,
+  DeleteOrigin TEXT,
+  CascadeGroupId TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_person_links_pairkey_active ON PersonLinks(PairKey) WHERE IsDeleted = 0;
 `);
 
 export function withTransaction<T>(fn: () => T): T {
@@ -232,6 +276,24 @@ export function addressToApi(a: AddressRow) {
   };
 }
 
+export function activeLinks(personId: number) {
+  const rows = db
+    .prepare(
+      `SELECT l.*, o.Name AS OtherName, o.Cpf AS OtherCpf FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId
+       WHERE l.PersonId = ? AND l.IsDeleted = 0 AND o.IsDeleted = 0 ORDER BY l.Id ASC`,
+    )
+    .all(personId) as unknown as Array<PersonLinkRow & { OtherName: string; OtherCpf: string }>;
+  return rows.map((r) => ({
+    id: r.Id,
+    pairId: r.PairId,
+    otherPersonId: r.OtherPersonId,
+    otherName: r.OtherName,
+    otherCpf: maskCpf(r.OtherCpf),
+    type: r.Type,
+    observation: r.Observation,
+  }));
+}
+
 export function personToApi(p: PersonRow, withChildren = false) {
   const base: Record<string, unknown> = {
     id: p.Id,
@@ -243,6 +305,7 @@ export function personToApi(p: PersonRow, withChildren = false) {
   if (withChildren) {
     base.contacts = activeContacts(p.Id).map(contactToApi);
     base.addresses = activeAddresses(p.Id).map(addressToApi);
+    base.links = activeLinks(p.Id);
   }
   return base;
 }

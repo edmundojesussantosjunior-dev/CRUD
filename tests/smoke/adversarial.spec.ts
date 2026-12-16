@@ -1288,3 +1288,141 @@ test('16b. backups/ bloqueado: GET /api/backups devolve 200 com lista vazia', as
   expect(restored.status()).toBe(200);
   expect((await restored.json()).items.length).toBeGreaterThanOrEqual(1);
 });
+
+/* IMP-040: vínculos espelhados — criar pela ficha de A, reverso em B, conflito nomeado,
+   auto-vínculo 400, cascata na exclusão, restauração total e individual, auditoria nas duas. */
+test('17. vínculos entre pessoas: espelho, conflito nomeado, cascata, restaurações e auditoria espelhada', async ({ page, request }) => {
+  const w = watch(page);
+  const nameA = uName('VinculoA');
+  const nameB = uName('VinculoB');
+  const a = await seedPerson(request, nameA, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const b = await seedPerson(request, nameB, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  expect(a.links).toEqual([]);
+  expect(b.links).toEqual([]);
+
+  // Busca por fragmento SEM dígitos (com o RUN, o filtro OR por CPF traz a suíte inteira
+  // e esta pessoa cairia na página 2 — mesma armadilha registrada no teste 2a).
+  const openEditByFragment = async (fragment: string, name: string) => {
+    await page.goto('/');
+    await searchInput(page).fill(fragment);
+    await expect(rowByName(page, name)).toBeVisible();
+    await rowByName(page, name).getByRole('button', { name: 'Editar', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+  };
+
+  // UI: editar A, picker busca B, tipo Pai ou mãe, observação, Confirmar + Salvar.
+  await openEditByFragment('VinculoA', nameA);
+  await expandIfClosed(page, /Vínculos \(/);
+  await page.getByRole('button', { name: 'Adicionar vínculo' }).click();
+  await page.getByLabel('Pessoa do vínculo 1 *').fill('VinculoB');
+  const resultBtn = page.locator('.link-picker-results button').filter({ hasText: nameB }).first();
+  await expect(resultBtn).toBeVisible();
+  await resultBtn.click();
+  const linkRow = page.locator('.link-row').first();
+  await expect(linkRow).toContainText(nameB);
+  await page.getByLabel('Tipo do vínculo 1 *').selectOption({ label: 'Pai ou mãe' });
+  await page.getByLabel('Observação do vínculo 1').fill('obs vinculo 17');
+  await linkRow.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(linkRow.getByText('Confirmado nesta tela')).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+
+  // GET dos dois lados: reverso automático Filho ou filha, mesma observação e mesmo pairId.
+  let detailA = await getPersonApi(request, a.id);
+  let detailB = await getPersonApi(request, b.id);
+  expect(detailA.links).toHaveLength(1);
+  expect(detailA.links[0]).toMatchObject({ otherPersonId: b.id, otherName: nameB, type: 'parent', observation: 'obs vinculo 17' });
+  expect(detailB.links).toHaveLength(1);
+  expect(detailB.links[0]).toMatchObject({ otherPersonId: a.id, otherName: nameA, type: 'child', observation: 'obs vinculo 17' });
+  expect(detailB.links[0].pairId).toBe(detailA.links[0].pairId);
+  expect(detailB.links[0].pairId).toBeTruthy();
+
+  const payloadA = (links: any) => ({
+    name: detailA.name, cpf: detailA.cpf, birthDate: detailA.birthDate, additionalInfo: detailA.additionalInfo,
+    contacts: detailA.contacts, addresses: detailA.addresses,
+    ...(links !== undefined ? { links } : {}),
+  });
+
+  // PUT sem a chave links mantém o conjunto.
+  const semChave = await request.put(`/api/persons/${a.id}`, { data: payloadA(undefined) });
+  expect(semChave.ok()).toBeTruthy();
+  expect((await semChave.json()).links).toHaveLength(1);
+
+  // Duplicata/conflito via API (novo vínculo para par já ativo): 400 nomeando a outra pessoa.
+  const confl = await request.put(`/api/persons/${a.id}`, { data: payloadA([{ otherPersonId: b.id, type: 'spouse', observation: '' }]) });
+  expect(confl.status()).toBe(400);
+  const conflBody = await confl.json();
+  expect(conflBody.message).toContain(nameB);
+  expect(conflBody.message).toContain('já está vinculada');
+
+  // Auto-vínculo via API: 400.
+  const auto = await request.put(`/api/persons/${a.id}`, { data: payloadA([{ otherPersonId: a.id, type: 'parent', observation: '' }]) });
+  expect(auto.status()).toBe(400);
+
+  // Excluir A (UI): cascata — B fica sem links.
+  await page.goto('/');
+  await searchInput(page).fill('VinculoA');
+  await expect(rowByName(page, nameA)).toBeVisible();
+  await rowByName(page, nameA).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir pessoa', exact: true }).click();
+  await expect(page.getByText(`Pessoa “${nameA}” excluída com sucesso.`)).toBeVisible();
+  detailB = await getPersonApi(request, b.id);
+  expect(detailB.links).toEqual([]);
+
+  // Restaurar total (UI Auditoria): volta dos dois lados.
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expandIfClosed(page, /Restaurar total/);
+  const totalRow = page.locator('.restore-row').filter({ hasText: nameA }).first();
+  await expect(totalRow).toBeVisible();
+  await totalRow.getByRole('button', { name: 'Restaurar', exact: true }).click();
+  await expect(page.getByText(`Pessoa “${nameA}” restaurada com sucesso.`)).toBeVisible();
+  detailA = await getPersonApi(request, a.id);
+  detailB = await getPersonApi(request, b.id);
+  expect(detailA.links).toHaveLength(1);
+  expect(detailA.links[0].type).toBe('parent');
+  expect(detailB.links).toHaveLength(1);
+  expect(detailB.links[0].type).toBe('child');
+
+  // Remover pela ficha de B: A perde o lado também.
+  await openEditByFragment('VinculoB', nameB);
+  await expandIfClosed(page, /Vínculos \(/);
+  const linkRowB = page.locator('.link-row').first();
+  await expect(linkRowB).toContainText(nameA);
+  await linkRowB.getByRole('button', { name: 'Remover' }).click();
+  await expect(page.getByText('Vínculo removido.')).toBeVisible();
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  detailA = await getPersonApi(request, a.id);
+  detailB = await getPersonApi(request, b.id);
+  expect(detailA.links).toEqual([]);
+  expect(detailB.links).toEqual([]);
+
+  // Restaurar individual do vínculo na Auditoria: volta dos dois lados.
+  const items = await (await request.get('/api/restores/items')).json();
+  const linkItems = items.filter((i: any) => i.kind === 'links');
+  expect(linkItems.length).toBeGreaterThanOrEqual(1);
+  expect(linkItems.some((i: any) => i.label.includes(nameA) && i.label.includes('Vínculo:'))).toBe(true);
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expandIfClosed(page, /Restaurar individual/);
+  const indivRow = page.locator('.restore-row').filter({ hasText: 'Vínculo:' }).filter({ hasText: nameA }).first();
+  await expect(indivRow).toBeVisible();
+  await indivRow.getByRole('button', { name: 'Restaurar item' }).click();
+  await expect(page.getByText('Item restaurado com sucesso.')).toBeVisible();
+  detailA = await getPersonApi(request, a.id);
+  detailB = await getPersonApi(request, b.id);
+  expect(detailA.links).toHaveLength(1);
+  expect(detailB.links).toHaveLength(1);
+
+  // Auditoria espelhada nas duas pessoas, com 'lançado na ficha de' nos dois lados.
+  const audit = await (await request.get('/api/audit')).json();
+  const linkAuditA = audit.filter((r: any) => r.personId === a.id && r.tableName === 'PersonLinks');
+  const linkAuditB = audit.filter((r: any) => r.personId === b.id && r.tableName === 'PersonLinks');
+  expect(linkAuditA.length).toBeGreaterThan(0);
+  expect(linkAuditB.length).toBeGreaterThan(0);
+  const hasLancado = (rows: any[]) => rows.some((r: any) => String(r.newValue ?? '').includes('lançado na ficha de') || String(r.oldValue ?? '').includes('lançado na ficha de'));
+  expect(hasLancado(linkAuditA)).toBe(true);
+  expect(hasLancado(linkAuditB)).toBe(true);
+  expect(linkAuditA.some((r: any) => r.fieldName === 'Vínculo' && String(r.newValue ?? '').includes(`${nameB} — Pai ou mãe`))).toBe(true);
+
+  await expectClean(w);
+});

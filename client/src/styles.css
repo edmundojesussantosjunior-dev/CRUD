@@ -501,6 +501,28 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
     grid-template-areas: "tipo valor" "acoes acoes";
   }
 }
+/* IMP-040: linha de vínculo reaproveita .contact-row; só remapa as áreas. */
+.contact-row.link-row {
+  grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr) auto;
+  grid-template-areas: "pessoa tipo obs acoes";
+}
+.contact-row.link-row > .link-field--pessoa { grid-area: pessoa; }
+.contact-row.link-row > .link-field--tipo { grid-area: tipo; }
+.contact-row.link-row > .link-field--obs { grid-area: obs; }
+.link-picker-results { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.link-picker-results .btn { text-align: left; }
+@media (max-width: 900px) {
+  .contact-row.link-row {
+    grid-template-columns: minmax(0, 1fr) 200px;
+    grid-template-areas: "pessoa tipo" "obs obs" "acoes acoes";
+  }
+}
+@media (max-width: 720px) {
+  .contact-row.link-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "pessoa" "tipo" "obs" "acoes";
+  }
+}
 
 .address-row {
   border: 1px solid var(--border);

@@ -4,6 +4,7 @@ import type {
   BackupItem,
   ContactType,
   PersonDetail,
+  PersonLinkType,
   PersonListItem,
   PersonPayload,
   RestoreItem,
@@ -222,6 +223,13 @@ const CONTACT_TYPE_LABELS: Record<ContactType, string> = {
   Other: 'Outro',
 };
 
+const LINK_TYPE_LABELS: Record<PersonLinkType, string> = {
+  spouse: 'Cônjuge/companheiro(a)',
+  parent: 'Pai ou mãe',
+  child: 'Filho ou filha',
+  sibling: 'Irmão ou irmã',
+};
+
 function maskCep(raw: string): string {
   const d = phoneDigits(raw).slice(0, 8);
   if (d.length <= 5) return d;
@@ -374,6 +382,35 @@ interface AddressRow {
   touched: boolean;
 }
 
+interface LinkRow {
+  key: number;
+  id?: number;
+  pairId?: string;
+  otherPersonId?: number;
+  otherName: string;
+  otherCpf: string;
+  search: string;
+  results: PersonListItem[];
+  type: PersonLinkType;
+  observation: string;
+  saved: boolean;
+  touched: boolean;
+}
+
+function emptyLinkRow(): LinkRow {
+  return {
+    key: nextRowKey(),
+    otherName: '',
+    otherCpf: '',
+    search: '',
+    results: [],
+    type: 'parent',
+    observation: '',
+    saved: false,
+    touched: false,
+  };
+}
+
 function emptyContactRow(): ContactRow {
   return { key: nextRowKey(), type: 'CellPhone', value: '', saved: false, touched: false };
 }
@@ -402,6 +439,7 @@ interface FormDraft {
   additionalInfo: string;
   contacts: ContactRow[];
   addresses: AddressRow[];
+  links: LinkRow[];
 }
 
 function draftKeyFor(initial: PersonDetail | null): string {
@@ -452,6 +490,44 @@ function sanitizeDraftAddressRow(raw: unknown): AddressRow | null {
   };
 }
 
+const DRAFT_LINK_TYPES: ReadonlySet<string> = new Set(['spouse', 'parent', 'child', 'sibling']);
+
+function sanitizeDraftLinkRow(raw: unknown): LinkRow | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'number' || !Number.isFinite(r.key)) return null;
+  if (typeof r.type !== 'string' || !DRAFT_LINK_TYPES.has(r.type)) return null;
+  if (r.observation !== undefined && typeof r.observation !== 'string') return null;
+  if (r.otherName !== undefined && typeof r.otherName !== 'string') return null;
+  if (r.otherCpf !== undefined && typeof r.otherCpf !== 'string') return null;
+  if (r.search !== undefined && typeof r.search !== 'string') return null;
+  if (r.id !== undefined && (typeof r.id !== 'number' || !Number.isFinite(r.id))) return null;
+  if (r.otherPersonId !== undefined && (typeof r.otherPersonId !== 'number' || !Number.isFinite(r.otherPersonId))) return null;
+  if (r.pairId !== undefined && typeof r.pairId !== 'string') return null;
+  const results: PersonListItem[] = [];
+  if (Array.isArray(r.results)) {
+    for (const item of r.results as Array<Record<string, unknown>>) {
+      if (typeof item?.id === 'number' && typeof item?.name === 'string' && typeof item?.cpf === 'string') {
+        results.push({ id: item.id, name: item.name, cpf: item.cpf, birthDate: typeof item.birthDate === 'string' ? item.birthDate : '' });
+      }
+    }
+  }
+  return {
+    key: r.key,
+    ...(r.id !== undefined ? { id: r.id as number } : {}),
+    ...(r.pairId !== undefined ? { pairId: r.pairId as string } : {}),
+    ...(r.otherPersonId !== undefined ? { otherPersonId: r.otherPersonId as number } : {}),
+    otherName: (r.otherName as string) ?? '',
+    otherCpf: (r.otherCpf as string) ?? '',
+    search: (r.search as string) ?? '',
+    results,
+    type: r.type as PersonLinkType,
+    observation: (r.observation as string) ?? '',
+    saved: r.saved === true,
+    touched: r.touched === true,
+  };
+}
+
 function loadFormDraft(key: string): FormDraft | null {
   try {
     const raw = localStorage.getItem(key);
@@ -470,14 +546,19 @@ function loadFormDraft(key: string): FormDraft | null {
     }
     const contacts = p.contacts.map(sanitizeDraftContactRow).filter((r): r is ContactRow => r !== null);
     const addresses = p.addresses.map(sanitizeDraftAddressRow).filter((r): r is AddressRow => r !== null);
+    /* Rascunho antigo sem o campo links: [] (IMP-040). */
+    const links = Array.isArray(p.links)
+      ? (p.links as unknown[]).map(sanitizeDraftLinkRow).filter((r): r is LinkRow => r !== null)
+      : [];
     /* Sem nenhuma linha válida de contato ou de endereço: trata como sem rascunho. */
     if (contacts.length === 0 || addresses.length === 0) return null;
     /* Chaves restauradas nunca colidem com nextRowKey futuro. */
     let maxKey = 0;
     for (const r of contacts) if (r.key > maxKey) maxKey = r.key;
     for (const r of addresses) if (r.key > maxKey) maxKey = r.key;
+    for (const r of links) if (r.key > maxKey) maxKey = r.key;
     if (maxKey >= rowSeq) rowSeq = maxKey + 1;
-    return { name: p.name, cpf: p.cpf, birthDate: p.birthDate, additionalInfo: p.additionalInfo, contacts, addresses };
+    return { name: p.name, cpf: p.cpf, birthDate: p.birthDate, additionalInfo: p.additionalInfo, contacts, addresses, links };
   } catch {
     return null;
   }
@@ -499,6 +580,13 @@ function serializeFormValues(v: FormDraft): string {
       neighborhood: r.neighborhood,
       city: r.city,
       state: r.state,
+      saved: r.saved,
+    })),
+    links: v.links.map((r) => ({
+      id: r.id ?? null,
+      otherPersonId: r.otherPersonId ?? null,
+      type: r.type,
+      observation: r.observation,
       saved: r.saved,
     })),
   });
@@ -531,11 +619,32 @@ function cleanFormValues(initial: PersonDetail | null): FormDraft {
             touched: true,
           }))
         : [emptyAddressRow()],
+    links:
+      initial && initial.links && initial.links.length > 0
+        ? initial.links.map((l) => ({
+            key: nextRowKey(),
+            id: l.id,
+            pairId: l.pairId,
+            otherPersonId: l.otherPersonId,
+            otherName: l.otherName,
+            otherCpf: l.otherCpf,
+            search: '',
+            results: [],
+            type: l.type,
+            observation: l.observation ?? '',
+            saved: true,
+            touched: true,
+          }))
+        : [],
   };
 }
 
 function contactHasContent(row: ContactRow): boolean {
   return row.value.trim() !== '';
+}
+
+function linkHasContent(row: LinkRow): boolean {
+  return row.otherPersonId !== undefined || row.search.trim() !== '' || row.observation.trim() !== '';
 }
 
 function addressHasContent(row: AddressRow): boolean {
@@ -546,9 +655,10 @@ function addressHasContent(row: AddressRow): boolean {
 
 type RemovedRowSnapshot =
   | { kind: 'contact'; index: number; row: ContactRow }
-  | { kind: 'address'; index: number; row: AddressRow };
+  | { kind: 'address'; index: number; row: AddressRow }
+  | { kind: 'link'; index: number; row: LinkRow };
 
-type FormSection = 'personal' | 'contacts' | 'addresses' | 'additional';
+type FormSection = 'personal' | 'contacts' | 'addresses' | 'links' | 'additional';
 
 interface FormFieldError {
   fieldId?: string;
@@ -560,15 +670,17 @@ const SECTION_ACCORDION_ID: Record<FormSection, string> = {
   personal: 'form-personal',
   contacts: 'form-contacts',
   addresses: 'form-addresses',
+  links: 'form-links',
   additional: 'form-additional',
 };
 
 /* IMP-020(1): ordem e rótulos das seções para o índice do resumo de erros. */
-const SECTION_ORDER: FormSection[] = ['personal', 'contacts', 'addresses', 'additional'];
+const SECTION_ORDER: FormSection[] = ['personal', 'contacts', 'addresses', 'links', 'additional'];
 const SECTION_LABELS: Record<FormSection, string> = {
   personal: 'Dados pessoais',
   contacts: 'Contatos',
   addresses: 'Endereços',
+  links: 'Vínculos',
   additional: 'Informações adicionais',
 };
 
@@ -657,12 +769,33 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     }
     return [emptyAddressRow()];
   });
+  const [links, setLinks] = useState<LinkRow[]>(() => {
+    if (restoredDraft) return restoredDraft.links;
+    if (initial && initial.links && initial.links.length > 0) {
+      return initial.links.map((l) => ({
+        key: nextRowKey(),
+        id: l.id,
+        pairId: l.pairId,
+        otherPersonId: l.otherPersonId,
+        otherName: l.otherName,
+        otherCpf: l.otherCpf,
+        search: '',
+        results: [],
+        type: l.type,
+        observation: l.observation ?? '',
+        saved: true,
+        touched: true,
+      }));
+    }
+    return [];
+  });
 
   const [formErrors, setFormErrors] = useState<FormFieldError[]>([]);
   const [openSections, setOpenSections] = useState<Record<FormSection, boolean>>({
     personal: true,
     contacts: isEdit,
     addresses: isEdit,
+    links: isEdit,
     additional: isEdit,
   });
   const [showDiscard, setShowDiscard] = useState(false);
@@ -683,7 +816,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     initialSnapshotRef.current = serializeFormValues(cleanFormValues(initial));
   }
   const isDirty =
-    serializeFormValues({ name, cpf, birthDate, additionalInfo, contacts, addresses }) !== initialSnapshotRef.current;
+    serializeFormValues({ name, cpf, birthDate, additionalInfo, contacts, addresses, links }) !== initialSnapshotRef.current;
 
   /* R1: guarda anti-spam do aviso de falha ao salvar o rascunho — true enquanto
      o episódio de falha persistir; um setItem bem-sucedido rearma (false). */
@@ -724,6 +857,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     setAdditionalInfo(clean.additionalInfo);
     setContacts(clean.contacts);
     setAddresses(clean.addresses);
+    setLinks(clean.links);
     setFormErrors([]);
   }, [initial]);
 
@@ -751,7 +885,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       try {
         localStorage.setItem(
           draftKey,
-          JSON.stringify({ name, cpf, birthDate, additionalInfo, contacts, addresses } satisfies FormDraft),
+          JSON.stringify({ name, cpf, birthDate, additionalInfo, contacts, addresses, links } satisfies FormDraft),
         );
         /* R1: sucesso rearma o aviso — a próxima falha volta a avisar. */
         draftSaveWarnedRef.current = false;
@@ -768,7 +902,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       }
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [name, cpf, birthDate, additionalInfo, contacts, addresses, isDirty, draftKey, clearDraftStorage, pushToast]);
+  }, [name, cpf, birthDate, additionalInfo, contacts, addresses, links, isDirty, draftKey, clearDraftStorage, pushToast]);
 
   useEffect(() => {
     if (!restoredDraft) return;
@@ -857,7 +991,66 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     setAddresses((rows) => rows.map((r) => (r.key === key ? { ...r, ...effectivePatch } : r)));
   };
 
+  const patchLink = (key: number, patch: Partial<LinkRow>) => {
+    if (patch.otherPersonId !== undefined || patch.search !== undefined) clearFieldErrors([`link-person-${key}`]);
+    if (patch.observation !== undefined) clearFieldErrors([`link-observation-${key}`]);
+    const isFieldChange =
+      patch.otherPersonId !== undefined || patch.type !== undefined || patch.observation !== undefined || patch.search !== undefined;
+    const effectivePatch = isFieldChange ? { ...patch, touched: true } : patch;
+    setLinks((rows) => rows.map((r) => (r.key === key ? { ...r, ...effectivePatch } : r)));
+  };
+
+  const linkRowError = (row: LinkRow): string | null => {
+    if (row.otherPersonId === undefined) return 'Selecione uma pessoa para o vínculo.';
+    if (initial && row.otherPersonId === initial.id) return 'A pessoa não pode ser vinculada a si mesma.';
+    if (row.observation.trim().length > 255) return 'Observação deve ter no máximo 255 caracteres.';
+    const dup = links.some((r) => r.key !== row.key && r.otherPersonId === row.otherPersonId);
+    if (dup) return 'Pessoa já vinculada nesta lista.';
+    return null;
+  };
+
+  const linkSearchSeqRef = useRef<Map<number, number>>(new Map());
+  const handleLinkSearch = async (row: LinkRow, text: string) => {
+    patchLink(row.key, { search: text, otherPersonId: undefined, otherName: '', otherCpf: '', results: [] });
+    const token = (linkSearchSeqRef.current.get(row.key) ?? 0) + 1;
+    linkSearchSeqRef.current.set(row.key, token);
+    if (!text.trim()) return;
+    try {
+      const data = await listPersons(text.trim(), 1);
+      if (linkSearchSeqRef.current.get(row.key) !== token) return;
+      const chosen = new Set(links.filter((r) => r.key !== row.key && r.otherPersonId !== undefined).map((r) => r.otherPersonId));
+      const results = data.items.filter((p) => p.id !== initial?.id && !chosen.has(p.id));
+      setLinks((rows) => rows.map((r) => (r.key === row.key ? { ...r, results } : r)));
+    } catch {
+      if (linkSearchSeqRef.current.get(row.key) !== token) return;
+      setLinks((rows) => rows.map((r) => (r.key === row.key ? { ...r, results: [] } : r)));
+    }
+  };
+
+  const saveLinkRow = (row: LinkRow, index: number) => {
+    void index;
+    const err = linkRowError(row);
+    if (err) {
+      const fieldId = row.otherPersonId === undefined ? `link-person-${row.key}` : `link-observation-${row.key}`;
+      const fieldErr: FormFieldError = { fieldId, section: 'links', message: err };
+      replaceFieldErrors([fieldErr], [`link-person-${row.key}`, `link-observation-${row.key}`]);
+      patchLink(row.key, { touched: true });
+      scheduleFocusError(fieldErr);
+      return;
+    }
+    clearFieldErrors([`link-person-${row.key}`, `link-observation-${row.key}`]);
+    patchLink(row.key, { saved: true, touched: true, observation: row.observation.trim() });
+  };
+
   const undoRemovedRow = (snapshot: RemovedRowSnapshot) => {
+    if (snapshot.kind === 'link') {
+      setLinks((rows) => {
+        const next = [...rows];
+        next.splice(Math.min(snapshot.index, next.length), 0, snapshot.row);
+        return next;
+      });
+      return;
+    }
     if (snapshot.kind === 'contact') {
       setContacts((rows) => {
         const next = [...rows];
@@ -891,6 +1084,14 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
     if (row.id === undefined && !addressHasContent(row)) return;
     const snapshot: RemovedRowSnapshot = { kind: 'address', index, row: { ...row, searching: false } };
     pushToast('warning', 'Endereço removido.', { label: 'Desfazer', onClick: () => undoRemovedRow(snapshot) });
+  };
+
+  const removeLinkRow = (row: LinkRow, index: number) => {
+    clearFieldErrors([`link-person-${row.key}`, `link-observation-${row.key}`]);
+    setLinks((rows) => rows.filter((r) => r.key !== row.key));
+    if (row.id === undefined && !linkHasContent(row)) return;
+    const snapshot: RemovedRowSnapshot = { kind: 'link', index, row: { ...row } };
+    pushToast('warning', 'Vínculo removido.', { label: 'Desfazer', onClick: () => undoRemovedRow(snapshot) });
   };
 
   const fieldErrorFor = (fieldId: string) => formErrors.find((e) => e.fieldId === fieldId);
@@ -1072,6 +1273,20 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       }
     });
 
+    links.forEach((row, i) => {
+      const err = linkRowError(row);
+      if (err) {
+        const fieldId = row.otherPersonId === undefined ? `link-person-${row.key}` : `link-observation-${row.key}`;
+        errors.push({ fieldId, section: 'links', message: err });
+      } else if (!row.saved) {
+        errors.push({
+          fieldId: `link-person-${row.key}`,
+          section: 'links',
+          message: `Confirme o vínculo ${i + 1} antes de salvar a pessoa.`,
+        });
+      }
+    });
+
     if (errors.length > 0) {
       setFormErrors(errors);
       openFirstSectionWithError(errors);
@@ -1101,6 +1316,12 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
         neighborhood: r.neighborhood.trim(),
         city: r.city.trim(),
         state: r.state.trim().toUpperCase(),
+      })),
+      links: links.map((r) => ({
+        ...(r.id != null ? { id: r.id } : {}),
+        otherPersonId: r.otherPersonId!,
+        type: r.type,
+        observation: r.observation.trim(),
       })),
     };
 
@@ -1592,6 +1813,148 @@ function PersonForm({ initial, pushToast, onCancel, onSaved }: PersonFormProps) 
       </Accordion>
 
       <Accordion
+        id="form-links"
+        title="Vínculos"
+        count={links.length}
+        open={openSections.links}
+        onOpenChange={(v) => setOpenSections((prev) => ({ ...prev, links: v }))}
+      >
+        {sectionLevelErrors('links').map((e, i) => (
+          <p key={i} className="field__error">
+            {e.message}
+          </p>
+        ))}
+        <div className="row-list">
+          {links.map((row, i) => (
+            <div className="contact-row link-row" key={row.key}>
+              <div className="field link-field--pessoa">
+                <label htmlFor={`link-person-${row.key}`}>Pessoa *</label>
+                {row.otherPersonId !== undefined ? (
+                  <>
+                    <p className="field__read-only" id={`link-person-${row.key}`}>
+                      {row.otherName} — CPF {formatCpf(row.otherCpf)}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--small"
+                      disabled={row.saved}
+                      onClick={() =>
+                        patchLink(row.key, { otherPersonId: undefined, otherName: '', otherCpf: '', search: '', results: [] })
+                      }
+                    >
+                      Trocar pessoa
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      id={`link-person-${row.key}`}
+                      aria-label={`Pessoa do vínculo ${i + 1} *`}
+                      required
+                      aria-required="true"
+                      type="text"
+                      value={row.search}
+                      {...fieldProps(`link-person-${row.key}`)}
+                      disabled={row.saved}
+                      placeholder="Busque pelo nome ou CPF"
+                      onChange={(e) => void handleLinkSearch(row, e.target.value)}
+                    />
+                    {row.results.length > 0 ? (
+                      <ul className="link-picker-results">
+                        {row.results.map((p) => (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--small"
+                              onClick={() =>
+                                patchLink(row.key, {
+                                  otherPersonId: p.id,
+                                  otherName: p.name,
+                                  otherCpf: p.cpf,
+                                  search: '',
+                                  results: [],
+                                })
+                              }
+                            >
+                              {p.name} — CPF {formatCpf(p.cpf)}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </>
+                )}
+                {fieldErrorText(`link-person-${row.key}`)}
+              </div>
+              <div className="field link-field--tipo">
+                <label htmlFor={`link-type-${row.key}`}>Tipo *</label>
+                <select
+                  id={`link-type-${row.key}`}
+                  aria-label={`Tipo do vínculo ${i + 1} *`}
+                  required
+                  aria-required="true"
+                  value={row.type}
+                  disabled={row.saved}
+                  onChange={(e) => patchLink(row.key, { type: e.target.value as PersonLinkType })}
+                >
+                  {(Object.keys(LINK_TYPE_LABELS) as PersonLinkType[]).map((t) => (
+                    <option key={t} value={t}>
+                      {LINK_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field link-field--obs">
+                <label htmlFor={`link-observation-${row.key}`}>Observação</label>
+                <input
+                  id={`link-observation-${row.key}`}
+                  aria-label={`Observação do vínculo ${i + 1}`}
+                  type="text"
+                  value={row.observation}
+                  {...fieldProps(`link-observation-${row.key}`)}
+                  disabled={row.saved}
+                  maxLength={255}
+                  onChange={(e) => patchLink(row.key, { observation: e.target.value })}
+                />
+                {fieldErrorText(`link-observation-${row.key}`)}
+              </div>
+              <div className="row-actions" aria-label={`Ações do vínculo ${i + 1}`}>
+                <span
+                  className={`row-chip ${
+                    row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
+                  }`}
+                >
+                  {row.saved ? 'Confirmado nesta tela' : row.touched ? 'Falta confirmar' : 'Aguardando preenchimento'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => (row.saved ? patchLink(row.key, { saved: false }) : saveLinkRow(row, i))}
+                >
+                  {row.saved ? 'Editar' : 'Confirmar'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  onClick={() => removeLinkRow(row, i)}
+                >
+                  Remover
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          disabled={links.some((r) => !r.saved)}
+          onClick={() => setLinks((rows) => [...rows, emptyLinkRow()])}
+        >
+          Adicionar vínculo
+        </button>
+      </Accordion>
+
+      <Accordion
         id="form-additional"
         title="Informações adicionais"
         open={openSections.additional}
@@ -1686,6 +2049,9 @@ const FIELD_LABELS: Record<string, string> = {
   deleteorigin: 'Origem da exclusão',
   cascadegroupid: 'Grupo da cascata',
   personid: 'Pessoa',
+  vínculo: 'Vínculo',
+  'tipo de vínculo': 'Tipo de vínculo',
+  observação: 'Observação',
 };
 
 function fieldLabel(fieldName: string): string {
@@ -1744,6 +2110,7 @@ const TABLE_LABELS: Record<string, string> = {
   Persons: 'Pessoa',
   Contacts: 'Contato',
   Addresses: 'Endereço',
+  PersonLinks: 'Vínculo',
   AuditLogs: 'Auditoria',
 };
 
@@ -1752,6 +2119,7 @@ const AUDIT_FIELD_ORDER: Record<string, string[]> = {
   persons: ['name', 'cpf', 'birthdate', 'additionalinfo'],
   contacts: ['type', 'formattedvalue'],
   addresses: ['zipcode', 'number', 'street', 'complement', 'neighborhood', 'city', 'state'],
+  personlinks: ['vínculo', 'tipo de vínculo', 'observação', 'isdeleted'],
 };
 
 function orderAuditEntries(entries: AuditLog[], tableName: string): AuditLog[] {
@@ -1802,7 +2170,7 @@ function buildPersonIdentityMap(logs: AuditLog[]): Map<number, PersonIdentity> {
    a origem na chave: origens distintas (Cascade × Individual) e operações
    distintas NUNCA se fundem no mesmo cartão. Dentro do grupo, os registros
    filhos (contatos/endereços) ficam aninhados, com a Pessoa primeiro. */
-const AUDIT_TABLE_RANK: Record<string, number> = { persons: 0, contacts: 1, addresses: 2 };
+const AUDIT_TABLE_RANK: Record<string, number> = { persons: 0, contacts: 1, addresses: 2, personlinks: 3 };
 
 function auditRecordRank(tableName: string): number {
   const r = AUDIT_TABLE_RANK[tableName.trim().toLowerCase()];
@@ -1884,11 +2252,14 @@ function chapterLabel(group: AuditGroup): string {
         ? 'itens'
         : null;
 
+  const linkOnly =
+    group.records.length > 0 &&
+    group.records.every((record) => record.tableName.trim().toLowerCase() === 'personlinks');
   switch (group.operation) {
     case 'Insert':
-      return 'Cadastro';
+      return linkOnly ? 'Criação de vínculo' : 'Cadastro';
     case 'Update':
-      return 'Atualização';
+      return linkOnly ? 'Atualização de vínculo' : 'Atualização';
     case 'Delete':
       return itemLabel ? `Exclusão de ${itemLabel}${originSuffix}` : `Exclusão${originSuffix}`;
     case 'Restore':
@@ -2274,7 +2645,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     const key = `item-${item.kind}-${item.id}`;
     setBusyKeys((current) => new Set(current).add(key));
     try {
-      await restoreItem(item.kind, item.id);
+      await restoreItem(item.kind, item.id, item.pairId);
       pushToast('success', 'Item restaurado com sucesso.');
       onRestored();
       await loadAll();
@@ -2415,13 +2786,13 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 
       <Accordion id="audit-restore-items" title="Restaurar individual" count={restoreItems.length} defaultOpen>
         {restoreItems.length === 0 ? (
-          <p className="empty-note">Nenhum contato ou endereço excluído individualmente para restaurar.</p>
+          <p className="empty-note">Nenhum contato, endereço ou vínculo excluído individualmente para restaurar.</p>
         ) : (
           <ul className="restore-list">
             {restoreItems.map((item) => (
               <li key={`${item.kind}-${item.id}`} className="restore-row">
                 <span>
-                  <strong>{item.kind === 'contacts' ? 'Contato' : 'Endereço'}</strong>: {item.label} —{' '}
+                  <strong>{item.kind === 'contacts' ? 'Contato' : item.kind === 'links' ? 'Vínculo' : 'Endereço'}</strong>: {item.label} —{' '}
                   {item.personName} (CPF {formatCpf(item.personCpf)})
                 </span>
                 <button

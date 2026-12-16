@@ -141,8 +141,11 @@ export async function downloadExport(): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
-/** Restauração individual de contato/endereço. */
-export function restoreItem(kind: 'contacts' | 'addresses', id: number): Promise<void> {
+/** Restauração individual de contato/endereço/vínculo (vínculo pelo pairId). */
+export function restoreItem(kind: 'contacts' | 'addresses' | 'links', id: number, pairId?: string): Promise<void> {
+  if (kind === 'links') {
+    return request<void>(`/restores/items/links/${idSegment(pairId ?? id)}`, { method: 'POST' });
+  }
   return request<void>(`/restores/items/${encodeURIComponent(kind)}/${idSegment(id)}`, {
     method: 'POST',
   });

@@ -28,6 +28,25 @@ export interface AddressPayload {
   state: string;
 }
 
+export type PersonLinkType = 'spouse' | 'parent' | 'child' | 'sibling';
+
+export interface PersonLinkPayload {
+  id?: number;
+  otherPersonId: number;
+  type: PersonLinkType;
+  observation: string;
+}
+
+export interface PersonLinkDetail {
+  id: number;
+  pairId: string;
+  otherPersonId: number;
+  otherName: string;
+  otherCpf: string;
+  type: PersonLinkType;
+  observation: string | null;
+}
+
 export interface PersonPayload {
   name: string;
   cpf: string;
@@ -35,10 +54,12 @@ export interface PersonPayload {
   additionalInfo: string;
   contacts: ContactPayload[];
   addresses: AddressPayload[];
+  links?: PersonLinkPayload[];
 }
 
-export interface PersonDetail extends PersonPayload {
+export interface PersonDetail extends Omit<PersonPayload, 'links'> {
   id: number;
+  links: PersonLinkDetail[];
 }
 
 export type AuditOperation = 'Insert' | 'Update' | 'Delete' | 'Restore';
@@ -68,8 +89,9 @@ export interface RestorePerson {
 }
 
 export interface RestoreItem {
-  kind: 'contacts' | 'addresses';
+  kind: 'contacts' | 'addresses' | 'links';
   id: number;
+  pairId?: string;
   personId: number;
   personName: string;
   personCpf: string;

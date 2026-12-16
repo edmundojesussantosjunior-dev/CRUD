@@ -1,4 +1,4 @@
-import { pad2, todayLocalIso } from "./db.js";
+import { pad2, todayLocalIso, PERSON_LINK_LABELS_PT } from "./db.js";
 
 export class HttpError extends Error {
   status: number;
@@ -31,6 +31,13 @@ export interface CanonicalAddress {
   state: string;
 }
 
+export interface CanonicalLink {
+  id?: number;
+  otherPersonId: number;
+  type: string;
+  observation: string | null;
+}
+
 export interface CanonicalPerson {
   name: string;
   cpfDigits: string;
@@ -38,6 +45,8 @@ export interface CanonicalPerson {
   additionalInfo: string | null;
   contacts: CanonicalContact[];
   addresses: CanonicalAddress[];
+  /** undefined = chave ausente (manter no PUT; vazio no POST). */
+  links?: CanonicalLink[];
 }
 
 type Obj = Record<string, unknown>;
@@ -247,6 +256,46 @@ function parseAddresses(raw: unknown): CanonicalAddress[] {
   });
 }
 
+function normalizeLinkType(raw: unknown): string {
+  const s = asString(raw);
+  if (s === null || s.trim() === "") throw new HttpError(400, "Tipo de vínculo é obrigatório.");
+  const t = s.trim();
+  if (t in PERSON_LINK_LABELS_PT) return t;
+  const key = normalizeText(t);
+  for (const [code, label] of Object.entries(PERSON_LINK_LABELS_PT)) {
+    if (normalizeText(label) === key) return code;
+  }
+  throw new HttpError(400, "Tipo de vínculo inválido.");
+}
+
+function parseLinks(raw: unknown): CanonicalLink[] {
+  if (!Array.isArray(raw)) throw new HttpError(400, "Vínculos inválidos.");
+  const seenOthers = new Set<number>();
+  const seenIds = new Set<number>();
+  return raw.map((item) => {
+    if (!isObj(item)) throw new HttpError(400, "Vínculo inválido.");
+    const otherRaw = (item as Obj).otherPersonId;
+    const otherN = typeof otherRaw === "number" ? otherRaw : Number(String(otherRaw ?? "").trim());
+    if (!Number.isInteger(otherN) || otherN <= 0) throw new HttpError(400, "Pessoa do vínculo inválida.");
+    if (seenOthers.has(otherN)) throw new HttpError(400, "Vínculo duplicado no envio.");
+    seenOthers.add(otherN);
+    const id = parseOptionalId(item.id, "Vínculo");
+    if (id !== undefined) {
+      if (seenIds.has(id)) throw new HttpError(400, "Vínculo duplicado no envio.");
+      seenIds.add(id);
+    }
+    let observation: string | null = null;
+    if (item.observation !== undefined && item.observation !== null) {
+      const s = asString(item.observation);
+      if (s === null) throw new HttpError(400, "Observação do vínculo inválida.");
+      const trimmed = s.trim();
+      if (trimmed.length > 255) throw new HttpError(400, "Observação do vínculo deve ter no máximo 255 caracteres.");
+      observation = trimmed === "" ? null : trimmed;
+    }
+    return { id, otherPersonId: otherN, type: normalizeLinkType(item.type), observation };
+  });
+}
+
 export function parsePersonPayload(body: unknown): CanonicalPerson {
   if (!isObj(body)) throw new HttpError(400, "Dados inválidos.");
   const name = requiredTrimmed(body.name, "Nome é obrigatório.");
@@ -267,5 +316,6 @@ export function parsePersonPayload(body: unknown): CanonicalPerson {
     additionalInfo,
     contacts: parseContacts(body.contacts),
     addresses: parseAddresses(body.addresses),
+    links: body.links === undefined ? undefined : parseLinks(body.links),
   };
 }

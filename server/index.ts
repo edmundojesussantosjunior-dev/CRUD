@@ -17,10 +17,14 @@ import {
   addressToApi,
   personToApi,
   personDetail,
+  PERSON_LINK_LABELS_PT,
+  PERSON_LINK_INVERSE,
+  pairKeyFor,
   type PersonRow,
   type ContactRow,
   type AddressRow,
   type AuditRow,
+  type PersonLinkRow,
 } from "./db.js";
 import {
   HttpError,
@@ -28,6 +32,7 @@ import {
   parsePersonPayload,
   type CanonicalContact,
   type CanonicalAddress,
+  type CanonicalLink,
   type CanonicalPerson,
 } from "./validation.js";
 import {
@@ -133,6 +138,117 @@ function softDeleteAddress(a: AddressRow, origin: "Individual" | "Cascade", grou
   });
 }
 
+function linkLabelPt(type: string): string {
+  return PERSON_LINK_LABELS_PT[type] ?? type;
+}
+function linkInverse(type: string): string {
+  return PERSON_LINK_INVERSE[type] ?? type;
+}
+function activeLinkRows(personId: number): PersonLinkRow[] {
+  return db.prepare(`SELECT * FROM PersonLinks WHERE PersonId = ? AND IsDeleted = 0 ORDER BY Id ASC`).all(personId) as unknown as PersonLinkRow[];
+}
+function pairRows(pairId: string): PersonLinkRow[] {
+  return db.prepare(`SELECT * FROM PersonLinks WHERE PairId = ? ORDER BY Id ASC`).all(pairId) as unknown as PersonLinkRow[];
+}
+function softDeleteLinkRow(
+  row: PersonLinkRow,
+  origin: "Individual" | "Cascade",
+  groupId: string | null,
+  operationId: string,
+  createdAt: string,
+): void {
+  db.prepare(`UPDATE PersonLinks SET IsDeleted = 1, DeleteOrigin = ?, CascadeGroupId = ? WHERE Id = ?`).run(origin, groupId, row.Id);
+  logAudit({
+    operationId, operation: "Delete", origin, personId: row.PersonId, tableName: "PersonLinks", recordId: row.Id,
+    fieldName: "IsDeleted", oldValue: 0, newValue: 1, createdAt,
+  });
+}
+/** Validações de vínculo contra o banco (IMP-040). Deve rodar dentro da transação. */
+function validateLinks(actorId: number, links: CanonicalLink[], isInsert: boolean): void {
+  const existingById = new Map(activeLinkRows(actorId).map((r) => [r.Id, r]));
+  for (const l of links) {
+    if (l.otherPersonId === actorId) throw new HttpError(400, "A pessoa não pode ser vinculada a si mesma.");
+    const other = getActivePerson(l.otherPersonId);
+    if (!other) {
+      const any = getPerson(l.otherPersonId);
+      throw new HttpError(400, any ? `A pessoa "${any.Name}" não está ativa para vínculo.` : "Pessoa do vínculo não encontrada.");
+    }
+    if (l.id !== undefined) {
+      const row = existingById.get(l.id);
+      if (!row || row.OtherPersonId !== l.otherPersonId) throw new HttpError(400, "Vínculo não encontrado para esta pessoa.");
+    } else if (!isInsert) {
+      const pk = pairKeyFor(actorId, l.otherPersonId);
+      const conflict = db.prepare(`SELECT Id FROM PersonLinks WHERE PairKey = ? AND IsDeleted = 0`).get(pk) as unknown as { Id: number } | undefined;
+      if (conflict) throw new HttpError(400, `"${other.Name}" já está vinculada a esta pessoa.`);
+    }
+  }
+}
+function insertLinkPair(actorId: number, l: CanonicalLink, operationId: string, createdAt: string): void {
+  const actor = getPerson(actorId)!;
+  const other = getPerson(l.otherPersonId)!;
+  const pairId = randomUUID();
+  const pk = pairKeyFor(actorId, l.otherPersonId);
+  const inv = linkInverse(l.type);
+  const a = db.prepare(`INSERT INTO PersonLinks (PersonId, OtherPersonId, PairId, PairKey, Type, Observation, IsDeleted, DeleteOrigin, CascadeGroupId) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL)`)
+    .run(actorId, l.otherPersonId, pairId, pk, l.type, l.observation);
+  const b = db.prepare(`INSERT INTO PersonLinks (PersonId, OtherPersonId, PairId, PairKey, Type, Observation, IsDeleted, DeleteOrigin, CascadeGroupId) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, NULL)`)
+    .run(l.otherPersonId, actorId, pairId, pairKeyFor(l.otherPersonId, actorId), inv, l.observation);
+  logAudit({
+    operationId, operation: "Insert", origin: null, personId: actorId, tableName: "PersonLinks", recordId: Number(a.lastInsertRowid),
+    fieldName: "Vínculo", oldValue: null, newValue: `${other.Name} — ${linkLabelPt(l.type)}`, createdAt,
+  });
+  logAudit({
+    operationId, operation: "Insert", origin: null, personId: l.otherPersonId, tableName: "PersonLinks", recordId: Number(b.lastInsertRowid),
+    fieldName: "Vínculo", oldValue: null, newValue: `lançado na ficha de ${actor.Name}: ${actor.Name} — ${linkLabelPt(inv)}`, createdAt,
+  });
+}
+function applyLinkUpdate(actorRow: PersonLinkRow, l: CanonicalLink, operationId: string, createdAt: string): void {
+  const rows = pairRows(actorRow.PairId).filter((r) => r.IsDeleted === 0);
+  const typeChanged = actorRow.Type !== l.type;
+  const obsChanged = (actorRow.Observation ?? null) !== (l.observation ?? null);
+  if (!typeChanged && !obsChanged) return;
+  for (const r of rows) {
+    const newType = r.PersonId === actorRow.PersonId ? l.type : linkInverse(l.type);
+    db.prepare(`UPDATE PersonLinks SET Type = ?, Observation = ? WHERE Id = ?`).run(newType, l.observation, r.Id);
+  }
+  for (const r of rows) {
+    const isActor = r.PersonId === actorRow.PersonId;
+    const rowType = isActor ? l.type : linkInverse(l.type);
+    const oldType = isActor ? actorRow.Type : linkInverse(actorRow.Type);
+    if (typeChanged) {
+      logAudit({
+        operationId, operation: "Update", origin: null, personId: r.PersonId, tableName: "PersonLinks", recordId: r.Id,
+        fieldName: "Tipo de vínculo", oldValue: linkLabelPt(oldType), newValue: linkLabelPt(rowType), createdAt,
+      });
+    }
+    if (obsChanged) {
+      logAudit({
+        operationId, operation: "Update", origin: null, personId: r.PersonId, tableName: "PersonLinks", recordId: r.Id,
+        fieldName: "Observação", oldValue: actorRow.Observation, newValue: l.observation, createdAt,
+      });
+    }
+  }
+}
+function removeLinkPair(actorRow: PersonLinkRow, operationId: string, createdAt: string): void {
+  const actor = getPerson(actorRow.PersonId)!;
+  const other = getPerson(actorRow.OtherPersonId)!;
+  const rows = pairRows(actorRow.PairId).filter((r) => r.IsDeleted === 0);
+  for (const r of rows) {
+    db.prepare(`UPDATE PersonLinks SET IsDeleted = 1, DeleteOrigin = 'Individual', CascadeGroupId = NULL WHERE Id = ?`).run(r.Id);
+  }
+  logAudit({
+    operationId, operation: "Delete", origin: "Individual", personId: actorRow.PersonId, tableName: "PersonLinks", recordId: actorRow.Id,
+    fieldName: "Vínculo", oldValue: `${other.Name} — ${linkLabelPt(actorRow.Type)}`, newValue: null, createdAt,
+  });
+  const mirror = rows.find((r) => r.PersonId === actorRow.OtherPersonId);
+  if (mirror) {
+    logAudit({
+      operationId, operation: "Delete", origin: "Individual", personId: mirror.PersonId, tableName: "PersonLinks", recordId: mirror.Id,
+      fieldName: "Vínculo", oldValue: `lançado na ficha de ${actor.Name}: ${actor.Name} — ${linkLabelPt(linkInverse(actorRow.Type))}`, newValue: null, createdAt,
+    });
+  }
+}
+
 /* Rótulos completos (somente leitura) das prévias de restauração — IMP-025.
    Telefone usa FormattedValue canônico gravado; CEP é formatado 00000-000. */
 const CONTACT_TYPE_LABELS_PT: Record<string, string> = {
@@ -170,9 +286,15 @@ function cascadeRestoreLabels(p: PersonRow): Array<{ label: string }> {
       ? db.prepare(`SELECT * FROM Addresses WHERE PersonId = ? AND IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND CascadeGroupId = ? ORDER BY Id ASC`).all(p.Id, groupId)
       : db.prepare(`SELECT * FROM Addresses WHERE PersonId = ? AND IsDeleted = 1 AND DeleteOrigin = 'Cascade' ORDER BY Id ASC`).all(p.Id)
   ) as unknown as AddressRow[];
+  const links = (
+    groupId
+      ? db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' AND l.CascadeGroupId = ? ORDER BY l.Id ASC`).all(p.Id, groupId)
+      : db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' ORDER BY l.Id ASC`).all(p.Id)
+  ) as unknown as Array<PersonLinkRow & { OtherName: string }>;
   return [
     ...contacts.map((c) => ({ label: contactRestoreLabel(c) })),
     ...addresses.map((a) => ({ label: `Endereço: ${addressRestoreLabel(a)}` })),
+    ...links.map((l) => ({ label: `Vínculo: ${l.OtherName} (${linkLabelPt(l.Type)})` })),
   ];
 }
 
@@ -305,6 +427,10 @@ app.post("/api/persons", (req, res) => {
       applyPersonPayload(id, payload, operationId, createdAt, true);
       for (const c of payload.contacts) insertContact(id, c, operationId, createdAt);
       for (const a of payload.addresses) insertAddress(id, a, operationId, createdAt);
+      if (payload.links && payload.links.length > 0) {
+        validateLinks(id, payload.links, true);
+        for (const l of payload.links) insertLinkPair(id, l, operationId, createdAt);
+      }
       return id;
     });
     res.status(201).json(personDetail(personId));
@@ -360,6 +486,23 @@ app.put("/api/persons/:id", (req, res) => {
       for (const oldA of oldAddresses) {
         if (!keptAddressIds.has(oldA.Id)) softDeleteAddress(oldA, "Individual", null, operationId, createdAt);
       }
+      if (payload.links !== undefined) {
+        validateLinks(id, payload.links, false);
+        const oldLinks = activeLinkRows(id);
+        const linkById = new Map(oldLinks.map((r) => [r.Id, r]));
+        const keptLinkIds = new Set<number>();
+        for (const l of payload.links) {
+          if (l.id !== undefined) {
+            keptLinkIds.add(l.id);
+            applyLinkUpdate(linkById.get(l.id)!, l, operationId, createdAt);
+          } else {
+            insertLinkPair(id, l, operationId, createdAt);
+          }
+        }
+        for (const oldL of oldLinks) {
+          if (!keptLinkIds.has(oldL.Id)) removeLinkPair(oldL, operationId, createdAt);
+        }
+      }
     });
     res.json(personDetail(id));
   } catch (err) {
@@ -387,6 +530,8 @@ app.delete("/api/persons/:id", (req, res) => {
       });
       for (const c of contacts) softDeleteContact(c, "Cascade", groupId, operationId, createdAt);
       for (const a of addresses) softDeleteAddress(a, "Cascade", groupId, operationId, createdAt);
+      const links = db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 0 AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`).all(id, id) as unknown as PersonLinkRow[];
+      for (const l of links) softDeleteLinkRow(l, "Cascade", groupId, operationId, createdAt);
     });
     res.json({ message: "Pessoa excluída com sucesso.", id });
   } catch (err) {
@@ -581,6 +726,11 @@ app.get("/api/restores/items", (_req, res) => {
       `SELECT a.*, p.Name AS PersonName, p.Cpf AS PersonCpf FROM Addresses a JOIN Persons p ON p.Id = a.PersonId
        WHERE a.IsDeleted = 1 AND a.DeleteOrigin = 'Individual' AND p.IsDeleted = 0 ORDER BY a.Id ASC`,
     ).all() as unknown as Array<AddressRow & { PersonName: string; PersonCpf: string }>;
+    const links = db.prepare(
+      `SELECT l.*, p.Name AS PersonName, p.Cpf AS PersonCpf, o.Name AS OtherPersonName FROM PersonLinks l
+       JOIN Persons p ON p.Id = l.PersonId JOIN Persons o ON o.Id = l.OtherPersonId
+       WHERE l.IsDeleted = 1 AND l.DeleteOrigin = 'Individual' AND p.IsDeleted = 0 AND o.IsDeleted = 0 ORDER BY l.Id ASC`,
+    ).all() as unknown as Array<PersonLinkRow & { PersonName: string; PersonCpf: string; OtherPersonName: string }>;
     const items: unknown[] = [
       ...contacts.map((c) => ({
         kind: "contacts", tableName: "Contacts", id: c.Id, personId: c.PersonId,
@@ -594,6 +744,12 @@ app.get("/api/restores/items", (_req, res) => {
         label: addressRestoreLabel(a),
         zipCode: a.ZipCode, street: a.Street, number: a.Number, complement: a.Complement,
         neighborhood: a.Neighborhood, city: a.City, state: a.State,
+      })),
+      ...links.map((l) => ({
+        kind: "links", tableName: "PersonLinks", id: l.Id, pairId: l.PairId, personId: l.PersonId,
+        personName: l.PersonName, personCpf: maskCpf(l.PersonCpf),
+        label: `${l.PersonName} — Vínculo: ${l.OtherPersonName} (${linkLabelPt(l.Type)})`,
+        type: l.Type, otherPersonId: l.OtherPersonId, otherPersonName: l.OtherPersonName, observation: l.Observation,
       })),
     ];
     res.json(items);
@@ -639,8 +795,60 @@ app.post("/api/persons/:id/restore-total", (req, res) => {
           fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
         });
       }
+      const links = (groupId
+        ? db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND CascadeGroupId = ? ORDER BY Id ASC`).all(groupId)
+        : db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`).all(id, id)) as unknown as PersonLinkRow[];
+      for (const pk of new Set(links.map((l) => l.PairKey))) {
+        const conflict = db.prepare(`SELECT Id FROM PersonLinks WHERE PairKey = ? AND IsDeleted = 0`).get(pk) as unknown as { Id: number } | undefined;
+        if (conflict) {
+          const sample = links.find((l) => l.PairKey === pk)!;
+          const other = getPerson(sample.OtherPersonId);
+          throw new HttpError(400, other ? `"${other.Name}" já está vinculada a esta pessoa.` : "Vínculo já existe para este par.");
+        }
+      }
+      for (const l of links) {
+        db.prepare(`UPDATE PersonLinks SET IsDeleted = 0, DeleteOrigin = NULL, CascadeGroupId = NULL WHERE Id = ?`).run(l.Id);
+        logAudit({
+          operationId, operation: "Restore", origin: "Cascade", personId: l.PersonId, tableName: "PersonLinks", recordId: l.Id,
+          fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
+        });
+      }
     });
     res.json(personDetail(id));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/restores/items/links/:pairId
+app.post("/api/restores/items/links/:pairId", (req, res) => {
+  try {
+    const pairId = req.params.pairId;
+    if (!pairId) throw new HttpError(404, "Item não encontrado para restauração individual.");
+    const operationId = randomUUID();
+    const createdAt = nowLocalTimestamp();
+    const result = withTransaction(() => {
+      const rows = pairRows(pairId).filter((r) => r.IsDeleted === 1 && r.DeleteOrigin === "Individual");
+      if (rows.length !== 2) throw new HttpError(404, "Item não encontrado para restauração individual.");
+      for (const r of rows) {
+        const owner = getPerson(r.PersonId);
+        const other = getPerson(r.OtherPersonId);
+        if (!owner || owner.IsDeleted !== 0 || !other || other.IsDeleted !== 0) {
+          throw new HttpError(404, "Item não encontrado para restauração individual.");
+        }
+        const conflict = db.prepare(`SELECT Id FROM PersonLinks WHERE PairKey = ? AND IsDeleted = 0`).get(r.PairKey) as unknown as { Id: number } | undefined;
+        if (conflict) throw new HttpError(400, `"${other.Name}" já está vinculada a esta pessoa.`);
+      }
+      for (const r of rows) {
+        db.prepare(`UPDATE PersonLinks SET IsDeleted = 0, DeleteOrigin = NULL, CascadeGroupId = NULL WHERE Id = ?`).run(r.Id);
+        logAudit({
+          operationId, operation: "Restore", origin: "Individual", personId: r.PersonId, tableName: "PersonLinks", recordId: r.Id,
+          fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
+        });
+      }
+      return { kind: "links", pairId, id: rows[0].Id, personId: rows[0].PersonId };
+    });
+    res.json(result);
   } catch (err) {
     sendError(res, err);
   }
