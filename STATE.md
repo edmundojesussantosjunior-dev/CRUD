@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas (Ledger completo, typechec
 
 ## Próxima ação
 
-Sessão S01 encerrada. Próxima sessão (S02): rotina de início e depois repetir o teste de subagente com modelo gratuito. Aprendizados e expectativas no Diário do PLAN (S01, fechamento).
+Sessão S01 encerrada. Próxima sessão (S02): rotina de início e depois o teste de subagente com modelo gratuito. Para revisão visual por subagente, salvar screenshots dentro do projeto (pasta ignorada pelo git) para o revisor conseguir abrir.
 
 ## Em andamento (pode estar incompleto)
 

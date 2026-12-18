@@ -86,6 +86,17 @@ Transforme o pedido em um objetivo verificável e em etapas, cada uma com a sua 
 5. **Escolha a abordagem mais simples que resolve.** Nada de recursos, abstrações ou configurações que ninguém pediu.
 6. **Marque os riscos**: o que é irreversível, o que depende de acesso que não existe e o que pode falhar.
 
+**Projeto com interface (sistema, app, painel): planeje duas trilhas, nesta ordem.**
+
+- **Trilha B — backend.** Dados, regras e contrato da API (rotas, formatos, erros), verificados por testes. Vem primeiro, porque a tela depende dele.
+- **Trilha F — front.** Só começa quando o contrato da B está estável. A primeira etapa é sempre a **direção de arte**, antes de qualquer tela:
+  - `PRODUCT.md`: para quem é, quais tarefas a pessoa faz, o tom, o que não fazer;
+  - `DESIGN.md`: tokens (cores, tipografia, espaçamento, raios) e um **catálogo de componentes** com variantes, tamanhos mínimos (alvo de toque de 44 px) e estados (normal, foco, desabilitado, carregando, erro, vazio).
+  
+  Se esses arquivos já existem, a etapa é conferir se ainda valem. Cada etapa de tela seguinte cita os componentes do `DESIGN.md` que usa e não inventa cor nem tamanho fora dele.
+- **Skills de design, se o ambiente tiver.** Use uma skill de direção de arte e auditoria para gerar o `PRODUCT.md`, o `DESIGN.md` e auditar as telas; em sistemas, prefira o modo voltado a aplicações. Use uma skill de acabamento de interação só depois que a direção existe. Skills feitas para landing pages ou sites de marketing servem para essas páginas, não para as telas do sistema. Sem skills de design, siga o checklist acima à mão.
+- Tela que surgir durante a trilha B (por exemplo, para testar um fluxo) é provisória: registre-a como etapa da trilha F para alinhar ao `DESIGN.md` depois.
+
 Para trabalho com mais de dois passos ou com arquivo no final, registre o plano em uma lista de tarefas visível ao usuário, se o ambiente tiver uma. A última tarefa da lista é sempre a verificação.
 
 **Grave o plano em disco quando o trabalho acontece em uma pasta de projeto e tem etapas.** A lista de tarefas some com a sessão; o arquivo sobrevive. Na raiz do projeto:
@@ -105,6 +116,7 @@ As fases são as mesmas; o peso de cada uma muda.
 | Pesquisa | A fase 3 domina: várias buscas, fontes originais e lista de fontes no fim |
 | Documento, planilha ou apresentação | Material primeiro, formato depois; a verificação é abrir o resultado final |
 | Código | Suposições explícitas, o mínimo que resolve, mudanças cirúrgicas e testes como critério de sucesso |
+| Sistema com interface | Trilha B (backend com testes) antes da trilha F (direção de arte, depois telas que seguem o `DESIGN.md`) |
 | Tarefa agendada | Não pare para perguntar: registre a leitura adotada e só pare em decisão irreversível |
 
 ## Exemplo

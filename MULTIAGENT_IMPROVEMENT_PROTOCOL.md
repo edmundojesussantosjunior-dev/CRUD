@@ -232,6 +232,8 @@ Para cada finding:
 
 ### Fase E — Revisão independente
 
+Em etapa de front (trilha F), o revisor confere a tela renderizada contra o `DESIGN.md` (tokens, catálogo de componentes, tamanhos e estados), e não só o código. Sem navegador ou screenshot disponível, registre essa limitação como "não verificado".
+
 1. Acione um revisor (instância nova, diferente do executor e, se possível, do autor) com o **prompt de Revisão**. O revisor verifica conforme o tipo de resultado, como no Passo 1 da skill `verificar-e-entregar`.
 2. **Ordem anti-viés:** o revisor recebe primeiro o finding, os critérios e o diff ou os arquivos (etapa 1, cega). Ele forma a sua conclusão inspecionando e testando por conta própria. Só depois recebe a evidência declarada pelo executor e compara (etapa 2, enviada à mesma instância revisora). Se a ferramenta não permitir continuar a instância, registre no Ledger que a ordem foi parcial.
 3. Resultado por finding:

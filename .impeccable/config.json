@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-18T22:12:35.855Z",
+        "reason": "Fonte fixada no DESIGN.md (IMP-034, Geist auto-hospedada); o refino de 2026-12-18 mantém a identidade"
+      }
+    ]
+  }
+}

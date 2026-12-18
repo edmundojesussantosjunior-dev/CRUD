@@ -2352,7 +2352,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     <div className="import-wizard">
       <div className="form-title-row"><h2>Importar pessoas</h2></div>
       {phase === 'review' && record ? (
-        <p className="import-summary" style={{ fontSize: "0.85rem", opacity: 0.8, marginBottom: "0.5rem" }}>
+        <p className="import-summary">
           Registro {record.position} de {record.total}
         </p>
       ) : null}
@@ -2423,7 +2423,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                       </select>
                     </td>
                     <td><input type="text" aria-label={`Valor do contato ${i + 1}`} value={c.value} onChange={(e) => patchContact(i, { value: e.target.value })} /></td>
-                    <td><button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: draft.contacts.filter((_, j) => j !== i) })}>Remover contato {i + 1}</button></td>
+                    <td><button type="button" className="btn btn--danger-ghost" aria-label={`Remover contato ${i + 1}`} onClick={() => patchDraft({ contacts: draft.contacts.filter((_, j) => j !== i) })}>Remover</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -2445,7 +2445,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                     <td><input type="text" aria-label={`Bairro do endereço ${i + 1}`} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} /></td>
                     <td><input type="text" aria-label={`Cidade do endereço ${i + 1}`} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} /></td>
                     <td><input type="text" aria-label={`UF do endereço ${i + 1}`} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} /></td>
-                    <td><button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover endereço {i + 1}</button></td>
+                    <td><button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover</button></td>
                   </tr>
                 ))}
               </tbody>

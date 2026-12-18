@@ -5,12 +5,12 @@
 - **Atualizado em:** 2026-12-18 15:36
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-057
+- **Próximo ID de finding livre:** IMP-059
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
-| VERIFIED | IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| VERIFIED | IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -799,6 +799,9 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | CONS-S01 | Conselheiro: revisão final da onda de 18/12 (045593b..3da0f9a, kit) — só opina | Conselheiro (Codex CLI, codex exec --sandbox read-only) | codex:default:2026-12-18 18:11 | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 18:11; timeout 600 s; pedido do usuário |
 | IMP-056 | Fila por sessão nas rotas de importação (`server/index.ts`) | Executor (haiku, esforço baixo) | a181bba93adc7a2d4 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 18:14; timebox 15 min |
 | REV-S01f | Revisão independente do IMP-056 (só leitura + sandbox) | Revisor (haiku, esforço baixo) | aa22815dce074a18a | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 18:17; timebox 15 min |
+| IMP-057 | Botões e grade da tela de importação contra o DESIGN.md (`App.tsx` ImportWizard, `styles.css`) | Executor (haiku, esforço baixo) | acc3d4b85683cdd39 | S01 | — (arquivos exclusivos) | ENTREGUE | 2026-12-18 19:04; timebox 15 min |
+| REV-S01g | Revisão independente IMP-057 + IMP-058 com tela renderizada (só leitura) | Revisor (haiku, esforço baixo) | a93cdc67b2c52c576 | S01 | — (somente leitura) | PARCIAL | 2026-12-18 19:15; timebox 15 min |
+| REV-S01h | Revisão visual do refino com screenshots no sandbox de teste (só leitura) | Revisor (haiku, esforço baixo) | afd68e9288a677cd2 | S01 | — (somente leitura) | PARCIAL | 2026-12-18 19:16; timebox 15 min |
 
 ### Log de iterações
 
@@ -1149,3 +1152,39 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-18 18:14 | APPROVED → IN_PROGRESS | coordenadora (S01) | a181bba93adc7a2d4 |
 | 2026-12-18 18:17 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | executor ENTREGUE: withImportLock em next/confirm/skip/PUT; typecheck/build 0, smoke 62 passed, 3 pares de skip paralelos marcados, sem .tmp; diff conferido (só server/index.ts, import-stream.ts intacto). Ressalva: executor rodou `git status` (só leitura) contra a regra |
 | 2026-12-18 18:22 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01f: itens 1, 2 e 4 PASS; 3 PASS com ressalva média (cliente que desiste na fila deixaria o PUT preso) → guarda de 1 linha aplicada pela coordenadora no início da operação; typecheck/build 0; smoke 62 passed; SHA do banco OK. Baixas aceitas: upload lento segura a fila da sessão (desenho); confirm gravado com markImported falhando devolve 500 (pré-existente) |
+
+#### IMP-057 - Tela de importação fora do catálogo de botões e grade sem estilo
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/App.tsx` (ImportWizard), `client/src/styles.css`
+- **Autor:** usuário (relato: "botões fora da cor e tamanhos irregulares") + inspeção da coordenadora na tela renderizada (sandbox 3950)
+- **Executor:** general-purpose (haiku) · acc3d4b85683cdd39 · S01
+- **Impacto:** "Remover contato/endereço" em botão neutro (catálogo pede danger-ghost) e "Remover endereço 1" quebrando em 2 linhas; `.import-grid`/`.import-card` sem CSS (tabela estreita, cabeçalhos centralizados, campos desiguais); estilo inline no resumo.
+- **Critérios de aceitação:** (1) remover = `btn--danger-ghost` "Remover" com aria-label completo; (2) grade com largura total, th à esquerda, células 8px 12px, campos 100%; (3) espaçamento dos botões Adicionar; (4) sem estilo inline; (5) typecheck/build 0 e smoke sem regressão; (6) revisão confere a tela renderizada contra o DESIGN.md.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-18 19:04 | → APPROVED | coordenadora (S01) | usuário: "Siga pelo caminho mais recomendado" (kit + correção da tela) |
+| 2026-12-18 19:04 | APPROVED → IN_PROGRESS | coordenadora (S01) | acc3d4b85683cdd39 |
+| 2026-12-18 19:15 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | executor ENTREGUE (typecheck/build 0, smoke 62); diff conferido; efeito colateral no resumo final (.import-summary encolhido e com opacidade) desfeito pela coordenadora |
+| 2026-12-18 19:16 | REVIEW_PENDING (sem mudança) | coordenadora (S01) | REV-S01g PARCIAL: A (importação), pisos e typecheck PASS; DESIGN.md divergente do CSS (padding dos botões, raio 4px, trilho do acordeão, raio do toast) → corrigido; token órfão removido; tela não vista (prompt proibia copiar o banco) → REV-S01h com o sandbox de teste |
+| 2026-12-18 19:22 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01g/h: código, pisos (44px, foco 3px), escala de raios/sombras e DESIGN.md×CSS PASS após correções (DESIGN.md: botões, raio 4px, trilho do acordeão, raio do toast; token órfão removido); typecheck 0; smoke 62 passed; SHA OK. Limitação: os revisores não viram a tela (1ª: prompt proibia copiar o banco; 2ª: leitura de PNG fora do projeto bloqueada pelo app — não contornada); conferência visual feita pela coordenadora no sandbox (lista, formulário, modal, toast, importação), que acrescentou o estilo do botão do campo de arquivo |
+
+
+#### IMP-058 - Refino visual do sistema pela linguagem do toast
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/styles.css` (tokens de raio/sombra, botões, painéis, modal, toast de reserva), `DESIGN.md`, `.impeccable/config.json`
+- **Autor:** usuário ("o toast é mais moderno que o resto do sistema; modernizar o resto" → escolheu "Refino do sistema")
+- **Executor:** coordenadora (S01), com a skill impeccable (modo Operate) — desvio registrado: trabalho de direção visual feito pela coordenadora, revisão por instância nova
+- **Mudança:** escala de raios 8/12/14px (controle/painel/overlay) e três sombras suaves com deslocamento, a partir do aviso.js; removidas faixas grossas em caixas arredondadas (form-steps, modal, cartão de restauração, linha lateral do acordeão), atendendo os achados do hook border-accent-on-rounded; botões 8×16px com sombra leve; DESIGN.md atualizado; fonte Geist registrada como exceção intencional do hook (fixada no DESIGN.md).
+- **Verificação da coordenadora:** tela renderizada no sandbox (lista, modal, toast, formulário) coerente; typecheck 0, build 0, smoke 62 passed, SHA do banco OK.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-18 19:15 | → IN_PROGRESS | coordenadora (S01) | usuário escolheu "Refino do sistema" |
+| 2026-12-18 19:15 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | revisão REV-S01g atribuída |
+| 2026-12-18 19:16 | REVIEW_PENDING (sem mudança) | coordenadora (S01) | REV-S01g PARCIAL: A (importação), pisos e typecheck PASS; DESIGN.md divergente do CSS (padding dos botões, raio 4px, trilho do acordeão, raio do toast) → corrigido; token órfão removido; tela não vista (prompt proibia copiar o banco) → REV-S01h com o sandbox de teste |
+| 2026-12-18 19:22 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01g/h: código, pisos (44px, foco 3px), escala de raios/sombras e DESIGN.md×CSS PASS após correções (DESIGN.md: botões, raio 4px, trilho do acordeão, raio do toast; token órfão removido); typecheck 0; smoke 62 passed; SHA OK. Limitação: os revisores não viram a tela (1ª: prompt proibia copiar o banco; 2ª: leitura de PNG fora do projeto bloqueada pelo app — não contornada); conferência visual feita pela coordenadora no sandbox (lista, formulário, modal, toast, importação), que acrescentou o estilo do botão do campo de arquivo |

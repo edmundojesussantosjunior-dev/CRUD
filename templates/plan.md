@@ -37,6 +37,8 @@ No modo multiagente, `ATENDIDO` exige o `PASS` de um **revisor independente** (�
 <!-- Cada etapa = uma micro-tarefa: UM resultado verificável, 1 a 3 arquivos permitidos, cabe num prompt de Execução e numa revisão. Mais de 3 arquivos ou duas checagens diferentes → divida.
      Ordene por dependência; "Paralelo?" = sim só se não depende de outra e não divide arquivos com ela. No modo multiagente, cada etapa vira uma frente F<n> no Ledger. A última etapa é sempre a verificação final. -->
 
+<!-- Projeto com interface: agrupe as etapas em trilhas — B (backend: dados, regras, contrato da API, testes) antes de F (front). A trilha F começa por "Direção de arte → PRODUCT.md e DESIGN.md (tokens + catálogo de componentes)", e cada etapa de tela cita os componentes do DESIGN.md que usa. Na coluna Etapa, prefixe "B:" ou "F:". -->
+
 | # | Etapa | Arquivos permitidos | Verificar | Depende de | Paralelo? | Status | Responsável | Evidência / onde |
 |---|---|---|---|---|---|---|---|---|
 | 1 | <etapa> | <arquivos> | <checagem> | — | — | PENDENTE | — | — |

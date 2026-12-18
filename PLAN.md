@@ -167,3 +167,9 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **O que esperar da próxima sessão:** começar pela rotina de início (`python tools/checar_estado.py --resumo`); não há finding aberto além de IMP-002/017 (adiados, sem falha atual). Primeira ação: repetir o teste de subagente com modelo gratuito (cota renova). Possíveis frentes, só com pedido: CSV com campo multilinha entre aspas (limitação do D5), custo por CPF proporcional ao arquivo em bases muito grandes, e o teste 12 que oscilou uma vez.
 - **Não versionado de propósito:** `dados-exemplo/` (dados pessoais), `scripts/`, `logs/`, `importacoes/`.
 
+### 2026-12-18 19:22 — S01 (trilha front: importação e refino visual)
+- IMP-057: tela de importação no catálogo (Remover em danger-ghost com aria-label; grade `.import-grid` com estilo). IMP-058: refino visual pela linguagem do toast (raios 8/12/14px, três sombras suaves, sem faixas grossas em caixas arredondadas, botões 8×16px, botão do campo de arquivo no desenho do sistema); DESIGN.md atualizado; Geist registrada como exceção intencional do hook.
+- Kit: planejar-tarefa com trilhas B (backend) e F (front, começando pela direção de arte), template do PLAN com prefixos B:/F:, revisão de front contra o DESIGN.md.
+- Aprendizado: a revisão visual por subagente precisa de screenshots dentro do projeto (o app bloqueia leitura fora das pastas da sessão); o prompt do revisor não pode proibir o próprio sandbox de teste.
+- Verificação: typecheck 0, build 0, smoke 62 passed, SHA do banco OK; conferência visual pela coordenadora.
+

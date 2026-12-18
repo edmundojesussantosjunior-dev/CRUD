@@ -26,6 +26,7 @@ Confere o trabalho e monta a resposta final. Nada é entregue sem checagem: quem
 | Código | Rode os testes; para um bug, primeiro o teste que o reproduz |
 | Documento ou planilha | Abra o arquivo final e leia como o usuário leria |
 | Página ou visual | Olhe o resultado renderizado |
+| Tela de sistema (trilha F) | Abra a tela renderizada (navegador ou screenshot) e compare com o `DESIGN.md`: só cores e tamanhos dos tokens, componentes do catálogo, alvos de 44 px, foco visível e estados de carregando, vazio e erro |
 
 ## Passo 2 — Conferir critérios e pedido
 
