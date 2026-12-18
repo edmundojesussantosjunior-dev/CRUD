@@ -41,6 +41,7 @@ O que a revisão deve cobrir, segundo o que a prática mostrou:
 - **Teste prático, não só leitura.** Mande o revisor exercitar o caminho real (um servidor no sandbox, requisições de verdade) e também o caminho de erro forçado, como falha de escrita, cliente que desiste no meio ou requisições simultâneas.
 - **Entrega parcial.** Se o executor parou no timebox com o código pronto mas sem testar, passe a verificação que faltou para o prompt do revisor, em vez de dividir a tarefa.
 - **Teste que oscila.** Repita o teste isolado algumas vezes antes de concluir que algo regrediu. Se passar nas repetições, registre a oscilação em vez de esconder.
+- **Revisão visual por subagente.** Mande salvar os screenshots dentro do projeto, numa pasta ignorada pelo git (ex.: `.revisao/`), porque o harness pode bloquear leitura fora das pastas da sessão. E não proíba no prompt o próprio ambiente de teste (sandbox, banco descartável) de que o revisor precisa para ver a tela.
 - **Conselheiro na revisão final.** Um segundo modelo opinando sobre a onda inteira acha riscos que as revisões item a item não veem, como concorrência entre requisições.
 
 Se a raiz do projeto tiver `PLAN.md` e `STATE.md`, registre o resultado antes de responder:

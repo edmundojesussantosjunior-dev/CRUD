@@ -173,3 +173,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - Aprendizado: a revisão visual por subagente precisa de screenshots dentro do projeto (o app bloqueia leitura fora das pastas da sessão); o prompt do revisor não pode proibir o próprio sandbox de teste.
 - Verificação: typecheck 0, build 0, smoke 62 passed, SHA do banco OK; conferência visual pela coordenadora.
 
+### 2026-12-18 19:25 — S01 (fechamento final)
+- Sessão encerrada; tudo na `master` (último commit da trilha front: 4ba21db). Kit: verificar-e-entregar orienta screenshots dentro do projeto (`.revisao/`, ignorada pelo git) para revisão visual por subagente.
+- Próxima sessão (S02): rotina de início; depois o teste de subagente com modelo gratuito. Sem findings abertos além de IMP-002/017 (adiados).
+
