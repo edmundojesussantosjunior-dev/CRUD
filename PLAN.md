@@ -152,3 +152,18 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - Kit: checador só ignora célula inteira `<...>`; protocolo com snapshot antes de delegar, permissão negada não se repassa, teste não manda no requisito, reconciliação de status desatualizado.
 - Verificação: build 0; smoke 61/62 (teste 12 oscilou; repetido 3/3 passed); banco real com SHA intacto.
 - Pendente: teste com modelo gratuito amanhã; reenvio das skills em plugin é com o usuário.
+
+### 2026-12-18 18:25 — S01 (fechamento da sessão)
+- **Feito depois do encerramento anterior:** conselheiro Codex revisou a onda de 18/12 e recomendou não encerrar sem tratar concorrência → IMP-056 (fila por sessão na importação) executado, revisado (PASS com ressalva corrigida: guarda para cliente que desiste na fila) e enviado (3cbaf02). Skills do kit atualizadas e copiadas para `.claude/skills/` deste projeto.
+- **Aprendizados:**
+  1. Correção que faz teste passar desfazendo o requisito é regressão (IMP-044): o teste obedece ao pedido do usuário, não o contrário.
+  2. Status registrado pode mentir: IMP-018–025 estavam APPROVED mas já executados e aprovados; conferir o código antes de refazer.
+  3. Snapshot antes de delegar e diff ao voltar pegaram escopo e evidência sem custo extra.
+  4. Revisor com teste prático (sandbox, erro forçado, requisições paralelas) achou defeitos que a leitura não acha (IMP-054 item 3, IMP-056 item 3).
+  5. Conselheiro externo na revisão final viu o risco transversal (concorrência) que as revisões por item não viram.
+  6. Haiku em esforço baixo entrega bem micro-tarefas de 1–2 arquivos com contrato claro; estoura o timebox quando o prompt junta código e teste prático — o teste vai para o revisor.
+  7. Permissão negada (acesso a pasta, commit com dados pessoais) se resolve perguntando ao usuário ou fazendo a versão segura, nunca repassando.
+  8. O `gh` desta sessão não enxerga o login do terminal do usuário (AppData isolado): comandos de PR rodam no terminal dele.
+- **O que esperar da próxima sessão:** começar pela rotina de início (`python tools/checar_estado.py --resumo`); não há finding aberto além de IMP-002/017 (adiados, sem falha atual). Primeira ação: repetir o teste de subagente com modelo gratuito (cota renova). Possíveis frentes, só com pedido: CSV com campo multilinha entre aspas (limitação do D5), custo por CPF proporcional ao arquivo em bases muito grandes, e o teste 12 que oscilou uma vez.
+- **Não versionado de propósito:** `dados-exemplo/` (dados pessoais), `scripts/`, `logs/`, `importacoes/`.
+

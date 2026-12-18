@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-18 18:10
+- **Atualizado em:** 2026-12-18 18:25
 - **Sessão:** S01
 - **Modo:** MULTIAGENTE
-- **Estado:** EXECUTANDO
+- **Estado:** CONCLUÍDO
 
 ## Objetivo
 
@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas (Ledger completo, typechec
 
 ## Próxima ação
 
-Amanhã: repetir o teste de subagente com modelo gratuito (cota renova). Sem findings abertos além de IMP-002/017 (adiados).
+Sessão S01 encerrada. Próxima sessão (S02): rotina de início e depois repetir o teste de subagente com modelo gratuito. Aprendizados e expectativas no Diário do PLAN (S01, fechamento).
 
 ## Em andamento (pode estar incompleto)
 
