@@ -5,12 +5,12 @@
 - **Atualizado em:** 2026-12-18 15:36
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-056
+- **Próximo ID de finding livre:** IMP-057
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
-| VERIFIED | IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| VERIFIED | IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -796,6 +796,9 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | REV-S01d | Revisão independente: IMP-054, linha corrigida em markImported (só leitura) | Revisor (haiku, esforço baixo) | a269438fb02c7e4b0 | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 17:16; timebox 15 min |
 | IMP-055 | `server/import-stream.ts` (cache mtime+size, rm sem mascarar) e rota PUT em `server/index.ts` (drenar req, 413 com Connection: close) | Executor (haiku, esforço baixo) | a65f6328fb603e8c5 | S01 | — (arquivos exclusivos) | PARCIAL | 2026-12-18 17:19; timebox 15 min |
 | REV-S01e | Revisão independente: IMP-055 + teste prático no sandbox que o executor não fez (só leitura) | Revisor (haiku, esforço baixo) | a4ff4e0e2b03750e6 | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 17:25; timebox 15 min |
+| CONS-S01 | Conselheiro: revisão final da onda de 18/12 (045593b..3da0f9a, kit) — só opina | Conselheiro (Codex CLI, codex exec --sandbox read-only) | codex:default:2026-12-18 18:11 | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 18:11; timeout 600 s; pedido do usuário |
+| IMP-056 | Fila por sessão nas rotas de importação (`server/index.ts`) | Executor (haiku, esforço baixo) | a181bba93adc7a2d4 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 18:14; timebox 15 min |
+| REV-S01f | Revisão independente do IMP-056 (só leitura + sandbox) | Revisor (haiku, esforço baixo) | aa22815dce074a18a | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 18:17; timebox 15 min |
 
 ### Log de iterações
 
@@ -1127,3 +1130,22 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-18 17:19 | APPROVED → IN_PROGRESS | coordenadora (S01) | a65f6328fb603e8c5 |
 | 2026-12-18 17:25 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | executor PARCIAL (timebox): 4 itens no código, typecheck/build 0, smoke 62 passed; teste no sandbox não feito → incluído na revisão; diff conferido (10 + 24 linhas) |
 | 2026-12-18 17:26 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01e: PASS 1–4 + teste prático (upload 204 com tamanhos iguais, posição 1→2, skip repetido sem contar em dobro, edição externa invalida o cache); 413 só por leitura; ressalvas remotas (mesmo mtime+size; concorrência) aceitas |
+
+#### IMP-056 - Serializar por sessão as operações da importação (conselheiro CONS-S01)
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `server/import-stream.ts` (`markImported`, `.tmp` único por sessão), `server/index.ts` (rotas PUT files, GET next, POST confirm/skip)
+- **Executor:** general-purpose (haiku) · a181bba93adc7a2d4 · S01
+- **Revisor:** general-purpose (haiku) · aa22815dce074a18a · S01
+- **Autor:** conselheiro Codex (CONS-S01) → triagem da coordenadora
+- **Impacto:** duas requisições simultâneas na mesma sessão (duas abas, retentativa de rede, clique duplo antes do `busy` aplicar) podem disputar o `.tmp`/`rename` e perder uma marcação de isimported, ou `/next` entregar o mesmo CPF duas vezes; uploads simultâneos do mesmo tipo disputam o `.part`. A tela já desabilita botões enquanto `busy`, o que reduz mas não elimina o risco. Também lembrado: CSV com campo multilinha entre aspas não é suportado (limitação conhecida do D5) e o custo por CPF segue proporcional ao arquivo.
+- **Critérios de aceitação (proposta):** (1) fila/mutex em memória por sessão (encadeamento de promessas por diretório) envolvendo confirm, skip, next e upload; (2) teste com dois confirm/skip simultâneos → as duas linhas marcadas, nenhum `.tmp` sobrando; (3) suíte smoke sem regressão.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-18 18:12 | → IDENTIFIED | coordenadora (S01) | parecer do conselheiro CONS-S01 (Codex): "não encerrar ainda; exigir verificação/correção de concorrência" |
+| 2026-12-18 18:14 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário: "Pode corrigir o IMP-056" |
+| 2026-12-18 18:14 | APPROVED → IN_PROGRESS | coordenadora (S01) | a181bba93adc7a2d4 |
+| 2026-12-18 18:17 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | executor ENTREGUE: withImportLock em next/confirm/skip/PUT; typecheck/build 0, smoke 62 passed, 3 pares de skip paralelos marcados, sem .tmp; diff conferido (só server/index.ts, import-stream.ts intacto). Ressalva: executor rodou `git status` (só leitura) contra a regra |
+| 2026-12-18 18:22 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01f: itens 1, 2 e 4 PASS; 3 PASS com ressalva média (cliente que desiste na fila deixaria o PUT preso) → guarda de 1 linha aplicada pela coordenadora no início da operação; typecheck/build 0; smoke 62 passed; SHA do banco OK. Baixas aceitas: upload lento segura a fila da sessão (desenho); confirm gravado com markImported falhando devolve 500 (pré-existente) |

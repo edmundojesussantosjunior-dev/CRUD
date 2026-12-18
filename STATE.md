@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas (Ledger completo, typechec
 
 ## Próxima ação
 
-Repetir o teste de subagente com modelo gratuito (cota renova amanhã). Sem findings abertos além de IMP-002/017 (adiados). Teste 12 da suíte oscilou uma vez (61/62; passou 3/3 na repetição): observar.
+Amanhã: repetir o teste de subagente com modelo gratuito (cota renova). Sem findings abertos além de IMP-002/017 (adiados).
 
 ## Em andamento (pode estar incompleto)
 

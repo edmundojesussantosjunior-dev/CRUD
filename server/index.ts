@@ -1440,6 +1440,22 @@ function parseLineNumber(raw: unknown): number {
   return raw;
 }
 
+// IMP-056: fila em memória por sessão; operações da mesma sessão rodam em série, sessões diferentes em paralelo.
+const importQueues = new Map<string, Promise<unknown>>();
+function withImportLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = importQueues.get(sessionId) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  importQueues.set(sessionId, tail);
+  void tail.then(() => {
+    if (importQueues.get(sessionId) === tail) importQueues.delete(sessionId);
+  });
+  return run;
+}
+
 // POST /api/import/sessions -> cria a pasta da sessão
 app.post("/api/import/sessions", async (_req, res) => {
   try {
@@ -1455,135 +1471,148 @@ app.post("/api/import/sessions", async (_req, res) => {
 
 // PUT /api/import/sessions/:id/files/:kind -> corpo cru (CSV) gravado em <kind>.csv
 app.put("/api/import/sessions/:id/files/:kind", (req, res) => {
-  try {
-    const dir = importSessionDir(req.params.id);
-    const kind = req.params.kind;
-    if (!(IMPORT_KINDS as readonly string[]).includes(kind)) throw new HttpError(400, "Tipo de arquivo inválido.");
-    const finalPath = path.join(dir, `${kind}.csv`);
-    const partPath = `${finalPath}.part`;
-    const MAX_BYTES = 200 * 1024 * 1024;
-    const ws = fs.createWriteStream(partPath);
-    let received = 0;
-    let responded = false;
-    const cleanup = () => {
-      ws.destroy();
-      fs.rm(partPath, { force: true }, () => {});
-    };
-    const fail = (err: HttpError) => {
-      if (responded) return;
-      responded = true;
-      cleanup();
-      sendError(res, err);
-    };
-    const internalError = () => {
-      fail(new HttpError(500, "Não foi possível gravar o arquivo."));
-      req.unpipe(ws);
-      req.resume();
-    };
-    // Cliente desconectou ou upload interrompido: descarta o .part, nada é promovido.
-    res.on("close", () => {
-      if (!responded) {
+  // A operação segura a fila até o upload terminar (204) ou falhar.
+  void withImportLock(req.params.id, () => new Promise<void>((resolve) => {
+    res.once("finish", () => resolve());
+    res.once("close", () => resolve());
+    // Cliente desistiu enquanto esperava na fila: o close já passou, então libera agora.
+    if (res.writableEnded || res.destroyed || req.destroyed) { resolve(); return; }
+    try {
+      const dir = importSessionDir(req.params.id);
+      const kind = req.params.kind;
+      if (!(IMPORT_KINDS as readonly string[]).includes(kind)) throw new HttpError(400, "Tipo de arquivo inválido.");
+      const finalPath = path.join(dir, `${kind}.csv`);
+      const partPath = `${finalPath}.part`;
+      const MAX_BYTES = 200 * 1024 * 1024;
+      const ws = fs.createWriteStream(partPath);
+      let received = 0;
+      let responded = false;
+      const cleanup = () => {
+        ws.destroy();
+        fs.rm(partPath, { force: true }, () => {});
+      };
+      const fail = (err: HttpError) => {
+        if (responded) return;
         responded = true;
         cleanup();
-      }
-    });
-    req.on("aborted", () => {
-      if (!responded) {
-        responded = true;
-        cleanup();
-      }
-    });
-    req.on("error", internalError);
-    ws.on("error", internalError);
-    req.on("data", (chunk: Buffer) => {
-      if (responded) return;
-      received += chunk.length;
-      if (received > MAX_BYTES) {
-        // Para de gravar, responde 413 e drena o restante para o cliente receber a resposta (sem ECONNRESET).
-        res.setHeader("Connection", "close");
+        sendError(res, err);
+      };
+      const internalError = () => {
+        fail(new HttpError(500, "Não foi possível gravar o arquivo."));
         req.unpipe(ws);
-        fail(new HttpError(413, "Arquivo acima do limite de 200 MB."));
         req.resume();
-        return;
-      }
-      if (!ws.write(chunk)) {
-        req.pause();
-        ws.once("drain", () => req.resume());
-      }
-    });
-    req.on("end", () => {
-      if (!responded) ws.end();
-    });
-    // Rename só após 'close' (fd fechado); no Windows, rename com fd aberto falha com EPERM/EBUSY.
-    let finished = false;
-    ws.on("finish", () => {
-      finished = true;
-    });
-    ws.on("close", () => {
-      if (responded || !finished) return;
-      responded = true;
-      fs.rename(partPath, finalPath, (err) => {
-        if (err) {
-          fs.rm(partPath, { force: true }, () => {});
-          sendError(res, new HttpError(500, "Não foi possível gravar o arquivo."));
+      };
+      // Cliente desconectou ou upload interrompido: descarta o .part, nada é promovido.
+      res.on("close", () => {
+        if (!responded) {
+          responded = true;
+          cleanup();
+        }
+      });
+      req.on("aborted", () => {
+        if (!responded) {
+          responded = true;
+          cleanup();
+        }
+      });
+      req.on("error", internalError);
+      ws.on("error", internalError);
+      req.on("data", (chunk: Buffer) => {
+        if (responded) return;
+        received += chunk.length;
+        if (received > MAX_BYTES) {
+          // Para de gravar, responde 413 e drena o restante para o cliente receber a resposta (sem ECONNRESET).
+          res.setHeader("Connection", "close");
+          req.unpipe(ws);
+          fail(new HttpError(413, "Arquivo acima do limite de 200 MB."));
+          req.resume();
           return;
         }
-        res.status(204).end();
+        if (!ws.write(chunk)) {
+          req.pause();
+          ws.once("drain", () => req.resume());
+        }
       });
-    });
-  } catch (err) {
-    sendError(res, err);
-  }
+      req.on("end", () => {
+        if (!responded) ws.end();
+      });
+      // Rename só após 'close' (fd fechado); no Windows, rename com fd aberto falha com EPERM/EBUSY.
+      let finished = false;
+      ws.on("finish", () => {
+        finished = true;
+      });
+      ws.on("close", () => {
+        if (responded || !finished) return;
+        responded = true;
+        fs.rename(partPath, finalPath, (err) => {
+          if (err) {
+            fs.rm(partPath, { force: true }, () => {});
+            sendError(res, new HttpError(500, "Não foi possível gravar o arquivo."));
+            return;
+          }
+          res.status(204).end();
+        });
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  }));
 });
 
 // GET /api/import/sessions/:id/next -> próximo registro com IsImported vazio/0
-app.get("/api/import/sessions/:id/next", async (req, res) => {
-  try {
-    const dir = importSessionDir(req.params.id);
-    if (!fs.existsSync(path.join(dir, "pessoas.csv"))) throw new HttpError(400, "Envie o arquivo de pessoas antes.");
-    const record = await nextPending(dir);
-    res.json(record ? { done: false, record } : { done: true });
-  } catch (err) {
-    sendError(res, err);
-  }
+app.get("/api/import/sessions/:id/next", (req, res) => {
+  void withImportLock(req.params.id, async () => {
+    try {
+      const dir = importSessionDir(req.params.id);
+      if (!fs.existsSync(path.join(dir, "pessoas.csv"))) throw new HttpError(400, "Envie o arquivo de pessoas antes.");
+      const record = await nextPending(dir);
+      res.json(record ? { done: false, record } : { done: true });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
 });
 
 // POST /api/import/sessions/:id/confirm -> grava a pessoa como pendente de conferência
-app.post("/api/import/sessions/:id/confirm", async (req, res) => {
-  try {
-    const dir = importSessionDir(req.params.id);
-    const lineNumber = parseLineNumber(req.body?.lineNumber);
-    const canonical = parsePersonPayload(req.body?.person);
-    const operationId = randomUUID();
-    const createdAt = new Date().toISOString().replace("T", " ").substring(0, 19);
-    const personId = withTransaction(() => {
-      checkCpfUnique(canonical.cpfDigits);
-      const info = db
-        .prepare(`INSERT INTO Persons (Name, Cpf, BirthDate, AdditionalInfo, IsDeleted, ImportedPending, ImportedAt) VALUES (?, ?, ?, ?, 0, 1, ?)`)
-        .run(canonical.name, canonical.cpfDigits, canonical.birthDate, canonical.additionalInfo, createdAt);
-      const id = Number(info.lastInsertRowid);
-      applyPersonPayload(id, canonical, operationId, createdAt, true);
-      for (const c of canonical.contacts) insertContact(id, c, operationId, createdAt);
-      for (const a of canonical.addresses) insertAddress(id, a, operationId, createdAt);
-      return id;
-    });
-    await markImported(dir, lineNumber, 1);
-    res.status(201).json({ personId });
-  } catch (err) {
-    sendError(res, err);
-  }
+app.post("/api/import/sessions/:id/confirm", (req, res) => {
+  void withImportLock(req.params.id, async () => {
+    try {
+      const dir = importSessionDir(req.params.id);
+      const lineNumber = parseLineNumber(req.body?.lineNumber);
+      const canonical = parsePersonPayload(req.body?.person);
+      const operationId = randomUUID();
+      const createdAt = new Date().toISOString().replace("T", " ").substring(0, 19);
+      const personId = withTransaction(() => {
+        checkCpfUnique(canonical.cpfDigits);
+        const info = db
+          .prepare(`INSERT INTO Persons (Name, Cpf, BirthDate, AdditionalInfo, IsDeleted, ImportedPending, ImportedAt) VALUES (?, ?, ?, ?, 0, 1, ?)`)
+          .run(canonical.name, canonical.cpfDigits, canonical.birthDate, canonical.additionalInfo, createdAt);
+        const id = Number(info.lastInsertRowid);
+        applyPersonPayload(id, canonical, operationId, createdAt, true);
+        for (const c of canonical.contacts) insertContact(id, c, operationId, createdAt);
+        for (const a of canonical.addresses) insertAddress(id, a, operationId, createdAt);
+        return id;
+      });
+      await markImported(dir, lineNumber, 1);
+      res.status(201).json({ personId });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
 });
 
 // POST /api/import/sessions/:id/skip -> marca o registro como ignorado (IsImported=2)
-app.post("/api/import/sessions/:id/skip", async (req, res) => {
-  try {
-    const dir = importSessionDir(req.params.id);
-    const lineNumber = parseLineNumber(req.body?.lineNumber);
-    await markImported(dir, lineNumber, 2);
-    res.status(204).end();
-  } catch (err) {
-    sendError(res, err);
-  }
+app.post("/api/import/sessions/:id/skip", (req, res) => {
+  void withImportLock(req.params.id, async () => {
+    try {
+      const dir = importSessionDir(req.params.id);
+      const lineNumber = parseLineNumber(req.body?.lineNumber);
+      await markImported(dir, lineNumber, 2);
+      res.status(204).end();
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
 });
 
 // JSON parse errors -> 400 {message}
