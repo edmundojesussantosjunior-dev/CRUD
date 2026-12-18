@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-18 17:36
+- **Atualizado em:** 2026-12-18 17:37
 - **Sessão:** S01
 - **Modo:** MULTIAGENTE
 - **Estado:** EXECUTANDO
@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas (Ledger completo, typechec
 
 ## Próxima ação
 
-Nenhuma pendência desta sessão. Remoções ficaram recuperáveis em `backups/`. Nada commitado (usuário: ainda não).
+Nenhuma pendência desta sessão. Commit 00d2ebd na branch `recuperacao-importacao-por-cpf` (não enviada ao remoto; master intacta). Arquivos soltos na raiz (CSVs, logs, scripts antigos) ficaram fora do commit.
 
 ## Em andamento (pode estar incompleto)
 

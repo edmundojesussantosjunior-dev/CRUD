@@ -855,6 +855,8 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - 2026-12-18 17:36 — A pedido do usuário, 16 sobras antigas de `tests/smoke/` (*.tmp, fix*.cjs/ps1, imports.ts, test21_*.ts; nenhuma referenciada) movidas para `backups/smoke-sobras-20261218/`. Suíte: 62 testes listados; typecheck 0.
 
+- 2026-12-18 17:37 — A pedido do usuário: commit 00d2ebd na branch nova `recuperacao-importacao-por-cpf` (21 arquivos: código, testes, kit e STATE/PLAN/Ledger). Fora do commit: CSVs, logs, scripts soltos, importacoes/, .checkpoint/, backups/ (ignorado). Sem push.
+
 ### Perguntas ao usuário
 
 | Data | Pergunta | Resposta |
