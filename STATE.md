@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-18 17:37
+- **Atualizado em:** 2026-12-18 18:10
 - **Sessão:** S01
 - **Modo:** MULTIAGENTE
 - **Estado:** EXECUTANDO
@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas (Ledger completo, typechec
 
 ## Próxima ação
 
-Nenhuma pendência desta sessão. Commit 00d2ebd na branch `recuperacao-importacao-por-cpf` (não enviada ao remoto; master intacta). Arquivos soltos na raiz (CSVs, logs, scripts antigos) ficaram fora do commit.
+Repetir o teste de subagente com modelo gratuito (cota renova amanhã). Sem findings abertos além de IMP-002/017 (adiados). Teste 12 da suíte oscilou uma vez (61/62; passou 3/3 na repetição): observar.
 
 ## Em andamento (pode estar incompleto)
 

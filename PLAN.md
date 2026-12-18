@@ -145,3 +145,10 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - Feito e verificado (revisão independente): importação por CPF por stream (IMP-042, contrato D5/D6), seções de aniversários (IMP-045) e anexos (IMP-046), correções IMP-043, 047–050, 052, 053; C1 e C2 ATENDIDO; suíte 62/62; base de stress: servidor ~93 MB, ~350 ms por registro.
 - Decidido: D5 (fluxo por CPF), D6 (contrato HTTP), D7 (manter pastas de sessão), D4 (sobras de teste excluídas, backup em `backups/`). IMP-044 (lote) e IMP-051 (limpeza) rejeitados.
 - Pendente: IMP-054 (rename após 'finish' no Windows), IMP-055 (baixo); `adversarial_clean.ts` fora da suíte não atualizado; nada commitado.
+
+### 2026-12-18 18:10 — S01 (encerramento do dia)
+- Merge fast-forward da branch na `master` e push. IMP-018–025 reconciliados para VERIFIED (já executados e aprovados em 15/12). IMP-002/017 revistos: seguem adiados.
+- Raiz organizada: `dados-exemplo/` (CSVs; stress em `stress/`), `scripts/` (antigos em `antigos/`), `logs/antigos/`; `.gitignore` ampliado; teste de stress aponta para `dados-exemplo/stress/`.
+- Kit: checador só ignora célula inteira `<...>`; protocolo com snapshot antes de delegar, permissão negada não se repassa, teste não manda no requisito, reconciliação de status desatualizado.
+- Verificação: build 0; smoke 61/62 (teste 12 oscilou; repetido 3/3 passed); banco real com SHA intacto.
+- Pendente: teste com modelo gratuito amanhã; reenvio das skills em plugin é com o usuário.

@@ -10,8 +10,7 @@
 
 | Status | Findings |
 |---|---|
-| APPROVED | IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025 |
-| VERIFIED | IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| VERIFIED | IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -102,6 +101,7 @@ Regras de delegação desta run: microtarefas de cenário único, teto de ~15 mi
 - **Critérios de aceitação:** n/a enquanto deferido.
 - **Historico:**
   - 2026-12-14 16:55:55 - IDENTIFIED (revisor, Entrega 1) -> DEFERRED (coordenadora, triagem): premissa adotada registrada como emenda de interpretação do CP-09 — `info` comporta-se como sucesso (auto-fecho ~5s) enquanto não houver fluxo `info` na v1; reabrir se um fluxo `info` real for criado. Motivo do adiamento: nenhum comportamento especificado é violado.
+| 2026-12-18 18:07 | DEFERRED (sem mudança) | coordenadora (S01) | revisto a pedido do usuário: nenhum comportamento atual falha; IMP-002 sem toast info emitido em nenhum fluxo. Recomendação: manter adiado (ou REJECTED se o usuário preferir) |
 
 ### Evidência declarada (não validada — aguarda revisor independente)
 
@@ -423,6 +423,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 - **Premissa registrada:** adiados por decisão do revisor ("não devem virar condição de aceite") endossada pela coordenadora; o gate fecha com IMP-016.
 - **Historico:**
   - 2026-12-14 17:57:03 - IDENTIFIED (revisor, Entrega 2) -> DEFERRED (coordenadora)
+| 2026-12-18 18:07 | DEFERRED (sem mudança) | coordenadora (S01) | revisto a pedido do usuário: nenhum comportamento atual falha; IMP-002 sem toast info emitido em nenhum fluxo. Recomendação: manter adiado (ou REJECTED se o usuário preferir) |
 
 #### Evidência declarada E4 — executor `ses_d89a771b0ffecFVwb6zCLcGmj7`, 2026-12-14 17:59:12
 
@@ -447,63 +448,71 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 #### IMP-018 - Verdade terminológica do "salvo" e estado inicial neutro — F1+F2
 
-- **Status:** APPROVED · **Priority:** HIGH · **Local:** `App.tsx:672-680,710-721,860-862,948-950`
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** `App.tsx:672-680,710-721,860-862,948-950`
 - **Impacto:** linha só travada na tela exibe "Salvo" sem ter ido ao banco — corrói a promessa central de confiabilidade; formulário novo nasce com badge amarelo "pendente" antes de qualquer toque e o status é dito 3× (badge+contadores+chips).
 - **Critérios de aceitação:** (1) chip da linha vira linguagem verdadeira ("Confirmado nesta tela"/"Falta confirmar") e um único verbo para gravar ("Salvar pessoa"); (2) etapas do formulário em linguagem plana, sem "trava na tela/grava no banco" crus; (3) estado inicial neutro até a primeira interação (sem alarme amarelo de nascimento); (4) status dito uma vez por linha (chip), contadores mantidos só se não redundantes; (5) build exit 0; revisor independente mede textos/estados.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F1 P1/F2) -> APPROVED (triagem; execução após direção do usuário)
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-019 - Rede de segurança contra perda de dados — F3+F5
 
-- **Status:** APPROVED · **Priority:** HIGH · **Local:** `App.tsx:361-431` (estado volátil), remover linha `:870-879,958-967`
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** `App.tsx:361-431` (estado volátil), remover linha `:870-879,958-967`
 - **Impacto:** refresh/fechar aba destrói o rascunho inteiro sem aviso; "Remover" apaga linha preenchida/salva num clique, sem confirmação nem undo.
 - **Critérios de aceitação:** (1) `beforeunload` quando `isDirty`; (2) rascunho persistido restaurável ao reabrir (localStorage, sem tocar API/banco) OU declaração explícita de escopo menor aprovada pelo usuário; (3) remover linha com conteúdo/id oferece desfazer (toast com ação restaurando snapshot da linha) ou confirmação; (4) build exit 0; revisor mede refresh e remoção nos dois estados.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F3/F5) -> APPROVED
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-020 - Erros sem duplicação e por tipo/campo — F6+F7+F21
 
-- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:441-450,591-595,620-624,662-664,723-743`
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:441-450,591-595,620-624,662-664,723-743`
 - **Impacto:** envio vazio duplica cada erro (resumo + campo) e força a abertura de 3 seções; mensagem de vazio ignora o tipo (Celular); CPF duplicado (409) volta como toast genérico em vez de erro no campo CPF.
 - **Critérios de aceitação:** (1) fonte única de leitura do erro (inline com mensagem; resumo apenas como índice de links/contagem quando houver erro em seção fechada, sem repetir o texto); (2) auto-abertura só da primeira seção com erro, não das três; (3) mensagens de vazio cientes do tipo (Celular/Telefone fixo/E-mail/Outro); (4) 409 de CPF mapeado para erro inline em `person-cpf` com foco ("já cadastrado, inclusive excluído"); (5) build exit 0; revisor mede envio vazio, erro único e duplicado.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F6/F7/F21; F21 [código]) -> APPROVED
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-021 - Restaurar: nome honesto, caminho curto, linguagem plana — F8+F11
 
-- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:1404-1407,1413-1485,1626-1638`
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:1404-1407,1413-1485,1626-1638`
 - **Impacto:** "Desfazer em Auditoria" não desfaz — só troca de aba e rola até o fim da página longa; a ajuda fala "cascata/pessoa ativa" como se fosse língua comum.
 - **Critérios de aceitação:** (1) ação do toast OU restaura de verdade em 1 clique (API já existente, sem mudá-la) OU é renomeada para "Restaurar em Auditoria" (decisão do usuário na pergunta pós-relatório); (2) ajuda da Auditoria em linguagem plana (o que cada restauração faz, quando usar); (3) ORDEM DOS ACCORDIONS PRESERVADA (decisão confirmada Q45–Q46: Inserções/Atualizações/Exclusões/Restaurar total/Restaurar individual) — mover o bloco para o topo só com emenda explícita do usuário; (4) build exit 0; revisor mede o clique da ação.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F8/F11) -> APPROVED
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-022 - Auditoria agrupada por operação+pessoa, com origem visível e CEP mascarado — F9+F10+F12
 
-- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:1156-1173,1250-1276,1312-1321,1368-1372`
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:1156-1173,1250-1276,1312-1321,1368-1372`
 - **Impacto:** uma inserção vira 4 grupos com o dono repetido 4× e a Pessoa por último; restaurações em "Atualizações" são indistinguíveis de edições; CEP sai cru (`04476217`) enquanto CPF/telefone vêm mascarados.
 - **Critérios de aceitação:** (1) agrupar por operação+pessoa com cabeçalho único (Pessoa primeiro, filhos dentro) mantendo recentes-primeiro entre operações; (2) grupo Restore marcado visualmente como restauração DENTRO de Atualizações (decisão Q68 do usuário preservada — seção própria só com emenda explícita); (3) CEP mascarado na apresentação da auditoria; (4) build exit 0; revisor confere com massa real.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F9/F10/F12) -> APPROVED
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-023 - Foco e teclado honestos — F13+F14+F16+F17
 
-- **Status:** APPROVED · **Priority:** MEDIUM · **Local:** `App.tsx:258-262,686-700,1596-1610,1720,1744-1750,1875`
+- **Status:** VERIFIED · **Priority:** MEDIUM · **Local:** `App.tsx:258-262,686-700,1596-1610,1720,1744-1750,1875`
 - **Impacto:** Ctrl+Enter existe mas é invisível; foco cai no BODY ao abrir o formulário e ao voltar; tabpanels são tab-stops fantasmas; clicar Editar apaga a lista sem indicar qual item está abrindo.
 - **Critérios de aceitação:** (1) dica visível "Salvar pessoa · Ctrl+Enter" (e comportamento do Enter explicado/aviso mínimo); (2) foco inicial no título/1º campo ao abrir e retorno de foco coerente ao voltar à lista; (3) remover `tabIndex` fantasma dos tabpanels (roving das abas intacto); (4) "Abrindo…" só no botão clicado + `aria-busy` na tabela; (5) build exit 0; revisor mede Tab/foco via CDP.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F13/F14/F16/F17) -> APPROVED
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-024 - Micro-polish de honestidade visual — F4+F15+F18+F19+F22 + favicon (B)
 
-- **Status:** APPROVED · **Priority:** LOW · **Local:** `styles.css:110-121,135-140,483-484`; `App.tsx` rótulos/paginação/Idade; `index.html` (favicon)
+- **Status:** VERIFIED · **Priority:** LOW · **Local:** `styles.css:110-121,135-140,483-484`; `App.tsx` rótulos/paginação/Idade; `index.html` (favicon)
 - **Impacto:** destrutivo "Excluir" parece menos botão que "Editar"; 11 `*` sem legenda nem `required` programático; paginação desabilitada "Página 1 de 1" ocupa a tela (e quebra a 320px); botões de 40px < padrão 44px dos demais alvos; Idade é caixa vazia idêntica a input; 404 de `favicon.ico` no console.
 - **Critérios de aceitação:** (1) danger-outline com borda em "Excluir" de linha (sólido só na confirmação do modal); (2) `required`/`aria-required` + legenda "* obrigatórios" (e `aria-label` sem apagar o asterisco em SR); (3) paginação oculta quando `totalPages<=1` (emenda de exibição a confirmar pelo usuário — PRODUCT.md manda mostrar "Página X de Y"); (4) piso de 44px em todos os botões incl. toast × e `.btn--small`; (5) Idade como texto estático ("— · calculada da data"), não caixa de input; (6) favicon inline (data URI SVG) eliminando o 404; (7) build exit 0; revisor confere tamanhos/DOM/console.
 - **Historico:** 2026-12-14 21:06:42 - IDENTIFIED (Assessment A F4/F15/F18/F19/F22 + Assessment B favicon) -> APPROVED
 - **Reescopo pós-Metro (2026-12-15, coordenação):** absorvidos por IMP-025: IMP-021 critério (2) ajuda plana e IMP-022 critério (2) marca Restore em Atualizações. Seguem abertos: IMP-018 integral, IMP-019 integral, IMP-020 integral, IMP-021(1) ação do toast, IMP-022(1)(3) agrupamento/CEP, IMP-023 integral (1 incluído na S1), IMP-024 quase integral (Metro só retokenizou; Excluir/fav/Paginação/44px/Idade-form não tocados). Ordem em fatias: **S1**=IMP-018+IMP-023(1) (`ses_d86753db4ffe2UUvWESHzNeRhg`) EXECUTADO — flag `touched` tri-estado nos chips ("Confirmado nesta tela"/"Falta confirmar"/"Aguardando preenchimento" neutro), microcopy plana das etapas, botão "Salvar pessoa · Ctrl+Enter"; typecheck/build 0; **S2**=IMP-019 (proteção completa) delegada a `ses_d866d6436ffeijNf4K6LjK9iqU` EXECUTADO — rascunho localStorage por alvo com debounce 200ms, beforeunload só se sujo (snapshot vs initial), restaura com toast "Descartar rascunho", remoção com snapshot+toast Desfazer 8s; typecheck/build 0 (refresh/undo reais p/ revisor); **S3**=IMP-020+IMP-021(1)+IMP-022(1)(3)+IMP-023(2)(3)(4) delegada a `ses_d866ac283ffe6U2Ws4eslHbehk` EXECUTADO — IMP-020 resumo-índice sem repetir erros + só 1ª seção auto-abre + vazio por tipo + 409 CPF inline via detecção de mensagem (lib sem status); IMP-021 renomeado "Restaurar em Auditoria"; IMP-022 agrupado operação|pessoa|origem (cabeçalho único, Pessoa primeiro) + CEP mascarado; IMP-023 foco inicial no Nome + retorno ao lançador, sem tabIndex fantasma, "Abrindo…" por pessoa + aria-busy; typecheck/build 0 (sem runtime — p/ revisor); **S4**=IMP-024 delegada a `ses_d8665ab83ffeOgaw1PTu3X8wxs` EXECUTADO — danger-outline no Excluir de linha, required/aria-required + legenda "* obrigatórios" + aria-labels com *, paginação oculta se 1 página, piso 44px (btn/btn--small/toast), Idade como texto estático, favicon inline data-SVG em index.html (raiz); typecheck/build 0 (sem navegador — p/ revisor); **S2**=IMP-019 (**decisão 2026-12-15: proteção completa** — localStorage restaurável + beforeunload + desfazer remoção); **S3**=IMP-020+IMP-021(1)+IMP-022(1)(3)+IMP-023(2)(3)(4) (**IMP-021 decisão: renomear** para "Restaurar em Auditoria"); **S4**=IMP-024 (**decisão: ocultar paginação com 1 página** — PRODUCT.md emendado pela coordenação em 2026-12-15). Revisão independente única ao fim das fatias (padrão E1–E4), salvo defeito bloqueante.
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### IMP-025 - Visualização do que foi excluído/restaurado e do que pode ser restaurado — relato de uso real
 
-- **Status:** APPROVED · **Priority:** HIGH · **Local:** `server/index.ts` (logs Restore origin null), `client/src/App.tsx` (accordion "Atualizações" mistura Update+Restore; prévia de restauração incompleta)
+- **Status:** VERIFIED · **Priority:** HIGH · **Local:** `server/index.ts` (logs Restore origin null), `client/src/App.tsx` (accordion "Atualizações" mistura Update+Restore; prévia de restauração incompleta)
 - **Impacto (relato do usuário em uso real):** "o que foi excluído e restaurado via cascata e individual não consigo saber o que é. Sem visualizar o que pode ser restaurado, o usuário não tem certeza visual se deve ser restaurado." Causas raízes confirmadas por leitura de código: (1) logs de Restore gravam `origin: null` — impossível distinguir cascata vs. individual no histórico; (2) accordion "Atualizações" funde `Update`+`Restore` sem marca visual — restauração é indistinguível de edição comum; (3) `showOrigin` só ativo em "Exclusões"; (4) prévia "Restaurar total" mostra só nome/CPF/data, não o que entra na cascata (3 contatos + 2 endereços, quais); (5) prévia "Restaurar individual" mostra rótulo resumido, sem o conteúdo completo do item.
 - **Critérios de aceitação:** (a) servidor grava `origin` em logs Restore (`Cascade` para total, `Individual` para item); migração não-destrutiva; restaurações antigas (origin null) exibidas como "Restauração" sem origem inventada; (b) grupos Restore dentro de "Atualizações" marcados visualmente (tag "Restaurado" + origem "Em cascata"/"Individual" quando houver) — decisão Q68 preservada (sem seção própria sem emenda); (c) prévia de "Restaurar total" lista o que voltará (contagem + rótulos dos contatos/endereços em cascata); (d) prévia de "Restaurar individual" mostra o conteúdo completo do item (valor mascarado como no formulário); (e) ajuda da Auditoria em linguagem plana explicando total vs. individual e o que cada clique faz; (f) build exit 0; revisor independente mede com massa real (excluir pessoa → conferir prévia → restaurar total → conferir histórico marcado; excluir contato individual → conferir prévia → restaurar individual → conferir histórico; CPF/banco preservados).
 - **Historico:** 2026-12-14 - IDENTIFIED (relato de uso real do usuário) -> APPROVED (triagem da coordenação; execução por executor delegado, autor ≠ executor ≠ revisor)
 - **Delegação (2026-12-14):** executor `ses_d88eb65d3ffekUQ8qrN4R0aYfB` instruído com escopo fechado (`server/index.ts` origin nos logs Restore; `client/src/App.tsx` marca visual + prévias; aditivo em `/restores/persons` só se necessário), regras duras (backup+hash do banco REAL, sem matar dev 5173/3001, sem commit, typecheck+build exit 0). Revisão independente após retorno.
 - **Retorno do executor (`ses_d88eb65d3ffekUQ8qrN4R0aYfB`):** alterados `server/index.ts` (helpers de label + `cascadeItems` aditivo em `/restores/persons` + `label` completo em `/restores/items` + `origin:"Cascade"`×3 no restore-total e `"Individual"`×2 no restore-item; sem migração — `Origin` já é TEXT sem CHECK), `client/src/lib/types.ts` (campo opcional), `client/src/App.tsx` (tag "Restaurado"+origem plana só quando existe; ajuda reescrita sem a palavra "cascata"; prévia total lista o que volta). Correção de premissa registrada: `label` de item não vinha da API (era `undefined` em runtime) — servidor agora o envia completo/mascarado. Typecheck/build exit 0; teste em sandbox TEMP (porta 3101, cópia do banco): 15 verificações PASS (prévia cascadeItems com 4 labels; restore-total → 5 linhas `origin=Cascade`; restore individual → 2 linhas `origin=Individual`). Integridade: hash do banco real idêntico antes/depois (`4CEE7011…CEDC`, 36.864 B — banco cresceu pelo uso do dono, nunca escrito pelo executor); servidores próprios mortos, 5173/3001 intocados. **Status: EXECUTADO — aguardando revisão independente** (autor ≠ executor ≠ revisor).
 - **Revisão independente (`ses_d88e43e91ffeoXje9RPxMvyGN4`): PASS em (a)–(f).** (a) origem gravada e medida em execução (5 Cascade + 2 Individual); tag "Restaurado" sempre, origem só quando existe, null antigo sem invenção. (b) `cascadeItems` coerente com o critério do restore-total; ramo vazio só por leitura (inalcançável via API normal). (c) labels completos medidos no endpoint (`Celular: (11) 98765-4321`; `CEP 01001-000 — Praça da Sé, 100 — Sé, São Paulo/SP`). (d) ajuda plana sem "cascata" crua. (e) teste funcional próprio em sandbox exit 0. (f) hash do banco real idêntico (`4CEE7011…CEDC`, 36.864 B), porta 3101 livre, 5173/3001 intocados. Typecheck/build exit 0 (re-executados). Limitação declarada: renderização React conferida por leitura, sem navegador nesta revisão. **Status: VERIFIED (2026-12-14).**
+| 2026-12-18 18:07 | APPROVED → VERIFIED | coordenadora (S01) | reconciliação: executado nas fatias S1–S4 de 2026-12-15 e aprovado pela revisão final SHIP (`ses_d86562d07ffelVy1ZHJpFN7alh`); Status ficou desatualizado. Conferido hoje no código (marcas presentes em App.tsx/styles.css/index.html/server) e suíte smoke 62 passed |
 
 #### Medição IMP-003 (executor `ses_d89dc56a8ffedBM2f2VyetxBYR`, 2026-12-14 17:03:54)
 

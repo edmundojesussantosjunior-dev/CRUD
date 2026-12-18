@@ -9,3 +9,8 @@ backups/
 test-results/
 playwright-report/
 .DS_Store
+importacoes/
+logs/
+dados-exemplo/stress/
+.checkpoint/
+scripts/antigos/

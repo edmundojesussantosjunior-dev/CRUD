@@ -39,6 +39,7 @@ Uma sessão nova não tem memória da anterior. Tudo o que importa precisa estar
 | `REVIEW_PENDING` sem revisão | Continua `REVIEW_PENDING`. Delegue a revisão a uma instância nova. A evidência declarada pode estar desatualizada, então o revisor confere o estado atual. |
 | Revisão em andamento sem relatório | Descarte. Dispare uma revisão nova com outra instância. |
 | Pergunta ao usuário sem resposta | Reapresente-a (uma pergunta só) antes de seguir com os itens que dependem dela. |
+| `APPROVED` (ou outro status) cujo bloco já registra execução e revisão `PASS` | Status desatualizado, não trabalho pendente. Confira no código que a mudança está lá e rode a verificação barata; se bater, reconcilie para `VERIFIED` com uma linha no Histórico citando a revisão original. Não reexecute. Se não bater, trate como `APPROVED` comum. |
 | Worktree com mudanças não integradas | Não apague nem integre às cegas. Registre em `STATE.md` → "Não confiar sem checar" e trate na revisão. |
 
 6. **Confirme a fase e a iteração** pelo Log de iterações e pelos status dos findings, e não só pelo que `STATE.md` diz.
@@ -70,6 +71,8 @@ Se o contexto for compactado ou resumido no meio da execução, trate isso como 
 5. **Nada vira `VERIFIED` sem `PASS` documentado** de um revisor independente.
 6. **Honestidade operacional.** Use apenas os mecanismos reais de delegação disponíveis. Não simule subagentes, resultados, testes ou evidências. Se não houver delegação disponível, registre a limitação, avise o usuário e **não** apresente autoavaliação como revisão independente.
 7. **O objetivo original não muda em silêncio.** Mudança de escopo, arquitetura, segurança ou custo exige autorização do usuário (§5.3).
+8. **Permissão negada não se repassa.** Se o harness ou o usuário negar uma ação a um subagente, a coordenadora não a delega a outra instância nem a executa por conta própria para contornar. Pergunte ao usuário e registre.
+9. **Teste não manda no requisito.** Se fazer um teste passar exige mudar o comportamento que o usuário pediu (as decisões em `PLAN.md` §3), o teste é que está errado ou desatualizado. Corrija o teste, ou pergunte ao usuário.
 
 ---
 
@@ -169,6 +172,7 @@ Subagentes podem travar ou rodar por horas sem entregar. Por isso, toda delegaç
    - inspecione o que ficou no disco (diff, worktree) e registre em `STATE.md` → "Não confiar sem checar";
    - **quebre** a micro-tarefa em partes menores em `PLAN.md` §4 (ex.: etapa 3 → 3a e 3b), usando o "O que falta" e a "Divisão sugerida" do relatório. Se for um finding, ele volta a `APPROVED` com uma linha no Histórico;
    - delegue cada parte a uma instância nova, com o aviso de retomada.
+   - exceção: se o código ficou pronto e só faltou a verificação (teste em sandbox, por exemplo), não quebre a tarefa. Mande o finding para `REVIEW_PENDING` e inclua a verificação que faltou no prompt do revisor.
 4. **Limite de quebras.** Se a mesma tarefa estourar o timebox depois de **duas quebras**, pare e pergunte ao usuário, listando o que foi tentado. Pode haver um bloqueio que não se resolve dividindo.
 
 Estados de uma atribuição: `ATRIBUÍDA` → `ENTREGUE` → `VERIFICADA`, ou `PARCIAL` / `ABORTADA` / `ÓRFÃ`, que levam a uma quebra ou reatribuição.
@@ -224,6 +228,7 @@ Para cada finding:
 2. Agrupe findings relacionados no mesmo executor quando isso não prejudicar a rastreabilidade; os IDs continuam individuais.
 3. O executor recebe: texto do finding, critérios, arquivos permitidos e limites. Devolve o relatório de Execução.
 4. A coordenadora move os findings para `REVIEW_PENDING` e registra a evidência **declarada** (ainda não validada).
+5. **Antes de cada delegação**, guarde uma cópia dos arquivos permitidos (snapshot fora do projeto). Quando o relatório voltar, compare o diff com o snapshot: só os arquivos permitidos mudaram, e o que mudou bate com o relatório. Um diff fora do escopo invalida a entrega.
 
 ### Fase E — Revisão independente
 

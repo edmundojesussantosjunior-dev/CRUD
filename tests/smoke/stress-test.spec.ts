@@ -6,9 +6,9 @@ test('importação com CSVs stress', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Importar', exact: true }).click();
 
-  await page.setInputFiles('input#import-pessoas-file', 'C:\\CRUD\\pessoas_stress.csv');
-  await page.setInputFiles('input#import-contatos-file', 'C:\\CRUD\\contatos_stress.csv');
-  await page.setInputFiles('input#import-enderecos-file', 'C:\\CRUD\\enderecos_stress.csv');
+  await page.setInputFiles('input#import-pessoas-file', 'dados-exemplo/stress/pessoas_stress.csv');
+  await page.setInputFiles('input#import-contatos-file', 'dados-exemplo/stress/contatos_stress.csv');
+  await page.setInputFiles('input#import-enderecos-file', 'dados-exemplo/stress/enderecos_stress.csv');
 
   await page.getByRole('button', { name: 'Iniciar importação' }).click();
   await expect(page.getByText(/Registro 1 de \d{6}/)).toBeVisible({ timeout: 30_000 });

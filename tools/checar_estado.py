@@ -95,7 +95,8 @@ def linhas_tabela(corpo):
         if not s.startswith("|") or re.match(r"^\|[\s\-:|]+\|$", s):
             continue
         cels = [c.strip() for c in s.strip("|").split("|")]
-        if any("<" in c and ">" in c for c in cels):
+        # Placeholder do template: uma célula inteira como "<data>". Código como `Pick<X>` não conta.
+        if any(re.fullmatch(r"<[^<>]+>", c) for c in cels):
             continue
         out.append(cels)
     return out
