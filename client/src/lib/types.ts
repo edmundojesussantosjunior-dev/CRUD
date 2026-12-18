@@ -122,6 +122,11 @@ export interface ImportPreviewResult {
   errors: ImportError[];
   warnings: ImportWarning[];
   counts: ImportCounts;
+  // NEW FIELDS ADDED FOR PER-CPF ERROR GROUPING
+  perRecordValid?: boolean;
+  perCPFErrors: Record<string, ImportError[]>;
+  perCPFWarnings: Record<string, ImportWarning[]>;
+  allCPFsValid: boolean;
 }
 export interface ImportConfirmResult {
   importedCount: number;
@@ -142,4 +147,29 @@ export interface PagedPersons {
   page: number;
   pageSize: number;
   items: PersonListItem[];
+}
+
+export interface BirthdayItem {
+  id: number;
+  name: string;
+  birthDate: string;
+  /** Próxima ocorrência do aniversário (YYYY-MM-DD). */
+  nextBirthday: string;
+  /** Idade que a pessoa completa nessa ocorrência. */
+  turningAge: number;
+  daysUntil: number;
+}
+
+export interface BirthdaysResponse {
+  days: number;
+  items: BirthdayItem[];
+}
+
+export interface AttachmentItem {
+  id: number;
+  personId: number;
+  fileName: string;
+  contentType: string | null;
+  sizeBytes: number;
+  createdAt: string;
 }

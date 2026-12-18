@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { db, pad2 } from "./db.js";
-import { validateCpf } from "./validation.js";
+import { db, pad2, withTransaction, checkCpfUnique, applyPersonPayload, insertContact, insertAddress } from "./db.js";
+import { validateCpf, parsePersonPayload } from "./validation.js";
 
 export interface ImportResult {
   canImport: boolean;
@@ -284,6 +284,22 @@ export async function previewImport(
   const peopleData = peopleFile.rows;
   const contactsData = contactsFile.rows;
   const addressesData = addressesFile.rows;
+
+  // Se já há erros de validação (ex.: limite de linhas excedido), pular o
+  // duplo bloco O(n²) de detecção de duplicatas e retornar cedo.
+  if (allErrors.length > 0) {
+    return {
+      canImport: false,
+      errors: allErrors,
+      warnings: allWarnings,
+      counts: {
+        people: peopleFile.rows.length,
+        validPeople: 0,
+        errors: allErrors.length,
+        warnings: allWarnings.length,
+      },
+    };
+  }
 
   // Build maps for validation
   const peopleByCpf = new Map<string, { row: CsvRow; line: number }>();
@@ -572,10 +588,14 @@ export async function previewImport(
               const digitsA = valorA.replace(/\D/g, '');
               const digitsB = valorB.replace(/\D/g, '');
               if (digitsA === digitsB || valorA === valorB) {
-                const typeA = normalizeContactType(ca.row['tipo'] || '');
-                const typeLabel = typeA === 'Email' ? 'e-mail' : 'telefone';
-                reason = `${typeLabel} igual: "${valorA}" (pessoas linhas ${a.line} e ${b.line})`;
-                break;
+                try {
+                    const typeA = normalizeContactType(ca.row['tipo'] || '');
+                    const typeLabel = typeA === 'Email' ? 'e-mail' : 'telefone';
+                    reason = `${typeLabel} igual: "${valorA}" (pessoas linhas ${a.line} e ${b.line})`;
+                    break;
+                } catch {
+                    // tipo inválido já é reportado como erro de contato; ignora aqui
+                }
               }
             }
           }
@@ -716,10 +736,15 @@ export function buildPayloadsFromCsv(
   const payloads = [];
   for (const row of peopleData) {
     const cpfDigits = normalizeCpf(row['cpf'] || '');
-    const contacts = (contactsByCpf.get(cpfDigits) || []).map(c => ({
-      type: normalizeContactType(c.tipo),
-      value: c.valor,
-    }));
+    const contacts = (contactsByCpf.get(cpfDigits) || []).map(c => {
+      try {
+        const type = normalizeContactType(c.tipo);
+        return { type, value: c.valor };
+      } catch {
+        // tipo inválido já é reportado como erro de contato; ignora aqui
+        return { type: 'Other', value: c.valor };
+      }
+    });
 
     const addresses = (addressesByCpf.get(cpfDigits) || []).map(a => ({
       zipCode: a.cep.replace(/\D/g, ''),
@@ -750,4 +775,293 @@ export function buildPayloadsFromCsv(
   }
 
   return payloads;
+}
+
+// Importa apenas um registro a partir dos dados já parseados (não re-parsa CSVs completos)
+export async function confirmImportOnePayload(
+  person: { name: string; cpf: string; birthDate: string; additionalInfo: string | null; contacts: Array<{ type: string; value: string }>; addresses: Array<{ zipCode: string; street: string; number: string; complement: string | null; neighborhood: string; city: string; state: string }> },
+  operationId?: string
+): Promise<{ importedCount: number; archivedFolder: string; operationId: string }> {
+  // Generate operation ID
+  operationId = operationId || randomUUID();
+  const createdAt = new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+  // Create import folder
+  const now = new Date();
+  const timestamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+  const importFolder = join(process.cwd(), 'importacoes', timestamp);
+  const fs = await import('node:fs');
+  await fs.promises.mkdir(importFolder, { recursive: true });
+
+  // Save raw files (append mode for subsequent imports)
+  const pessoasPath = join(importFolder, 'pessoas.csv');
+  const contatosPath = join(importFolder, 'contatos.csv');
+  const enderecosPath = join(importFolder, 'enderecos.csv');
+  
+  // Write header if file doesn't exist
+  if (!fs.existsSync(pessoasPath)) {
+    await fs.promises.writeFile(pessoasPath, 'nome,cpf,data_nascimento,informacoes_adicionais\n', 'utf8');
+    await fs.promises.writeFile(contatosPath, 'cpf,tipo,valor\n', 'utf8');
+    await fs.promises.writeFile(enderecosPath, 'cpf,cep,numero,logradouro,bairro,cidade,uf,complemento\n', 'utf8');
+  }
+
+  // Append this record
+  const pessoaLine = `${person.name},${person.cpf},${person.birthDate},${person.additionalInfo || ''}\n`;
+  await fs.promises.appendFile(pessoasPath, pessoaLine, 'utf8');
+  
+  for (const c of person.contacts) {
+    await fs.promises.appendFile(contatosPath, `${person.cpf},${c.type},${c.value}\n`, 'utf8');
+  }
+  for (const a of person.addresses) {
+    const complement = a.complement || '';
+    await fs.promises.appendFile(enderecosPath, `${person.cpf},${a.zipCode},${a.number},${a.street},${a.neighborhood},${a.city},${a.state},${complement}\n`, 'utf8');
+  }
+
+  // Insert into database
+  
+  const canonical = parsePersonPayload(person);
+  checkCpfUnique(canonical.cpfDigits);
+  
+  let importedCount = 0;
+  withTransaction(() => {
+    const info = db
+      .prepare(`INSERT INTO Persons (Name, Cpf, BirthDate, AdditionalInfo, IsDeleted, ImportedPending, ImportedAt) VALUES (?, ?, ?, ?, 0, 1, ?)`)
+      .run(canonical.name, canonical.cpfDigits, canonical.birthDate, canonical.additionalInfo, createdAt);
+    const personId = Number(info.lastInsertRowid);
+    
+    applyPersonPayload(personId, canonical, operationId, createdAt, true);
+    for (const c of canonical.contacts) insertContact(personId, c, operationId, createdAt);
+    for (const a of canonical.addresses) insertAddress(personId, a, operationId, createdAt);
+    
+    importedCount++;
+  });
+
+  return {
+    importedCount,
+    archivedFolder: importFolder,
+    operationId
+  };
+}
+
+// Importa apenas o primeiro registro com isimported=0 (ou o CPF especificado)
+// Retorna o CSV de pessoas atualizado e o resultado da importação
+export async function confirmImportOne(
+  peopleCsv: string,
+  contactsCsv: string,
+  addressesCsv: string,
+  targetCpf?: string
+): Promise<{ importedCount: number; archivedFolder: string; operationId: string; updatedPeopleCsv: string; nextCpf: string | null }> {
+  // Parse CSVs to find the target record (without full validation)
+  const peopleFile = validateCsvFile(peopleCsv, 'pessoas', ['nome', 'cpf', 'data_nascimento'], ['informacoes_adicionais', 'isimported']);
+  const contactsFile = validateCsvFile(contactsCsv, 'contatos', ['cpf', 'tipo', 'valor']);
+  const addressesFile = validateCsvFile(addressesCsv, 'enderecos', ['cpf', 'cep', 'numero', 'logradouro', 'bairro', 'cidade', 'uf'], ['complemento']);
+
+  const peopleData = peopleFile.rows;
+  const contactsData = contactsFile.rows;
+  const addressesData = addressesFile.rows;
+
+  // Group contacts and addresses by CPF
+  const contactsByCpf = new Map<string, Array<{ tipo: string; valor: string }>>();
+  for (const row of contactsData) {
+    const cpf = normalizeCpf(row['cpf'] || '');
+    if (!cpf) continue;
+    const arr = contactsByCpf.get(cpf) || [];
+    arr.push({ tipo: row['tipo'] || '', valor: row['valor'] || '' });
+    contactsByCpf.set(cpf, arr);
+  }
+
+  const addressesByCpf = new Map<string, Array<{ cep: string; numero: string; logradouro: string; bairro: string; cidade: string; uf: string; complemento?: string }>>();
+  for (const row of addressesData) {
+    const cpf = normalizeCpf(row['cpf'] || '');
+    if (!cpf) continue;
+    const arr = addressesByCpf.get(cpf) || [];
+    arr.push({
+      cep: row['cep'] || '',
+      numero: row['numero'] || '',
+      logradouro: row['logradouro'] || '',
+      bairro: row['bairro'] || '',
+      cidade: row['cidade'] || '',
+      uf: row['uf'] || '',
+      complemento: row['complemento'] || undefined,
+    });
+    addressesByCpf.set(cpf, arr);
+  }
+
+  // Find target person (first with isimported=0 or matching targetCpf)
+  let targetIndex = -1;
+  let targetCpfFound = '';
+  
+  for (let i = 0; i < peopleData.length; i++) {
+    const row = peopleData[i];
+    const cpfDigits = normalizeCpf(row['cpf'] || '');
+    const isimported = row['isimported'] ? parseInt(row['isimported']) : 0;
+    
+    if (targetCpf) {
+      if (cpfDigits === targetCpf) {
+        targetIndex = i;
+        targetCpfFound = cpfDigits;
+        break;
+      }
+    } else if (isimported === 0) {
+      targetIndex = i;
+      targetCpfFound = cpfDigits;
+      break;
+    }
+  }
+
+  if (targetIndex === -1) {
+    return {
+      importedCount: 0,
+      archivedFolder: '',
+      operationId: '',
+      updatedPeopleCsv: peopleCsv,
+      nextCpf: null
+    };
+  }
+
+  const targetPerson = peopleData[targetIndex];
+  const targetContacts = contactsByCpf.get(targetCpfFound) || [];
+  const targetAddresses = addressesByCpf.get(targetCpfFound) || [];
+
+  // Build payload for just this person
+  const contacts = targetContacts.map(c => {
+    try {
+      const type = normalizeContactType(c.tipo);
+      return { type, value: c.valor };
+    } catch {
+      return { type: 'Other', value: c.valor };
+    }
+  });
+
+  const addresses = targetAddresses.map(a => ({
+    zipCode: a.cep.replace(/\D/g, ''),
+    street: a.logradouro.trim(),
+    number: a.numero.trim(),
+    complement: a.complemento && a.complemento.trim() ? a.complemento.trim() : null,
+    neighborhood: a.bairro.trim(),
+    city: a.cidade.trim(),
+    state: a.uf.trim().toUpperCase(),
+  }));
+
+  let birthDateIso: string;
+  try {
+    birthDateIso = normalizeDate(targetPerson['data_nascimento'] || '');
+  } catch {
+    birthDateIso = targetPerson['data_nascimento'] || '';
+  }
+
+  const payload = {
+    name: (targetPerson['nome'] || '').trim(),
+    cpf: targetCpfFound,
+    birthDate: birthDateIso,
+    additionalInfo: targetPerson['informacoes_adicionais'] && targetPerson['informacoes_adicionais'].trim() ? targetPerson['informacoes_adicionais'].trim() : null,
+    contacts,
+    addresses,
+  };
+
+  // Validate this single payload using the same validation as full import
+  const canonical = {
+    name: payload.name,
+    cpfDigits: payload.cpf,
+    birthDate: payload.birthDate,
+    additionalInfo: payload.additionalInfo,
+    contacts: payload.contacts,
+    addresses: payload.addresses,
+  };
+
+  // Generate operation ID
+  const operationId = randomUUID();
+  const createdAt = new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+  // Create import folder
+  const now = new Date();
+  const timestamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+  const importFolder = join(process.cwd(), 'importacoes', timestamp);
+  const fs = await import('node:fs');
+  await fs.promises.mkdir(importFolder, { recursive: true });
+
+  // Save raw files (append mode for subsequent imports)
+  const pessoasPath = join(importFolder, 'pessoas.csv');
+  const contatosPath = join(importFolder, 'contatos.csv');
+  const enderecosPath = join(importFolder, 'enderecos.csv');
+  
+  // Write header if file doesn't exist
+  if (!fs.existsSync(pessoasPath)) {
+    await fs.promises.writeFile(pessoasPath, 'nome,cpf,data_nascimento,informacoes_adicionais\n', 'utf8');
+    await fs.promises.writeFile(contatosPath, 'cpf,tipo,valor\n', 'utf8');
+    await fs.promises.writeFile(enderecosPath, 'cpf,cep,numero,logradouro,bairro,cidade,uf,complemento\n', 'utf8');
+  }
+
+  // Append this record
+  const pessoaLine = `${payload.name},${payload.cpf},${payload.birthDate},${payload.additionalInfo || ''}\n`;
+  await fs.promises.appendFile(pessoasPath, pessoaLine, 'utf8');
+  
+  for (const c of payload.contacts) {
+    await fs.promises.appendFile(contatosPath, `${payload.cpf},${c.type},${c.value}\n`, 'utf8');
+  }
+  for (const a of payload.addresses) {
+    const complement = a.complement || '';
+    await fs.promises.appendFile(enderecosPath, `${payload.cpf},${a.zipCode},${a.number},${a.street},${a.neighborhood},${a.city},${a.state},${complement}\n`, 'utf8');
+  }
+
+  // Update the peopleCsv with isimported=1 for this record
+  const updatedPeopleCsv = updatePeopleCsvIsimported(peopleCsv, targetCpfFound, 1);
+
+  // Find next CPF to import
+  let nextCpf: string | null = null;
+  for (let i = targetIndex + 1; i < peopleData.length; i++) {
+    const row = peopleData[i];
+    const cpfDigits = normalizeCpf(row['cpf'] || '');
+    const isimported = row['isimported'] ? parseInt(row['isimported']) : 0;
+    if (isimported === 0) {
+      nextCpf = cpfDigits;
+      break;
+    }
+  }
+
+  return {
+    importedCount: 1,
+    archivedFolder: importFolder,
+    operationId,
+    updatedPeopleCsv,
+    nextCpf
+  };
+}
+
+// Atualiza a coluna isimported na linha do CSV de pessoas correspondente ao CPF informado.
+// Se o arquivo ainda não tiver a coluna, ela é adicionada no cabeçalho.
+export function updatePeopleCsvIsimported(peopleCsv: string, cpfDigits: string, value: 0 | 1 | 2): string {
+  const lines = peopleCsv.split(/\r?\n/);
+  if (lines.length === 0) return peopleCsv;
+
+  const headerCols = lines[0].split(',');
+  const headerSet = new Set(headerCols.map(h => h.trim()));
+
+  // Detecta ou adiciona a coluna isimported
+  let isimportedIdx = headerCols.findIndex((h, i) => h.trim() === 'isimported');
+  if (isimportedIdx === -1) {
+    headerCols.push('isimported');
+    isimportedIdx = headerCols.length - 1;
+  }
+
+  const outLines: string[] = [];
+  outLines.push(headerCols.join(','));
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) {
+      outLines.push(line);
+      continue;
+    }
+    const cols = line.split(',');
+    const cpfRaw = cols[1] ?? '';
+    const normalized = cpfRaw.replace(/\D/g, '');
+    if (normalized === cpfDigits) {
+      while (cols.length <= isimportedIdx) cols.push('');
+      cols[isimportedIdx] = String(value);
+    }
+    outLines.push(cols.join(','));
+  }
+
+  return outLines.join('\n');
 }

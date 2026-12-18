@@ -63,3 +63,85 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 
 - **REV2-001 (medium, auditoria sem paginação): fato confirmado, DEFERRED por decisão de produto.** `GET /api/audit` ilimitado (`server/index.ts:388`) × `PRODUCT.md:100` "sem busca/filtro/paginação" (CP-08/IMP-027f) — paginar exige emenda do dono, não correção silenciosa. Gatilho de revisão: >~20 mil linhas em `AuditLogs` ou abertura da Auditoria >~2 s medidos. Nenhuma passagem do plano afirmava o contrário; sem mudança de comportamento.
 - **Rodada 3:** confirmar esta disposição; reportar só findings novos com evidência concreta.
+
+---
+
+# Plano atual — S01 (2026-12-18), formato do kit de prompts
+
+> Acrescentado em 2026-12-18. O conteúdo acima (revisão nº 2 de 2026-12-15) fica como histórico. A partir daqui, este projeto segue `AGENTS.md`.
+
+## 1. Pedido e objetivo
+
+- **Pedido:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo).
+- **Objetivo desta etapa:** recuperar um estado confiável (Ledger restaurado, código compilando, suíte verde) antes de retomar o IMP-042.
+- **Restrições:** não commitar sem pedido; não apagar os arquivos soltos sem pedido; não escrever no `database.sqlite` real.
+
+## 2. Critérios
+
+| ID | Critério | Como verificar | Status | Evidência |
+|---|---|---|---|---|
+| C1 | O código compila | `npm run typecheck` sai 0 | ATENDIDO | conferido pela coordenadora (2026-12-18 15:09: typecheck 0, build 0); falta revisão independente |
+| C2 | A suíte de regressão passa | `npm run test:smoke` | ATENDIDO | — |
+| C3 | O Ledger tem o histórico completo | `IMP-001…042` presentes; checador OK | PENDENTE | — |
+
+## 3. Decisões e premissas
+
+- **D1:** Ledger restaurado do commit `045593b`; bloco sobrescrito renumerado como IMP-042 (IDENTIFIED, entrega não verificada).
+- **D3:** completar o código sem commit da onda 2 (decisão do dono, 2026-12-18), em vez de voltar ao commit.
+- **D2:** coordenadora = Claude; subagente executor = Haiku via `Agent` (esforço baixo), timebox de 15 min.
+
+## 4. Etapas (micro-tarefas)
+
+| # | Etapa | Arquivos permitidos | Verificar | Depende de | Paralelo? | Status | Responsável | Evidência / onde |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Corrigir o erro de sintaxe que quebra o typecheck | `client/src/App.tsx` | `npm run typecheck` sai 0 | — | não | FEITA | F1 · haiku · acf8f321bbb3f9c58 | TS1128 corrigido (App.tsx:2441); restam 22 erros independentes → aguarda decisão |
+| 1b | Exportar tipos de anexo/aniversário (F2) | `client/src/lib/types.ts` | sem erros em api.ts | 1 | sim | VERIFICADA | F2 · haiku · a3a9bf4ec7c156c77 | — |
+| 1c | Mover 4 funções do servidor para db.ts (F3) | `server/db.ts`, `server/import.ts`, `server/index.ts` | `tsc` servidor exit 0 | 1 | sim | VERIFICADA | F3 · haiku · ad49f8e627e029c92 | — |
+| 1d | Corrigir tipos do ImportWizard (F4) | `client/src/App.tsx` | sem erros em App.tsx | 1 | sim | FEITA | F4 · haiku · a09889fc719a25908 | — |
+| 1e | Corrigir sintaxe do spec (F5) | `tests/smoke/adversarial.spec.ts` | `playwright test --list` sem erro | — | sim | VERIFICADA | F5 · haiku · a6b07e5b90d265772 | — |
+| 1f | IMP-043: merge nos updaters de endereço | `client/src/App.tsx` | grep + typecheck 0 | — | sim | FEITA | haiku · afa0c559a8069574f | — |
+| 1g | Restaurar acentos do spec (F6, F6b) | `tests/smoke/adversarial.spec.ts` | 0 U+FFFD; linhas iguais ao HEAD | — | não | VERIFICADA | haiku · a700b532a9b6056e6 / a336385eedb6522dd | — |
+| 2 | Rodar a suíte e triar falhas | — | `npm run test:smoke` | 1 | não | FEITA | coordenadora | 2026-12-18 15:33: 57/62; 5 falhas → IMP-044…047 |
+| 2a | IMP-044 regressão da importação | `client/src/App.tsx` | teste 18 passa | 2 | sim | EM_ANDAMENTO | haiku · adac419db95560aae | — |
+| 2b | IMP-047 testes de fusão | `tests/smoke/adversarial.spec.ts` | 21a/21 executam | 2 | sim | EM_ANDAMENTO | haiku · a52830c7088af6135 | — |
+| 2c | IMP-045 UI de aniversários | `client/src/App.tsx` | teste 19 passa | 2a | não | PENDENTE | — | — |
+| 2d | IMP-046 UI de anexos | `client/src/App.tsx` | teste 20 passa | 2c | não | PENDENTE | — | — |
+| 4a | Módulo de leitura por stream (`nextPending`, `markImported`) | `server/import-stream.ts` (novo) | script de checagem com `*_stress.csv`: 1º pendente, contatos/endereços do CPF, memória < 150 MB | — | sim | FEITA | haiku · aeb255b90aa0f14a7 | 2026-12-18 15:48: RSS 103 MB; 0,5–0,7 s por chamada; typecheck 0 (conferido) |
+| 4b | Rotas: upload cru, próximo, confirmar | `server/index.ts` | typecheck + chamadas com curl no sandbox | 4a, D6 | sim | FEITA | — | — |
+| 4c | Assistente: upload cru + grade editável de 1 CPF | `client/src/App.tsx`, `client/src/lib/api.ts` | typecheck + teste manual `--headed` | D6 | sim | FEITA | — | — |
+| 4d | Reescrever o teste 18 para o fluxo por CPF | `tests/smoke/adversarial.spec.ts` | teste 18 passa | 4c | não | FEITA | — | — |
+| 3 | Verificação final contra C1–C3 | — | todos ATENDIDO | 1, 2 | não | PENDENTE | revisor independente | — |
+
+## 5. Riscos
+
+| Risco | Irreversível? | Mitigação |
+|---|---|---|
+| ~1.860 linhas sem commit de origem não auditada | não | não descartar; revisar antes de commitar |
+
+## 6. Entregas
+
+| Entrega | Onde está | Como usar / rodar | Verificado (evidência) | Não verificado / limitações |
+|---|---|---|---|---|
+| — | — | — | — | — |
+
+## 7. Diário de sessões (só acrescenta)
+
+### 2026-12-18 — S01
+
+- **Feito:** kit instalado; Ledger restaurado do git (estava sobrescrito: 128 KB → 1,9 KB) com backup em `backups/`; bloco órfão virou IMP-042; STATE.md criado.
+- **Verificado:** `npm run typecheck` falha em `App.tsx(2536)` TS1128; o código declarado no bloco sobrescrito não existe.
+- **Decidido:** D1, D2.
+- **Ficou para a próxima:** etapa 1 delegada ao Haiku.
+
+### 2026-12-18 — S01 (checkpoint 15:04)
+
+- **Feito:** F1 delegada ao Haiku (esforço baixo, 23 s, 8 chamadas): removido `};` duplicado em App.tsx:2441.
+- **Verificado:** pela coordenadora — diff de 1 linha; TS1128 sumiu; `tsc` cliente 17 erros, servidor 5 (independentes).
+- **Decidido:** nada; pergunta ao dono sobre o código sem commit da onda 2.
+- **Ficou para a próxima:** conforme a resposta, quebrar os 22 erros em micro-tarefas ou voltar ao commit `045593b`.
+
+### S01 — 2026-12-18 16:59 (fechamento parcial)
+
+- Feito e verificado (revisão independente): importação por CPF por stream (IMP-042, contrato D5/D6), seções de aniversários (IMP-045) e anexos (IMP-046), correções IMP-043, 047–050, 052, 053; C1 e C2 ATENDIDO; suíte 62/62; base de stress: servidor ~93 MB, ~350 ms por registro.
+- Decidido: D5 (fluxo por CPF), D6 (contrato HTTP), D7 (manter pastas de sessão), D4 (sobras de teste excluídas, backup em `backups/`). IMP-044 (lote) e IMP-051 (limpeza) rejeitados.
+- Pendente: IMP-054 (rename após 'finish' no Windows), IMP-055 (baixo); `adversarial_clean.ts` fora da suíte não atualizado; nada commitado.

@@ -1229,7 +1229,20 @@ test('15. cabecalho da auditoria comprimido: sem overflow e chevron alinhado ao 
 test('16. backup: snapshot da abertura listado, cópia manual soma item e exportação JSON baixa com pessoas', async ({ page, request }) => {
   const w = watch(page);
   const seededName = uName('BackupExport');
-  await seedPerson(request, seededName, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const seeded = await seedPerson(request, seededName, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  // IMP-042: vínculo semeado p/ o export JSON cobrir links dos dois lados.
+  const linkedName = uName('BackupExportLink');
+  const linked = await seedPerson(request, linkedName, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const seededDetail = await getPersonApi(request, seeded.id);
+  const linkPut = await request.put(`/api/persons/${seeded.id}`, {
+    data: {
+      name: seededDetail.name, cpf: seededDetail.cpf, birthDate: seededDetail.birthDate,
+      additionalInfo: seededDetail.additionalInfo, contacts: seededDetail.contacts,
+      addresses: seededDetail.addresses,
+      links: [{ otherPersonId: linked.id, type: 'sibling', observation: 'export 16' }],
+    },
+  });
+  expect(linkPut.ok(), `PUT vinculo p/ export -> ${linkPut.status()}`).toBeTruthy();
 
   await page.goto('/');
   await page.getByRole('tab', { name: 'Auditoria' }).click();
@@ -1258,6 +1271,22 @@ test('16. backup: snapshot da abertura listado, cópia manual soma item e export
   expect(parsed.persons.some((p: any) => p.name === seededName)).toBe(true);
   expect(Array.isArray(parsed.auditLogs)).toBe(true);
   expect(parsed.persons.length).toBeGreaterThanOrEqual(1);
+  // IMP-042: toda pessoa sai com links[]; o par semeado vem dos dois lados, mesmo pairId.
+  expect(parsed.persons.every((p: any) => Array.isArray(p.links))).toBe(true);
+  const exportedSeeded = parsed.persons.find((p: any) => p.name === seededName);
+  expect(exportedSeeded.links).toHaveLength(1);
+  expect(exportedSeeded.links[0]).toMatchObject({
+    otherPersonId: linked.id, type: 'sibling', observation: 'export 16', isDeleted: false,
+    deleteOrigin: null, cascadeGroupId: null,
+  });
+  expect(exportedSeeded.links[0].pairId).toBeTruthy();
+  expect(exportedSeeded.links[0].id).toBeTruthy();
+  const exportedLinked = parsed.persons.find((p: any) => p.name === linkedName);
+  expect(exportedLinked.links).toHaveLength(1);
+  expect(exportedLinked.links[0]).toMatchObject({
+    otherPersonId: seeded.id, type: 'sibling', observation: 'export 16', isDeleted: false,
+  });
+  expect(exportedLinked.links[0].pairId).toBe(exportedSeeded.links[0].pairId);
   await expectClean(w);
 });
 
@@ -1467,27 +1496,37 @@ test('18. importação: wizard 3 CSVs atômico com conferência e duplicata sina
   await expect(page.getByLabel(/Arquivo de endereços/)).toBeDisabled();
 
   await page.getByLabel(/Arquivo de pessoas/).setInputFiles(csvFile('pessoas.csv', pessoasCsv));
-  await expect(page.getByText(/pessoas\.csv — 2 linhas de dados/)).toBeVisible();
+  await expect(page.getByText('pessoas.csv', { exact: true })).toBeVisible();
   await expect(page.getByLabel(/Arquivo de contatos/)).toBeEnabled();
   await page.getByLabel(/Arquivo de contatos/).setInputFiles(csvFile('contatos.csv', contatosCsv));
-  await expect(page.getByText(/contatos\.csv — 3 linhas de dados/)).toBeVisible();
+  await expect(page.getByText('contatos.csv', { exact: true })).toBeVisible();
   await page.getByLabel(/Arquivo de endereços/).setInputFiles(csvFile('enderecos.csv', enderecosCsv));
-  await expect(page.getByText(/enderecos\.csv — 2 linhas de dados/)).toBeVisible();
+  await expect(page.getByText('enderecos.csv', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Validar dados' }).click();
-  await expect(page.getByText('2 pessoas válidas · 0 erros · 1 avisos')).toBeVisible();
-  await expect(page.getByText(/possível cadastro duplicado pelos registros:/)).toBeVisible();
-  await page.getByRole('button', { name: 'Continuar' }).click();
-
-  await expect(page.getByText(/2 pessoas, 3 contatos, 2 endereços nos CSVs\. A pasta-fonte será arquivada/)).toBeVisible();
-  await page.getByRole('button', { name: 'Importar 2 pessoas' }).click();
+  // Grade por pessoa: uma de cada vez, em ordem de linha.
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await expect(page.getByText('Registro 1 de 2')).toBeVisible();
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name1);
+  // Erro: telefone incompleto é recusado no Confirmar, na própria grade, sem avançar.
+  const contactPhone = page.getByLabel('Valor do contato 1');
+  await contactPhone.fill('(11) 98');
+  await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
+  await expect(page.locator('.import-wizard [role="alert"]')).toBeVisible();
+  await expect(page.getByText('Registro 1 de 2')).toBeVisible();
+  // Corrige na grade e confirma.
+  await contactPhone.fill(phone);
+  await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
+  await expect(page.getByText('Registro 2 de 2')).toBeVisible();
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name2);
+  await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
   await expect(page.getByText('2 pessoas importadas, pendentes de conferência.')).toBeVisible();
-  await expect(page.getByText(/Arquivados em:/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Ir para a Conferência' }).click();
   await expect(page.getByRole('heading', { name: 'Conferência de importação' })).toBeVisible();
-  const confRow1 = page.locator('.conference-row').filter({ hasText: name1 });
-  const confRow2 = page.locator('.conference-row').filter({ hasText: name2 });
+  // Filtra pelo checkbox de cada pessoa: a observação de duplicata de uma linha cita o nome da outra.
+  const rowOf = (n: string) => page.locator('.conference-row').filter({ has: page.getByRole('checkbox', { name: `Selecionar ${n}` }) });
+  const confRow1 = rowOf(name1);
+  const confRow2 = rowOf(name2);
   await expect(confRow1).toBeVisible();
   await expect(confRow2).toBeVisible();
   await expect(confRow2).toContainText(/possível cadastro duplicado pelos registros:/);
@@ -1500,7 +1539,7 @@ test('18. importação: wizard 3 CSVs atômico com conferência e duplicata sina
   await saveButton(page).click();
   await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Conferência de importação' })).toBeVisible();
-  await expect(page.locator('.conference-row').filter({ hasText: name1 })).toHaveCount(0);
+  await expect(rowOf(name1)).toHaveCount(0);
   await expect(confRow2).toBeVisible();
 
   // Checkbox na 2ª + marcar conferidos (modal de confirmação nomeando a quantidade).
@@ -1582,4 +1621,448 @@ test('18b. importação inválida: prévia nomeia linhas e confirmar não grava'
   expect((await searchPersonsApi(request, 'ImportaInvalida')).total).toBe(0);
   expect((await searchPersonsApi(request, 'ImportaSemEndereco')).total).toBe(0);
   expect((await searchPersonsApi(request, 'ImportaJaCadastrada')).total).toBe(0);
+});
+
+/* MT-02 (onda 2): lembretes de aniversário — servidor. Virada de ano e 29-fev
+   são asseridos na MT-04, sobre este mesmo teste. */
+test('19. lembretes: /api/birthdays janela padrão, ordenação, excluída fora, days inválido e seção na lista abre a ficha', async ({ page, request }) => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const isoLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const inDays = (n: number) => { const d = new Date(today); d.setDate(d.getDate() + n); return d; };
+  const birthYearsAgo = (target: Date, yearsAgo: number) => {
+    const d = new Date(target);
+    d.setFullYear(d.getFullYear() - yearsAgo);
+    return isoLocal(d);
+  };
+  const seedBday = async (name: string, birthDate: string) => {
+    const res = await request.post('/api/persons', {
+      data: {
+        name, cpf: nextCpfDigits(), birthDate, additionalInfo: 'aniversario teste 19',
+        contacts: [cellPayload], addresses: [addrPayload('1000')],
+      },
+    });
+    const body = await res.json().catch(() => ({}));
+    expect(res.ok(), `seed aniversario ${name} -> ${res.status()} ${JSON.stringify(body)}`).toBeTruthy();
+    return body;
+  };
+  const nameHoje = uName('BdayHoje');
+  const name5 = uName('Bday5');
+  const name40 = uName('Bday40');
+  const nameDel = uName('BdayDel');
+  await seedBday(nameHoje, birthYearsAgo(today, 30));
+  await seedBday(name5, birthYearsAgo(inDays(5), 40));
+  await seedBday(name40, birthYearsAgo(inDays(40), 35));
+  const del = await seedBday(nameDel, birthYearsAgo(today, 30));
+  const delRes = await request.delete(`/api/persons/${del.id}`);
+  expect(delRes.ok(), `excluir pessoa do teste 19 -> ${delRes.status()}`).toBeTruthy();
+
+  const defRes = await request.get('/api/birthdays');
+  expect(defRes.ok(), `GET /api/birthdays -> ${defRes.status()}`).toBeTruthy();
+  const def = await defRes.json();
+  expect(def.days).toBe(30);
+  const byName = (items: any[]) => Object.fromEntries(items.map((i) => [i.name, i]));
+  const defByName = byName(def.items);
+  expect(defByName[nameHoje]).toMatchObject({ nextBirthday: isoLocal(today), turningAge: 30, daysUntil: 0 });
+  expect(defByName[name5]).toMatchObject({ nextBirthday: isoLocal(inDays(5)), turningAge: 40, daysUntil: 5 });
+  expect(defByName[name40]).toBeUndefined();
+  expect(def.items.findIndex((i: any) => i.name === nameHoje))
+    .toBeLessThan(def.items.findIndex((i: any) => i.name === name5));
+
+  const wide = await (await request.get('/api/birthdays?days=60')).json();
+  expect(wide.days).toBe(60);
+  expect(byName(wide.items)[name40]).toMatchObject({ daysUntil: 40, turningAge: 35 });
+  expect(byName(wide.items)[nameDel]).toBeUndefined();
+
+  for (const bad of ['days=abc', 'days=366']) {
+    const badRes = await request.get(`/api/birthdays?${bad}`);
+    expect(badRes.status(), `${bad} deve ser 400`).toBe(400);
+    expect((await badRes.json()).message).toContain('days');
+  }
+
+  // MT-04: virada de ano (janeiro após dezembro), 29-fev e limites exatos da
+  // janela — expectativas calculadas a partir de hoje, independentes da data.
+  const expectedOccurrence = (bm: number, bd: number) => {
+    const isLeap = (y: number) => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    const occ = (y: number) => new Date(y, bm - 1, bm === 2 && bd === 29 && !isLeap(y) ? 28 : bd);
+    let year = today.getFullYear();
+    let date = occ(year);
+    if (date.getTime() < today.getTime()) { year += 1; date = occ(year); }
+    return { year, iso: isoLocal(date), daysUntil: Math.round((date.getTime() - today.getTime()) / 86400000) };
+  };
+  const nameVirada = uName('BdayViradaJan');
+  await seedBday(nameVirada, '1990-01-10');
+  const name29 = uName('Bday29Fev');
+  await seedBday(name29, '2000-02-29');
+  const wide365 = await (await request.get('/api/birthdays?days=365')).json();
+  const wide365ByName = byName(wide365.items);
+  const expJan = expectedOccurrence(1, 10);
+  expect(wide365ByName[nameVirada]).toMatchObject({
+    nextBirthday: expJan.iso, turningAge: expJan.year - 1990, daysUntil: expJan.daysUntil,
+  });
+  const exp29 = expectedOccurrence(2, 29);
+  expect(wide365ByName[name29]).toMatchObject({
+    nextBirthday: exp29.iso, turningAge: exp29.year - 2000, daysUntil: exp29.daysUntil,
+  });
+  // Regra MT-02: em ano não-bissexto, 29-fev ocorre em 28-fev.
+  const y29Leap = exp29.year % 4 === 0 && (exp29.year % 100 !== 0 || exp29.year % 400 === 0);
+  if (!y29Leap) expect(exp29.iso.endsWith('-02-28')).toBe(true);
+
+  // Limites exatos: +30 dentro do padrão, +31 só com days=31; days=0 só hoje.
+  const name30 = uName('Bday30');
+  await seedBday(name30, birthYearsAgo(inDays(30), 28));
+  const name31 = uName('Bday31');
+  await seedBday(name31, birthYearsAgo(inDays(31), 28));
+  const def2 = await (await request.get('/api/birthdays')).json();
+  expect(byName(def2.items)[name30]).toMatchObject({ daysUntil: 30 });
+  expect(byName(def2.items)[name31]).toBeUndefined();
+  const d31 = await (await request.get('/api/birthdays?days=31')).json();
+  expect(byName(d31.items)[name31]).toMatchObject({ daysUntil: 31 });
+  const d0 = await (await request.get('/api/birthdays?days=0')).json();
+  expect(d0.items.every((i: any) => i.daysUntil === 0)).toBe(true);
+  expect(byName(d0.items)[nameHoje]).toMatchObject({ daysUntil: 0 });
+  expect(byName(d0.items)[name5]).toBeUndefined();
+  expect(byName(d0.items)[name30]).toBeUndefined();
+
+  // MT-03 (UI): seção na tela de Pessoas lista a aniversariante de hoje e
+  // clicar no item abre a ficha em edição.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Aniversários próximos \(/ })).toBeVisible();
+  const bdayItem = page.getByRole('button', { name: `Abrir ficha de ${nameHoje}` });
+  await expect(bdayItem).toBeVisible();
+  await expect(bdayItem).toContainText('completa 30 anos');
+  await expect(bdayItem).toContainText('hoje');
+  await bdayItem.click();
+  await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+});
+
+/* MT-05 (onda 2): anexos — servidor. Cascata/auditoria/UI entram na MT-06/07
+   sobre este mesmo teste 20. */
+test('20. anexos: upload, lista, download, remoção, limites, UI, cascata/auditoria e restore', async ({ request, page }) => {
+  const nameA = uName('AnexoSrv');
+  const a = await seedPerson(request, nameA, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const conteudo = 'conteudo do anexo 20';
+  const b64 = Buffer.from(conteudo, 'utf8').toString('base64');
+
+  const up = await request.post(`/api/persons/${a.id}/attachments`, {
+    data: { fileName: 'nota.txt', contentType: 'text/plain', dataBase64: b64 },
+  });
+  expect(up.status(), `upload anexo -> ${up.status()}`).toBe(201);
+  const att = await up.json();
+  expect(att).toMatchObject({
+    personId: a.id, fileName: 'nota.txt', contentType: 'text/plain',
+    sizeBytes: Buffer.byteLength(conteudo, 'utf8'),
+  });
+  expect(att.id).toBeTruthy();
+  expect(att.createdAt).toBeTruthy();
+
+  // Nome com caminho é reduzido ao basename (anti-traversal no nome original).
+  const up2 = await request.post(`/api/persons/${a.id}/attachments`, {
+    data: { fileName: '../../evil.txt', dataBase64: b64 },
+  });
+  expect(up2.status()).toBe(201);
+  expect((await up2.json()).fileName).toBe('evil.txt');
+
+  const list1 = await (await request.get(`/api/persons/${a.id}/attachments`)).json();
+  expect(list1.items.map((i: any) => i.fileName)).toEqual(expect.arrayContaining(['nota.txt', 'evil.txt']));
+
+  const dl = await request.get(`/api/attachments/${att.id}/download`);
+  expect(dl.ok(), `download anexo -> ${dl.status()}`).toBeTruthy();
+  expect(await dl.text()).toBe(conteudo);
+  expect(dl.headers()['content-disposition']).toContain('nota.txt');
+  expect(dl.headers()['content-type']).toContain('text/plain');
+
+  // Inválidos/limites: base64 quebrado, vazio, >2 MiB e pessoa inexistente.
+  const badB64 = await request.post(`/api/persons/${a.id}/attachments`, {
+    data: { fileName: 'x.txt', dataBase64: '!!!nao-e-base64' },
+  });
+  expect(badB64.status()).toBe(400);
+  const empty = await request.post(`/api/persons/${a.id}/attachments`, {
+    data: { fileName: 'x.txt', dataBase64: '' },
+  });
+  expect(empty.status()).toBe(400);
+  const big = Buffer.alloc(2 * 1024 * 1024 + 1, 97).toString('base64');
+  const upBig = await request.post(`/api/persons/${a.id}/attachments`, {
+    data: { fileName: 'grande.bin', dataBase64: big },
+  });
+  expect(upBig.status()).toBe(400);
+  expect((await upBig.json()).message).toContain('limite');
+  const noPerson = await request.post('/api/persons/999999/attachments', {
+    data: { fileName: 'x.txt', dataBase64: b64 },
+  });
+  expect(noPerson.status()).toBe(404);
+
+  const del = await request.delete(`/api/attachments/${att.id}`);
+  expect(del.ok(), `remover anexo -> ${del.status()}`).toBeTruthy();
+  expect((await del.json()).removed).toBe(true);
+  const list2 = await (await request.get(`/api/persons/${a.id}/attachments`)).json();
+  expect(list2.items.some((i: any) => i.id === att.id)).toBe(false);
+  expect((await request.get(`/api/attachments/${att.id}/download`)).status()).toBe(404);
+  expect((await request.delete(`/api/attachments/${att.id}`)).status()).toBe(404);
+
+  // MT-06 (UI): seção de anexos na ficha — upload via input, lista com nome/tamanho/data,
+  // download(remove) com confirmação. Person a continua ativa.
+  await openEditByName(page, nameA);
+  await expect(page.getByRole('heading', { name: 'Anexos' })).toBeVisible();
+  const fileInput = page.getByLabel('Adicionar anexo');
+  await fileInput.setInputFiles({ name: 'ui-nota.txt', mimeType: 'text/plain', buffer: Buffer.from('ui conteudo') });
+  await expect(page.locator('.attachment-item', { hasText: 'ui-nota.txt' })).toBeVisible();
+  await expect(page.locator('.attachment-item', { hasText: 'ui-nota.txt' })).toContainText('11 B');
+  // Remoção pede confirmação nativa.
+  page.once('dialog', async (dialog) => { await dialog.accept(); });
+  await page.getByRole('button', { name: 'Remover ui-nota.txt' }).click();
+  await expect(page.locator('.attachment-item', { hasText: 'ui-nota.txt' })).toHaveCount(0);
+
+  // MT-07 (cascata/auditoria/restore): pessoa nova com anexo via API.
+  const nameC = uName('AnexoCascata');
+  const c = await seedPerson(request, nameC, nextCpfDigits(), [cellPayload], [addrPayload('1000')]);
+  const conteudoC = 'conteudo cascata anexo 20';
+  const upC = await request.post(`/api/persons/${c.id}/attachments`, {
+    data: { fileName: 'cascata.txt', contentType: 'text/plain', dataBase64: Buffer.from(conteudoC, 'utf8').toString('base64') },
+  });
+  expect(upC.status(), `upload cascata -> ${upC.status()}`).toBe(201);
+  const attC = await upC.json();
+  expect(attC.fileName).toBe('cascata.txt');
+
+  // Auditoria do upload (Insert/Arquivo) e download íntegro antes de excluir.
+  let audit = await (await request.get('/api/audit')).json();
+  const attAudit = (rows: any[], recordId: number) =>
+    rows.filter((r: any) => r.tableName === 'PersonAttachments' && r.recordId === recordId);
+  expect(attAudit(audit, attC.id).some((r: any) =>
+    r.operation === 'Insert' && r.fieldName === 'Arquivo' && r.newValue === 'cascata.txt' && r.personId === c.id)).toBe(true);
+  // Remoção individual anterior (nota.txt) também auditou com o nome antigo.
+  expect(attAudit(audit, att.id).some((r: any) =>
+    r.operation === 'Delete' && r.origin === 'Individual' && r.fieldName === 'Arquivo' && r.oldValue === 'nota.txt')).toBe(true);
+  expect(await (await request.get(`/api/attachments/${attC.id}/download`)).text()).toBe(conteudoC);
+
+  // Soft delete da pessoa: anexo some da lista/download, entra na prévia do restore total.
+  const delPerson = await request.delete(`/api/persons/${c.id}`);
+  expect(delPerson.ok(), `excluir pessoa -> ${delPerson.status()}`).toBeTruthy();
+  expect((await request.get(`/api/persons/${c.id}/attachments`)).status()).toBe(404);
+  expect((await request.get(`/api/attachments/${attC.id}/download`)).status()).toBe(404);
+  const restores = await (await request.get('/api/restores/persons')).json();
+  const restoreEntry = restores.find((p: any) => p.id === c.id);
+  expect(restoreEntry).toBeTruthy();
+  expect((restoreEntry.cascadeItems ?? []).map((i: any) => i.label)).toContain('Anexo: cascata.txt');
+  audit = await (await request.get('/api/audit')).json();
+  expect(attAudit(audit, attC.id).some((r: any) =>
+    r.operation === 'Delete' && r.origin === 'Cascade' && r.fieldName === 'IsDeleted')).toBe(true);
+
+  // Restore total: mesma linha volta e o arquivo (preservado) baixa com o mesmo conteúdo.
+  const restored = await request.post(`/api/persons/${c.id}/restore-total`);
+  expect(restored.ok(), `restore-total -> ${restored.status()}`).toBeTruthy();
+  const listC = await (await request.get(`/api/persons/${c.id}/attachments`)).json();
+  expect(listC.items.map((i: any) => i.id)).toContain(attC.id);
+  expect(listC.items.map((i: any) => i.fileName)).toContain('cascata.txt');
+  expect(await (await request.get(`/api/attachments/${attC.id}/download`)).text()).toBe(conteudoC);
+  audit = await (await request.get('/api/audit')).json();
+  expect(attAudit(audit, attC.id).some((r: any) =>
+    r.operation === 'Restore' && r.origin === 'Cascade' && r.fieldName === 'IsDeleted')).toBe(true);
+});
+
+/* MT-09 (servidor): fusão base — endpoint POST /api/merge (contatos/endereços movem com dedup, perdedor em Merge) */
+test('21a. fusão base (servidor): endpoint /api/merge com dedup de contatos/endereços e Merge no perdedor', async ({ request }) => {
+
+  const RUN = String(Date.now()).slice(-6);
+
+  const BIRTH = '1990-05-20';
+
+
+
+
+  const nameA = uName('FusaoA');
+
+  const nameB = uName('FusaoB');
+
+  const cpfA = nextCpfDigits();
+
+  const cpfB = nextCpfDigits();
+
+
+
+  const cellPayload = { type: 'CellPhone', value: CELL, digitsValue: CELL };
+
+
+
+  async function createPersonViaApi(name: string, cpfDigits: string): Promise<any> {
+
+    const res = await request.post('/api/persons', {
+
+      data: { name, cpf: cpfDigits, birthDate: BIRTH, additionalInfo: 'x', 
+
+        contacts: [{ type: 'CellPhone', value: CELL, digitsValue: CELL }],
+
+        addresses: [{ zipCode: '01310100', street: 'Avenida Paulista', number: '1000', 
+          complement: '', neighborhood: 'Bela Vista', city: 'Sao Paulo', state: 'SP' }]
+      }
+    });
+
+    expect(res.ok(), `seed ${name} -> ${res.status()}`).toBeTruthy();
+
+    const body = await res.json().catch(() => ({}));
+
+    return { id: body.id ?? body.id, name: body.name ?? name };
+
+  }
+
+
+
+  const { id: aId, name: aName } = await createPersonViaApi(nameA, cpfA);
+
+  const { id: bId, name: bName } = await createPersonViaApi(nameB, cpfB);
+
+
+
+  const mergeRes = await request.post('/api/merge', { data: { survivorId: aId, loserId: bId } });
+
+  expect(mergeRes.ok(), `merge endpoint -> ${mergeRes.status()}`).toBeTruthy();
+
+  expect(mergeRes.status()).toBe(201);
+
+  const mergeBody = await mergeRes.json();
+
+  expect(mergeBody.message).toBe('Fusão concluída com sucesso.');
+
+
+
+  const getB = await request.get(`/api/persons/${bId}`);
+
+  expect(getB.status()).toBe(404);
+
+
+
+  const detailA = await (await request.get(`/api/persons/${aId}`)).json();
+
+  expect(detailA.contacts?.length).toBe(1);
+
+  expect(detailA.addresses?.length).toBe(1);
+
+
+
+  const newCpfCheck = await request.post('/api/persons', { 
+
+    data: { name: 'TestaCPF', cpf: cpfB, birthDate: BIRTH, additionalInfo: 'x', 
+
+      contacts: [{ type: 'Email', value: 'testacpf@exemplo.com' }], addresses: [{ zipCode: '01310100', street: 'Avenida Paulista', number: '1000', complement: '', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' }] } 
+
+  });
+
+  expect(newCpfCheck.status(), await newCpfCheck.text()).toBe(409);
+
+
+
+  let audit = await (await request.get('/api/audit')).json();
+
+  const personsMerge = audit.filter((r: any) => 
+
+    r.tableName === 'Persons' && r.origin === 'Merge' && r.operation === 'Delete' && r.personId === bId
+
+  );
+
+  expect(personsMerge).toHaveLength(1);
+
+
+
+  const contactsMerge = audit.filter((r: any) => 
+
+    r.tableName === 'Contacts' && r.origin === 'Merge' && r.operation === 'Delete' && r.personId === bId
+
+  );
+
+  expect(contactsMerge).toHaveLength(1);
+
+
+
+  const addressesMerge = audit.filter((r: any) => 
+
+    r.tableName === 'Addresses' && r.origin === 'Merge' && r.operation === 'Delete' && r.personId === bId
+
+  );
+
+  expect(addressesMerge).toHaveLength(1);
+
+
+
+  console.log('MT-09 done');
+
+});
+
+
+/* MT-09 (servidor): fusão base — endpoint POST /api/merge (contatos/endereços movem com dedup, perdedor em Merge) */
+test('21. fusão base (servidor): endpoint /api/merge com dedup de contatos/endereços e Merge no perdedor', async ({ request }) => {
+  const RUN = String(Date.now()).slice(-6);
+  const BIRTH = '1990-05-20';
+
+  const nameA = uName('FusaoA');
+  const nameB = uName('FusaoB');
+  const cpfA = nextCpfDigits();
+  const cpfB = nextCpfDigits();
+  const CELL = '11987654321';
+
+  // Seed person A via API
+  const resA = await request.post('/api/persons', {
+    data: { name: nameA, cpf: cpfA, birthDate: BIRTH, additionalInfo: 'x',
+      contacts: [{ type: 'CellPhone', value: CELL, digitsValue: CELL }],
+      addresses: [{ zipCode: '01310100', street: 'Avenida Paulista', number: '1000',
+        complement: '', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' }]
+    }
+  });
+  expect(resA.ok(), `seed A -> ${resA.status()}`).toBeTruthy();
+  const bodyA = await resA.json().catch(() => ({}));
+  const aId = bodyA.id ?? 0;
+
+  // Seed person B via API (identical cell + address → dedup)
+  const resB = await request.post('/api/persons', {
+    data: { name: nameB, cpf: cpfB, birthDate: BIRTH, additionalInfo: 'x',
+      contacts: [{ type: 'CellPhone', value: CELL, digitsValue: CELL }],
+      addresses: [{ zipCode: '01310100', street: 'Avenida Paulista', number: '1000',
+        complement: '', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' }]
+    }
+  });
+  expect(resB.ok(), `seed B -> ${resB.status()}`).toBeTruthy();
+  const bodyB = await resB.json().catch(() => ({}));
+  const bId = bodyB.id ?? 0;
+
+  // Merge: sobrevivente A, perdedora B
+  const mergeRes = await request.post('/api/merge', { data: { survivorId: aId, loserId: bId } });
+  expect(mergeRes.ok(), `merge endpoint -> ${mergeRes.status()}`).toBeTruthy();
+  expect(mergeRes.status()).toBe(201);
+  const mergeBody = await mergeRes.json();
+  expect(mergeBody.message).toBe('Fusão concluída com sucesso.');
+
+  // B deve ter sido soft-deleted (GET ativa devolve 404)
+  const getB = await request.get(`/api/persons/${bId}`);
+  expect(getB.status()).toBe(404);
+
+  // A deve manter seus contatos/endereços (o duplicato de B é soft-deletado)
+  const detailA = await (await request.get(`/api/persons/${aId}`)).json();
+  expect(detailA.contacts?.length).toBe(1);
+  expect(detailA.addresses?.length).toBe(1);
+
+  // CPF de B deve ser reservado: criar pessoa com cpfB deve falhar 409
+  const newCpfCheck = await request.post('/api/persons', {
+    data: { name: 'TestaCPF', cpf: cpfB, birthDate: BIRTH, additionalInfo: 'x',
+      contacts: [{ type: 'Email', value: 'testacpf@exemplo.com' }], addresses: [{ zipCode: '01310100', street: 'Avenida Paulista', number: '1000', complement: '', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' }] }
+  });
+  expect(newCpfCheck.status(), await newCpfCheck.text()).toBe(409);
+
+  // Auditoria: operação Delete com origin Merge para B
+  let audit = await (await request.get('/api/audit')).json();
+  const personsMerge = audit.filter((r: any) =>
+    r.tableName === 'Persons' && r.origin === 'Merge' && r.operation === 'Delete' && r.personId === bId
+  );
+  expect(personsMerge).toHaveLength(1);
+
+  const contactsMerge = audit.filter((r: any) =>
+    r.tableName === 'Contacts' && r.origin === 'Merge' && r.operation === 'Delete' && r.personId === bId
+  );
+  expect(contactsMerge).toHaveLength(1);
+
+  const addressesMerge = audit.filter((r: any) =>
+    r.tableName === 'Addresses' && r.origin === 'Merge' && r.operation === 'Delete' && r.personId === bId
+  );
+  expect(addressesMerge).toHaveLength(1);
+
+  console.log('MT-09 done');
 });

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from 'react';
 import type {
+  AttachmentItem,
   AuditLog,
   BackupItem,
+  BirthdayItem,
   ContactType,
-  ImportPreviewResult,
   PendingImportPerson,
   PersonDetail,
   PersonLinkType,
@@ -32,23 +33,33 @@ import {
   validateName,
 } from './lib/validation';
 import {
-  confirmImport,
+  confirmImportRecord,
   confirmPendingImport,
   createBackup,
+  createImportSession,
+  deleteAttachment,
+  downloadAttachment,
+  fetchAttachments,
+  uploadAttachment,
+  type ImportNext,
+  type ImportRecord,
   createPerson,
   deletePerson,
   downloadExport,
   fetchBackups,
   fetchAudit,
+  fetchBirthdays,
   fetchPendingImport,
+  nextImportRecord,
   fetchRestoreItems,
   fetchRestorePersons,
   getPerson,
   listPersons,
-  previewImport,
   restoreBackup,
   restoreItem,
   restoreTotal,
+  skipImportRecord,
+  uploadImportFile,
   updatePerson,
 } from './lib/api';
 import { formatAuditDateTime, formatAuditValue } from './lib/auditDisplay';
@@ -720,6 +731,134 @@ interface ViaCepResponse {
   bairro?: string;
   localidade?: string;
   uf?: string;
+}
+
+/* IMP-046: tamanho legível (B / KB / MB, 1 casa decimal) para anexos. */
+function formatAttachmentSize(sizeBytes: number): string {
+  if (sizeBytes < 1024) return `${sizeBytes} B`;
+  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1).replace('.', ',')} KB`;
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Não foi possível ler o arquivo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/* IMP-046: anexos da pessoa já salva (só na edição). */
+function AttachmentsSection({ personId }: { personId: number }) {
+  const [items, setItems] = useState<AttachmentItem[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadItems = useCallback(async () => {
+    try {
+      setItems(await fetchAttachments(personId));
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(errorMessage(err, 'Não foi possível carregar os anexos.'));
+    }
+  }, [personId]);
+
+  useEffect(() => {
+    void loadItems();
+  }, [loadItems]);
+
+  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const dataBase64 = await readFileAsBase64(file);
+      await uploadAttachment(personId, file.name, file.type || undefined, dataBase64);
+      await loadItems();
+    } catch (err) {
+      setActionError(errorMessage(err, 'Não foi possível enviar o anexo.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDownload(item: AttachmentItem) {
+    setActionError(null);
+    try {
+      await downloadAttachment(item.id, item.fileName);
+    } catch (err) {
+      setActionError(errorMessage(err, 'Não foi possível baixar o anexo.'));
+    }
+  }
+
+  async function handleDelete(item: AttachmentItem) {
+    if (!window.confirm(`Remover o anexo ${item.fileName}?`)) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      await deleteAttachment(item.id);
+      await loadItems();
+    } catch (err) {
+      setActionError(errorMessage(err, 'Não foi possível remover o anexo.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="attachments" aria-labelledby="person-attachments-heading">
+      <h3 id="person-attachments-heading">Anexos</h3>
+      {loadError ? <InlineReadError message={loadError} onRetry={() => void loadItems()} /> : null}
+      {actionError ? (
+        <div className="inline-error" role="alert">
+          <p>{actionError}</p>
+        </div>
+      ) : null}
+      <div className="field">
+        <label htmlFor={`person-attachment-input-${personId}`}>Adicionar anexo</label>
+        <input
+          id={`person-attachment-input-${personId}`}
+          type="file"
+          disabled={busy}
+          onChange={(e) => void handleUpload(e)}
+        />
+      </div>
+      <ul className="attachment-list">
+        {items.map((item) => (
+          <li key={item.id} className="attachment-item">
+            <span className="attachment-item__name">{item.fileName}</span>{' '}
+            <span>{formatAttachmentSize(item.sizeBytes)}</span>{' '}
+            <span>{formatBackupDateTime(item.createdAt)}</span>{' '}
+            <button
+              type="button"
+              className="btn btn--secondary"
+              aria-label={`Baixar ${item.fileName}`}
+              onClick={() => void handleDownload(item)}
+            >
+              Baixar
+            </button>{' '}
+            <button
+              type="button"
+              className="btn btn--danger"
+              aria-label={`Remover ${item.fileName}`}
+              disabled={busy}
+              onClick={() => void handleDelete(item)}
+            >
+              Remover
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 interface PersonFormProps {
@@ -1984,6 +2123,8 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         </div>
       </Accordion>
 
+      {isEdit && initial ? <AttachmentsSection personId={initial.id} /> : null}
+
       <div className="form-footer">
         <button type="button" className="btn btn--secondary" onClick={handleCancel}>
           Cancelar
@@ -2042,20 +2183,16 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
 }
 /* ---------------- Importação (IMP-041b) ---------------- */
 
-type ImportPhase = 'select' | 'preview' | 'confirm' | 'done';
+/* ---------------- Importação (IMP-044: sessão no servidor, um CPF por vez) ---------------- */
+
+type ImportPhase = 'select' | 'sending' | 'review' | 'done';
 type CsvKind = 'pessoas' | 'contatos' | 'enderecos';
-interface CsvPick { file: File | null; name: string; dataRows: number; text: string; }
 const CSV_TITLES: Record<CsvKind, string> = { pessoas: 'Pessoas', contatos: 'Contatos', enderecos: 'Endereços' };
 const CSV_HEADERS: Record<CsvKind, string> = {
   pessoas: 'nome,cpf,data_nascimento,informacoes_adicionais',
   contatos: 'cpf,tipo,valor',
   enderecos: 'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf',
 };
-function countDataRows(text: string): number {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
-  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
-  return Math.max(0, lines.length - 1);
-}
 function downloadTemplate(kind: CsvKind) {
   const blob = new Blob([`${CSV_HEADERS[kind]}\n`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -2067,7 +2204,36 @@ function downloadTemplate(kind: CsvKind) {
   a.remove();
   URL.revokeObjectURL(url);
 }
-const emptyPick = (): CsvPick => ({ file: null, name: '', dataRows: 0, text: '' });
+
+/** Converte o tipo de contato do CSV (português ou já o valor do servidor) para os 4 valores aceitos. */
+function toContactType(raw: string): ContactType {
+  const v = raw.trim().toLowerCase();
+  if (['landlinephone', 'fixo', 'telefone', 'telefone fixo'].includes(v)) return 'LandlinePhone';
+  if (['cellphone', 'celular'].includes(v)) return 'CellPhone';
+  if (['email', 'e-mail'].includes(v)) return 'Email';
+  return 'Other';
+}
+
+interface ImportAddressDraft { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }
+interface ImportDraft {
+  name: string;
+  cpf: string;
+  birthDate: string;
+  additionalInfo: string;
+  contacts: Array<{ type: ContactType; value: string }>;
+  addresses: ImportAddressDraft[];
+}
+const emptyImportAddress = (): ImportAddressDraft => ({ cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
+function toImportDraft(r: ImportRecord): ImportDraft {
+  return {
+    name: r.person.nome,
+    cpf: r.person.cpf,
+    birthDate: r.person.data_nascimento,
+    additionalInfo: r.person.informacoes_adicionais,
+    contacts: r.contacts.map((c) => ({ type: toContactType(c.tipo), value: c.valor })),
+    addresses: r.addresses.map((a) => ({ cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: a.uf })),
+  };
+}
 
 interface ImportWizardProps {
   pushToast: PushToast;
@@ -2077,127 +2243,228 @@ interface ImportWizardProps {
 }
 function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }: ImportWizardProps) {
   const [phase, setPhase] = useState<ImportPhase>('select');
-  const [picks, setPicks] = useState<Record<CsvKind, CsvPick>>({ pessoas: emptyPick(), contatos: emptyPick(), enderecos: emptyPick() });
-  const [preview, setPreview] = useState<ImportPreviewResult | null>(null);
-  const [result, setResult] = useState<{ importedCount: number; archivedFolder: string } | null>(null);
+  const [files, setFiles] = useState<Record<CsvKind, File | null>>({ pessoas: null, contatos: null, enderecos: null });
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [record, setRecord] = useState<ImportRecord | null>(null);
+  const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const [confirmedCount, setConfirmedCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const kinds: CsvKind[] = ['pessoas', 'contatos', 'enderecos'];
-  const enabled = (k: CsvKind) => kinds.indexOf(k) === 0 || picks[kinds[kinds.indexOf(k) - 1]].dataRows >= 1;
-  const allReady = kinds.every((k) => picks[k].dataRows >= 1);
+  const enabled = (k: CsvKind) => kinds.indexOf(k) === 0 || files[kinds[kinds.indexOf(k) - 1]] !== null;
+  const allReady = kinds.every((k) => files[k] !== null);
   const steps: Array<{ id: ImportPhase; label: string }> = [
     { id: 'select', label: 'Selecionar' },
-    { id: 'preview', label: 'Visualizar' },
-    { id: 'confirm', label: 'Confirmar' },
+    { id: 'review', label: 'Conferir' },
     { id: 'done', label: 'Concluir' },
   ];
-  const handlePick = async (kind: CsvKind, file: File | null) => {
-    if (!file) { setPicks((p) => ({ ...p, [kind]: emptyPick() })); return; }
-    const text = await file.text();
-    setPicks((p) => ({ ...p, [kind]: { file, name: file.name, dataRows: countDataRows(text), text } }));
-  };
-  const readTexts = async () => ({
-    peopleCsv: picks.pessoas.file ? await picks.pessoas.file.text() : picks.pessoas.text,
-    contactsCsv: picks.contatos.file ? await picks.contatos.file.text() : picks.contatos.text,
-    addressesCsv: picks.enderecos.file ? await picks.enderecos.file.text() : picks.enderecos.text,
-  });
-  const handleValidate = async () => {
-    setBusy(true); setError(null);
-    try {
-      const t = await readTexts();
-      const data = await previewImport(t.peopleCsv, t.contactsCsv, t.addressesCsv);
-      setPreview(data);
-      setPhase('preview');
-    } catch (err) {
-      setError(errorMessage(err, 'Não foi possível validar os dados.'));
-    } finally { setBusy(false); }
-  };
-  const handleConfirm = async () => {
-    setBusy(true); setError(null);
-    try {
-      const t = await readTexts();
-      const data = await confirmImport(t.peopleCsv, t.contactsCsv, t.addressesCsv);
-      setResult(data);
+  const currentStep = phase === 'sending' ? 'select' : phase;
+
+  const applyNext = (next: ImportNext) => {
+    if (next.done) {
+      setRecord(null);
+      setDraft(null);
       setPhase('done');
       onImported();
+      return;
+    }
+    setRecord(next.record);
+    setDraft(toImportDraft(next.record));
+    setPhase('review');
+  };
+
+  const handleStart = async () => {
+    if (!allReady || busy) return;
+    setBusy(true); setError(null); setPhase('sending');
+    try {
+      const created = await createImportSession();
+      setSessionId(created.sessionId);
+      for (const k of kinds) {
+        await uploadImportFile(created.sessionId, k, files[k] as File);
+      }
+      applyNext(await nextImportRecord(created.sessionId));
     } catch (err) {
-      setError(errorMessage(err, 'Não foi possível importar.'));
-      pushToast('error', errorMessage(err, 'Não foi possível importar.'));
+      setError(errorMessage(err, 'Não foi possível iniciar a importação.'));
+      setPhase('select');
     } finally { setBusy(false); }
   };
+
+  const handleConfirm = async () => {
+    if (!sessionId || !record || !draft || busy) return;
+    setBusy(true); setError(null);
+    try {
+      await confirmImportRecord(sessionId, record.lineNumber, {
+        name: draft.name,
+        cpf: draft.cpf,
+        birthDate: draft.birthDate,
+        additionalInfo: draft.additionalInfo.trim() ? draft.additionalInfo : null,
+        contacts: draft.contacts,
+        addresses: draft.addresses.map((a) => ({
+          zipCode: a.cep,
+          street: a.logradouro,
+          number: a.numero,
+          complement: a.complemento.trim() ? a.complemento : null,
+          neighborhood: a.bairro,
+          city: a.cidade,
+          state: a.uf,
+        })),
+      });
+      setConfirmedCount((n) => n + 1);
+      applyNext(await nextImportRecord(sessionId));
+    } catch (err) {
+      setError(errorMessage(err, 'Não foi possível confirmar este registro.'));
+    } finally { setBusy(false); }
+  };
+
+  const handleSkip = async () => {
+    if (!sessionId || !record || busy) return;
+    setBusy(true); setError(null);
+    try {
+      await skipImportRecord(sessionId, record.lineNumber);
+      applyNext(await nextImportRecord(sessionId));
+    } catch (err) {
+      setError(errorMessage(err, 'Não foi possível pular este registro.'));
+    } finally { setBusy(false); }
+  };
+
+  const patchDraft = (patch: Partial<ImportDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
+  const patchContact = (i: number, patch: Partial<{ type: ContactType; value: string }>) =>
+    setDraft((d) => (d ? { ...d, contacts: d.contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)) } : d));
+  const patchAddress = (i: number, patch: Partial<ImportAddressDraft>) =>
+    setDraft((d) => (d ? { ...d, addresses: d.addresses.map((a, j) => (j === i ? { ...a, ...patch } : a)) } : d));
+
+  const lookupCep = async (i: number, rawCep: string) => {
+    const cep = rawCep.replace(/\D/g, '');
+    if (cep.length !== 8) return;
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      const data = await res.json();
+      if (!data.erro) {
+        patchAddress(i, { logradouro: data.logradouro || '', bairro: data.bairro || '', cidade: data.localidade || '', uf: data.uf || '' });
+      }
+    } catch {
+      // ViaCEP indisponível: o usuário preenche manualmente
+    }
+  };
+
   return (
     <div className="import-wizard">
       <div className="form-title-row"><h2>Importar pessoas</h2></div>
+      {phase === 'review' && record ? (
+        <p className="import-summary" style={{ fontSize: "0.85rem", opacity: 0.8, marginBottom: "0.5rem" }}>
+          Registro {record.position} de {record.total}
+        </p>
+      ) : null}
       <ol className="import-steps" aria-label="Etapas da importação">
         {steps.map((s) => (
-          <li key={s.id} className="import-step" aria-current={phase === s.id ? 'step' : undefined}>{s.label}</li>
+          <li key={s.id} className="import-step" aria-current={currentStep === s.id ? 'step' : undefined}>{s.label}</li>
         ))}
       </ol>
       {error ? <div className="inline-error" role="alert"><p>{error}</p></div> : null}
-      {phase === 'select' ? (
+      {phase === 'select' || phase === 'sending' ? (
         <>
           {kinds.map((kind) => (
-            <fieldset key={kind} className="import-section" disabled={!enabled(kind)}>
+            <fieldset key={kind} className="import-section" disabled={!enabled(kind) || busy}>
               <legend>{CSV_TITLES[kind]}</legend>
               <div className="import-section__actions">
                 <button type="button" className="btn btn--secondary" onClick={() => downloadTemplate(kind)}>Baixar modelo CSV</button>
                 <div className="field field--grow">
                   <label htmlFor={`import-${kind}-file`}>Arquivo de {CSV_TITLES[kind].toLowerCase()} (CSV)</label>
                   <input id={`import-${kind}-file`} type="file" accept=".csv,text/csv" aria-label={`Arquivo de ${CSV_TITLES[kind].toLowerCase()}`}
-                    onChange={(e) => void handlePick(kind, e.target.files?.[0] ?? null)} />
+                    onChange={(e) => { const f = e.target.files?.[0] ?? null; setFiles((prev) => ({ ...prev, [kind]: f })); }} />
                 </div>
               </div>
-              {picks[kind].file ? <p className="import-file-info">{picks[kind].name} — {picks[kind].dataRows} {picks[kind].dataRows === 1 ? 'linha' : 'linhas'} de dados</p> : null}
+              {files[kind] ? <p className="import-file-info">{files[kind]?.name}</p> : null}
             </fieldset>
           ))}
           <div className="form-footer">
-            <button type="button" className="btn btn--secondary" onClick={onBackToPeople}>Voltar</button>
-            <button type="button" className="btn btn--primary" disabled={!allReady || busy} onClick={() => void handleValidate()}>
-              {busy ? 'Validando…' : 'Validar dados'}
+            <button type="button" className="btn btn--secondary" onClick={onBackToPeople} disabled={busy}>Voltar</button>
+            <button type="button" className="btn btn--primary" disabled={!allReady || busy} onClick={() => void handleStart()}>
+              {busy ? 'Enviando…' : 'Iniciar importação'}
             </button>
           </div>
         </>
       ) : null}
-      {phase === 'preview' && preview ? (
+      {phase === 'review' && record && draft ? (
         <>
-          <p className="import-summary">{preview.counts.validPeople} pessoas válidas · {preview.counts.errors} erros · {preview.counts.warnings} avisos</p>
-          {preview.errors.length > 0 ? (
-            <div className="import-errors-list">
-              <ul>
-                {preview.errors.map((e, i) => (
-                  <li key={i}>{e.source} linha {e.line}{e.field ? ` · ${e.field}` : ''}: {e.message}</li>
+          <div className="import-card">
+            <h3>Pessoa — linha {record.lineNumber}</h3>
+            <div className="form-field">
+              <label htmlFor="imp-name">Nome</label>
+              <input id="imp-name" type="text" value={draft.name} onChange={(e) => patchDraft({ name: e.target.value })} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="imp-cpf">CPF</label>
+              <input id="imp-cpf" type="text" value={draft.cpf} onChange={(e) => patchDraft({ cpf: e.target.value })} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="imp-birth">Data de nascimento</label>
+              <input id="imp-birth" type="date" value={draft.birthDate} onChange={(e) => patchDraft({ birthDate: e.target.value })} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="imp-info">Informações adicionais</label>
+              <textarea id="imp-info" rows={3} value={draft.additionalInfo} onChange={(e) => patchDraft({ additionalInfo: e.target.value })} />
+            </div>
+          </div>
+
+          <div className="form-field">
+            <h3>Contatos</h3>
+            <table className="import-grid">
+              <thead><tr><th scope="col">Tipo</th><th scope="col">Valor</th><th scope="col">Ações</th></tr></thead>
+              <tbody>
+                {draft.contacts.map((c, i) => (
+                  <tr key={i}>
+                    <td>
+                      <select aria-label={`Tipo do contato ${i + 1}`} value={c.type} onChange={(e) => patchContact(i, { type: e.target.value as ContactType })}>
+                        {(Object.keys(CONTACT_TYPE_LABELS) as ContactType[]).map((t) => (
+                          <option key={t} value={t}>{CONTACT_TYPE_LABELS[t]}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td><input type="text" aria-label={`Valor do contato ${i + 1}`} value={c.value} onChange={(e) => patchContact(i, { value: e.target.value })} /></td>
+                    <td><button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: draft.contacts.filter((_, j) => j !== i) })}>Remover contato {i + 1}</button></td>
+                  </tr>
                 ))}
-              </ul>
-            </div>
-          ) : (<p className="empty-note">Nenhum erro encontrado.</p>)}
-          {preview.warnings.length > 0 ? (
-            <div className="import-warnings-list">
-              <ul>
-                {preview.warnings.map((wn, i) => (<li key={i}>{wn.message}</li>))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="form-footer">
-            <button type="button" className="btn btn--secondary" onClick={() => setPhase('select')}>Voltar</button>
-            <button type="button" className="btn btn--primary" disabled={!preview.canImport} onClick={() => setPhase('confirm')}>Continuar</button>
+              </tbody>
+            </table>
+            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { type: 'CellPhone', value: '' }] })}>Adicionar contato</button>
           </div>
-        </>
-      ) : null}
-      {phase === 'confirm' ? (
-        <>
-          <p className="import-summary">{picks.pessoas.dataRows} pessoas, {picks.contatos.dataRows} contatos, {picks.enderecos.dataRows} endereços nos CSVs. A pasta-fonte será arquivada com os três arquivos originais.</p>
+
+          <div className="form-field">
+            <h3>Endereços</h3>
+            <table className="import-grid">
+              <thead><tr><th scope="col">CEP</th><th scope="col">Logradouro</th><th scope="col">Número</th><th scope="col">Complemento</th><th scope="col">Bairro</th><th scope="col">Cidade</th><th scope="col">UF</th><th scope="col">Ações</th></tr></thead>
+              <tbody>
+                {draft.addresses.map((a, i) => (
+                  <tr key={i}>
+                    <td><input type="text" aria-label={`CEP do endereço ${i + 1}`} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} onBlur={(e) => void lookupCep(i, e.target.value)} /></td>
+                    <td><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`Número do endereço ${i + 1}`} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`Bairro do endereço ${i + 1}`} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`Cidade do endereço ${i + 1}`} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`UF do endereço ${i + 1}`} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} /></td>
+                    <td><button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover endereço {i + 1}</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ addresses: [...draft.addresses, emptyImportAddress()] })}>Adicionar endereço</button>
+          </div>
+
           <div className="form-footer">
-            <button type="button" className="btn btn--secondary" onClick={() => setPhase('preview')}>Voltar</button>
-            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void handleConfirm()}>
-              {busy ? 'Importando…' : `Importar ${picks.pessoas.dataRows} pessoas`}
+            <button type="button" className="btn btn--secondary" onClick={onBackToPeople} disabled={busy}>Voltar</button>
+            <button type="button" className="btn btn--secondary" onClick={() => void handleSkip()} disabled={busy}>Pular</button>
+            <button type="button" className="btn btn--primary" onClick={() => void handleConfirm()} disabled={busy}>
+              {busy ? 'Salvando…' : 'Confirmar e próximo'}
             </button>
           </div>
         </>
       ) : null}
-      {phase === 'done' && result ? (
+      {phase === 'done' ? (
         <>
-          <p className="import-summary">{result.importedCount} pessoas importadas, pendentes de conferência.</p>
-          <p className="import-summary">Arquivados em: <strong>{result.archivedFolder}</strong></p>
+          <p className="import-summary">{confirmedCount} pessoas importadas, pendentes de conferência.</p>
           <div className="form-footer">
             <button type="button" className="btn btn--secondary" onClick={onBackToPeople}>Voltar às Pessoas</button>
             <button type="button" className="btn btn--primary" onClick={onGoConference}>Ir para a Conferência</button>
@@ -3163,8 +3430,20 @@ export default function App() {
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
-  const [editErrorItem, setEditErrorItem] = useState<PersonListItem | null>(null);
+  const [editErrorItem, setEditErrorItem] = useState<Pick<PersonListItem, 'id'> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [birthdays, setBirthdays] = useState<BirthdayItem[]>([]);
+  const [birthdaysError, setBirthdaysError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setBirthdaysError(null);
+    fetchBirthdays()
+      .then((data) => { if (!cancelled) setBirthdays(data); })
+      .catch((err: unknown) => {
+        if (!cancelled) setBirthdaysError(errorMessage(err, 'Não foi possível carregar os aniversários.'));
+      });
+    return () => { cancelled = true; };
+  }, [reloadKey]);
   const [pendingDelete, setPendingDelete] = useState<PersonListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   /* IMP-030/D5: guarda síncrona anti-duplo-clique na confirmação de exclusão. */
@@ -3340,7 +3619,7 @@ export default function App() {
     setEditErrorItem(null);
   };
 
-  const openEdit = async (item: PersonListItem) => {
+  const openEdit = async (item: Pick<PersonListItem, 'id'>) => {
     /* IMP-023(4): "Abrindo…" só neste botão; os demais seguem operáveis. */
     setOpeningEditId(item.id);
     setEditError(null);
@@ -3564,6 +3843,35 @@ export default function App() {
                   </button>
                 ) : null}
               </div>
+
+              <section className="birthdays" aria-labelledby="birthdays-heading">
+                <h2 id="birthdays-heading">{`Aniversários próximos (${birthdays.length})`}</h2>
+                {birthdaysError ? (
+                  <InlineReadError
+                    message={birthdaysError}
+                    onRetry={() => setReloadKey((k) => k + 1)}
+                  />
+                ) : birthdays.length === 0 ? (
+                  <p>Nenhum aniversário nos próximos 30 dias.</p>
+                ) : (
+                  <ul>
+                    {birthdays.map((b) => (
+                      <li key={b.id}>
+                        <button
+                          type="button"
+                          className="btn btn--secondary"
+                          aria-label={`Abrir ficha de ${b.name}`}
+                          onClick={() => void openEdit({ id: b.id })}
+                        >
+                          {`${b.name} completa ${b.turningAge} anos, ${
+                            b.daysUntil === 0 ? 'hoje' : b.daysUntil === 1 ? 'amanhã' : `em ${b.daysUntil} dias`
+                          }`}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
 
               {listError ? (
                 <InlineReadError

@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { HttpError, type CanonicalAddress, type CanonicalContact, type CanonicalPerson } from "./validation.js";
 
 export interface PersonRow {
   Id: number;
@@ -48,6 +49,19 @@ export interface PersonLinkRow {
   PairKey: string;
   Type: string;
   Observation: string | null;
+  IsDeleted: number;
+  DeleteOrigin: string | null;
+  CascadeGroupId: string | null;
+}
+
+export interface PersonAttachmentRow {
+  Id: number;
+  PersonId: number;
+  StoredName: string;
+  OriginalName: string;
+  ContentType: string;
+  SizeBytes: number;
+  CreatedAt: string;
   IsDeleted: number;
   DeleteOrigin: string | null;
   CascadeGroupId: string | null;
@@ -150,6 +164,19 @@ CREATE TABLE IF NOT EXISTS PersonLinks (
    CascadeGroupId TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_person_links_pairkey_active ON PersonLinks(PairKey) WHERE IsDeleted = 0;
+CREATE TABLE IF NOT EXISTS PersonAttachments (
+   Id INTEGER PRIMARY KEY AUTOINCREMENT,
+   PersonId INTEGER NOT NULL REFERENCES Persons(Id),
+   StoredName TEXT NOT NULL,
+   OriginalName TEXT NOT NULL,
+   ContentType TEXT NOT NULL,
+   SizeBytes INTEGER NOT NULL,
+   CreatedAt TEXT NOT NULL,
+   IsDeleted INTEGER NOT NULL DEFAULT 0,
+   DeleteOrigin TEXT,
+   CascadeGroupId TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_person_attachments_person ON PersonAttachments(PersonId);
 `);
 
 // IMP-041a: migração segura para colunas ImportedPending e ImportedAt
@@ -215,7 +242,7 @@ export function auditValue(fieldName: string, value: string | number | null | un
 export interface AuditInput {
   operationId: string;
   operation: "Insert" | "Update" | "Delete" | "Restore";
-  origin: "Individual" | "Cascade" | null;
+  origin: "Individual" | "Cascade" | "Merge" | null;
   personId: number | null;
   tableName: string;
   recordId: number;
@@ -326,4 +353,67 @@ export function personDetail(id: number) {
   const p = getPerson(id);
   if (!p) return null;
   return personToApi(p, true);
+}
+
+export function checkCpfUnique(cpfDigits: string, excludeId?: number): void {
+  const row = db.prepare(`SELECT Id FROM Persons WHERE Cpf = ?`).get(cpfDigits) as unknown as { Id: number } | undefined;
+  if (row && row.Id !== excludeId) throw new HttpError(409, "CPF já cadastrado.");
+}
+
+export function auditInsertFields(
+  operationId: string,
+  createdAt: string,
+  personId: number,
+  tableName: string,
+  recordId: number,
+  fields: Array<[string, string | number | null]>,
+): void {
+  for (const [fieldName, newValue] of fields) {
+    if (newValue === null || newValue === undefined || String(newValue) === "") continue;
+    logAudit({ operationId, operation: "Insert", origin: null, personId, tableName, recordId, fieldName, oldValue: null, newValue, createdAt });
+  }
+}
+
+export function insertContact(personId: number, c: CanonicalContact, operationId: string, createdAt: string): number {
+  const info = db
+    .prepare(`INSERT INTO Contacts (PersonId, Type, FormattedValue, DigitsValue, IsDeleted, DeleteOrigin, CascadeGroupId) VALUES (?, ?, ?, ?, 0, NULL, NULL)`)
+    .run(personId, c.type, c.formattedValue, c.digitsValue);
+  const id = Number(info.lastInsertRowid);
+  auditInsertFields(operationId, createdAt, personId, "Contacts", id, [
+    ["Type", c.type],
+    ["FormattedValue", c.formattedValue],
+    ["DigitsValue", c.digitsValue],
+  ]);
+  return id;
+}
+
+export function insertAddress(personId: number, a: CanonicalAddress, operationId: string, createdAt: string): number {
+  const info = db
+    .prepare(
+      `INSERT INTO Addresses (PersonId, ZipCode, Street, Number, Complement, Neighborhood, City, State, IsDeleted, DeleteOrigin, CascadeGroupId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`,
+    )
+    .run(personId, a.zipCode, a.street, a.number, a.complement, a.neighborhood, a.city, a.state);
+  const id = Number(info.lastInsertRowid);
+  auditInsertFields(operationId, createdAt, personId, "Addresses", id, [
+    ["ZipCode", a.zipCode],
+    ["Street", a.street],
+    ["Number", a.number],
+    ["Complement", a.complement],
+    ["Neighborhood", a.neighborhood],
+    ["City", a.city],
+    ["State", a.state],
+  ]);
+  return id;
+}
+
+export function applyPersonPayload(personId: number, payload: CanonicalPerson, operationId: string, createdAt: string, isInsert: boolean): void {
+  if (isInsert) {
+    auditInsertFields(operationId, createdAt, personId, "Persons", personId, [
+      ["Name", payload.name],
+      ["Cpf", payload.cpfDigits],
+      ["BirthDate", payload.birthDate],
+      ["AdditionalInfo", payload.additionalInfo],
+    ]);
+  }
 }

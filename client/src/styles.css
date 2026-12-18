@@ -874,3 +874,29 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .conference-row__main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
 .conference-row__main input[type="checkbox"] { margin-top: 4px; flex: none; }
 
+/* MT-03 (onda 2): seção de próximos aniversários na tela de Pessoas */
+.birthdays { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-alt); margin: 0 0 16px; padding: 12px 14px; }
+.birthdays__title { margin: 0 0 8px; font-size: 16px; }
+.birthdays__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.birthdays__item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; min-height: 44px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--ink); padding: 8px 12px; cursor: pointer; font: inherit; }
+.birthdays__item:hover:not(:disabled) { border-color: var(--primary-blue); color: var(--primary-blue); }
+.birthdays__item:focus-visible { outline: 2px solid var(--primary-blue); outline-offset: 2px; }
+.birthdays__name { font-weight: 650; overflow-wrap: anywhere; }
+
+/* MT-06 (onda 2): anexos no formulário */
+.attachment-section { margin: 16px 0 8px; }
+.attachment-section__title { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.attachment-input { display: block; margin: 8px 0; max-width: 100%; }
+.attachment-help { margin: 4px 0 12px; color: var(--ink-soft); font-size: 13.5px; }
+.attachment-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.attachment-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.attachment-file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.attachment-size { white-space: nowrap; color: var(--ink-soft); }
+.attachment-date { white-space: nowrap; color: var(--ink-soft); }
+.attachment-btn { min-width: 44px; min-height: 44px; padding: 8px 12px; background: var(--primary-blue); color: var(--surface); border: 1px solid var(--primary-blue); border-radius: var(--radius); cursor: pointer; font: inherit; display: inline-flex; align-items: center; justify-content: center; }
+.attachment-btn:hover:not(:disabled) { background: var(--surface-alt); color: var(--primary-blue); }
+.attachment-btn:focus-visible { outline: 2px solid var(--primary-blue); outline-offset: 2px; }
+.attachment-remove { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.attachment-remove:hover:not(:disabled) { background: var(--surface-alt); color: var(--danger); }
+.attachment-empty { margin: 8px 0; color: var(--ink-soft); }
+

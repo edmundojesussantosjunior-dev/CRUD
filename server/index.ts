@@ -25,6 +25,12 @@ import {
   type AddressRow,
   type AuditRow,
   type PersonLinkRow,
+  type PersonAttachmentRow,
+  checkCpfUnique,
+  auditInsertFields,
+  insertContact,
+  insertAddress,
+  applyPersonPayload,
 } from "./db.js";
 import {
   HttpError,
@@ -43,9 +49,12 @@ import {
   spawnRestart,
   shouldAutoRestart,
 } from "./backup.js";
+import { nextPending, markImported } from "./import-stream.js";
 
 const app = express();
-app.use(express.json());
+/* MT-05: 4mb p/ upload de anexo em base64 (teto de 2 MiB binário) e p/ os
+   CSVs grandes de importação; sem isto o padrão de 100kb rejeita os dois. */
+app.use(express.json({ limit: "50mb" }));
 
 /* IMP-039: preenchido na subida se o snapshot automático falhar (servidor sobe mesmo assim). */
 let startupError: string | null = null;
@@ -70,59 +79,7 @@ function parseId(raw: string | undefined): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-function checkCpfUnique(cpfDigits: string, excludeId?: number): void {
-  const row = db.prepare(`SELECT Id FROM Persons WHERE Cpf = ?`).get(cpfDigits) as unknown as { Id: number } | undefined;
-  if (row && row.Id !== excludeId) throw new HttpError(409, "CPF já cadastrado.");
-}
-
-function auditInsertFields(
-  operationId: string,
-  createdAt: string,
-  personId: number,
-  tableName: string,
-  recordId: number,
-  fields: Array<[string, string | number | null]>,
-): void {
-  for (const [fieldName, newValue] of fields) {
-    if (newValue === null || newValue === undefined || String(newValue) === "") continue;
-    logAudit({ operationId, operation: "Insert", origin: null, personId, tableName, recordId, fieldName, oldValue: null, newValue, createdAt });
-  }
-}
-
-function insertContact(personId: number, c: CanonicalContact, operationId: string, createdAt: string): number {
-  const info = db
-    .prepare(`INSERT INTO Contacts (PersonId, Type, FormattedValue, DigitsValue, IsDeleted, DeleteOrigin, CascadeGroupId) VALUES (?, ?, ?, ?, 0, NULL, NULL)`)
-    .run(personId, c.type, c.formattedValue, c.digitsValue);
-  const id = Number(info.lastInsertRowid);
-  auditInsertFields(operationId, createdAt, personId, "Contacts", id, [
-    ["Type", c.type],
-    ["FormattedValue", c.formattedValue],
-    ["DigitsValue", c.digitsValue],
-  ]);
-  return id;
-}
-
-function insertAddress(personId: number, a: CanonicalAddress, operationId: string, createdAt: string): number {
-  const info = db
-    .prepare(
-      `INSERT INTO Addresses (PersonId, ZipCode, Street, Number, Complement, Neighborhood, City, State, IsDeleted, DeleteOrigin, CascadeGroupId)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`,
-    )
-    .run(personId, a.zipCode, a.street, a.number, a.complement, a.neighborhood, a.city, a.state);
-  const id = Number(info.lastInsertRowid);
-  auditInsertFields(operationId, createdAt, personId, "Addresses", id, [
-    ["ZipCode", a.zipCode],
-    ["Street", a.street],
-    ["Number", a.number],
-    ["Complement", a.complement],
-    ["Neighborhood", a.neighborhood],
-    ["City", a.city],
-    ["State", a.state],
-  ]);
-  return id;
-}
-
-function softDeleteContact(c: ContactRow, origin: "Individual" | "Cascade", groupId: string | null, operationId: string, createdAt: string): void {
+function softDeleteContact(c: ContactRow, origin: "Individual" | "Cascade" | "Merge", groupId: string | null, operationId: string, createdAt: string): void {
   db.prepare(`UPDATE Contacts SET IsDeleted = 1, DeleteOrigin = ?, CascadeGroupId = ? WHERE Id = ?`).run(origin, groupId, c.Id);
   logAudit({
     operationId, operation: "Delete", origin, personId: c.PersonId, tableName: "Contacts", recordId: c.Id,
@@ -130,7 +87,7 @@ function softDeleteContact(c: ContactRow, origin: "Individual" | "Cascade", grou
   });
 }
 
-function softDeleteAddress(a: AddressRow, origin: "Individual" | "Cascade", groupId: string | null, operationId: string, createdAt: string): void {
+function softDeleteAddress(a: AddressRow, origin: "Individual" | "Cascade" | "Merge", groupId: string | null, operationId: string, createdAt: string): void {
   db.prepare(`UPDATE Addresses SET IsDeleted = 1, DeleteOrigin = ?, CascadeGroupId = ? WHERE Id = ?`).run(origin, groupId, a.Id);
   logAudit({
     operationId, operation: "Delete", origin, personId: a.PersonId, tableName: "Addresses", recordId: a.Id,
@@ -152,7 +109,7 @@ function pairRows(pairId: string): PersonLinkRow[] {
 }
 function softDeleteLinkRow(
   row: PersonLinkRow,
-  origin: "Individual" | "Cascade",
+  origin: "Individual" | "Cascade" | "Merge",
   groupId: string | null,
   operationId: string,
   createdAt: string,
@@ -162,6 +119,24 @@ function softDeleteLinkRow(
     operationId, operation: "Delete", origin, personId: row.PersonId, tableName: "PersonLinks", recordId: row.Id,
     fieldName: "IsDeleted", oldValue: 0, newValue: 1, createdAt,
   });
+}
+/* MT-07: soft delete de anexo só na cascata da pessoa — o arquivo fica em
+   disco para o restore total (nunca unlink aqui). */
+function softDeleteAttachment(
+  att: PersonAttachmentRow,
+  origin: "Individual" | "Cascade",
+  groupId: string | null,
+  operationId: string,
+  createdAt: string,
+): void {
+  db.prepare(`UPDATE PersonAttachments SET IsDeleted = 1, DeleteOrigin = ?, CascadeGroupId = ? WHERE Id = ?`).run(origin, groupId, att.Id);
+  logAudit({
+    operationId, operation: "Delete", origin, personId: att.PersonId, tableName: "PersonAttachments", recordId: att.Id,
+    fieldName: "IsDeleted", oldValue: 0, newValue: 1, createdAt,
+  });
+}
+function activeAttachmentRows(personId: number): PersonAttachmentRow[] {
+  return db.prepare(`SELECT * FROM PersonAttachments WHERE PersonId = ? AND IsDeleted = 0 ORDER BY Id ASC`).all(personId) as unknown as PersonAttachmentRow[];
 }
 /** Validações de vínculo contra o banco (IMP-040). Deve rodar dentro da transação. */
 function validateLinks(actorId: number, links: CanonicalLink[], isInsert: boolean): void {
@@ -291,22 +266,17 @@ function cascadeRestoreLabels(p: PersonRow): Array<{ label: string }> {
       ? db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' AND l.CascadeGroupId = ? ORDER BY l.Id ASC`).all(p.Id, groupId)
       : db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' ORDER BY l.Id ASC`).all(p.Id)
   ) as unknown as Array<PersonLinkRow & { OtherName: string }>;
+  const attachments = (
+    groupId
+      ? db.prepare(`SELECT * FROM PersonAttachments WHERE PersonId = ? AND IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND CascadeGroupId = ? ORDER BY Id ASC`).all(p.Id, groupId)
+      : db.prepare(`SELECT * FROM PersonAttachments WHERE PersonId = ? AND IsDeleted = 1 AND DeleteOrigin = 'Cascade' ORDER BY Id ASC`).all(p.Id)
+  ) as unknown as PersonAttachmentRow[];
   return [
     ...contacts.map((c) => ({ label: contactRestoreLabel(c) })),
     ...addresses.map((a) => ({ label: `Endereço: ${addressRestoreLabel(a)}` })),
     ...links.map((l) => ({ label: `Vínculo: ${l.OtherName} (${linkLabelPt(l.Type)})` })),
+    ...attachments.map((a) => ({ label: `Anexo: ${a.OriginalName}` })),
   ];
-}
-
-function applyPersonPayload(personId: number, payload: CanonicalPerson, operationId: string, createdAt: string, isInsert: boolean): void {
-  if (isInsert) {
-    auditInsertFields(operationId, createdAt, personId, "Persons", personId, [
-      ["Name", payload.name],
-      ["Cpf", payload.cpfDigits],
-      ["BirthDate", payload.birthDate],
-      ["AdditionalInfo", payload.additionalInfo],
-    ]);
-  }
 }
 
 function diffPerson(oldP: PersonRow, payload: CanonicalPerson, operationId: string, createdAt: string): void {
@@ -400,7 +370,8 @@ async function importPreview(peopleCsv: string, contactsCsv: string, addressesCs
 
 async function importConfirm(peopleCsv: string, contactsCsv: string, addressesCsv: string) {
   const { confirmImport, buildPayloadsFromCsv } = await import("./import.js");
-  
+  const { updatePeopleCsvIsimported } = await import("./import.js");
+
   // Validate first
   const previewResult = await (await import("./import.js")).previewImport(peopleCsv, contactsCsv, addressesCsv);
   if (!previewResult.canImport) {
@@ -452,6 +423,12 @@ async function importConfirm(peopleCsv: string, contactsCsv: string, addressesCs
   };
 }
 
+// Importa apenas um registro a partir do payload (não re-parsa CSVs)
+async function importConfirmOnePayload(person: { name: string; cpf: string; birthDate: string; additionalInfo: string | null; contacts: Array<{ type: string; value: string }>; addresses: Array<{ zipCode: string; street: string; number: string; complement: string | null; neighborhood: string; city: string; state: string }> }) {
+  const { confirmImportOnePayload } = await import("./import.js");
+  return confirmImportOnePayload(person);
+}
+
 // GET /api/persons?search=&page=1
 app.get("/api/persons", (req, res) => {
   try {
@@ -500,6 +477,317 @@ app.get("/api/persons/:id", (req, res) => {
     const p = getActivePerson(id);
     if (!p) throw new HttpError(404, "Pessoa não encontrada.");
     res.json(personToApi(p, true));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// GET /api/birthdays?days=N (MT-02): próximos aniversários de pessoas ativas
+// na janela (padrão 30 dias, máx. 365). Somente leitura — nenhuma auditoria.
+// 29-fev em ano não-bissexto ocorre em 28-fev (asserção detalhada na MT-04).
+function isLeapYear(y: number): boolean {
+  return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+}
+function birthdayOccurrence(year: number, month: number, day: number) {
+  const d = month === 2 && day === 29 && !isLeapYear(year) ? 28 : day;
+  return { year, month, day: d };
+}
+app.get("/api/birthdays", (req, res) => {
+  try {
+    const raw = req.query.days;
+    let days = 30;
+    if (raw !== undefined) {
+      if (typeof raw !== "string" || !/^\d+$/.test(raw) || Number(raw) > 365) {
+        throw new HttpError(400, "Parâmetro days inválido (0 a 365).");
+      }
+      days = Number(raw);
+    }
+    const now = new Date();
+    const ty = now.getFullYear();
+    const tm = now.getMonth() + 1;
+    const td = now.getDate();
+    const todayUtc = Date.UTC(ty, tm - 1, td);
+    const rows = db
+      .prepare(`SELECT Id, Name, BirthDate FROM Persons WHERE IsDeleted = 0`)
+      .all() as unknown as PersonRow[];
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const items: Array<{
+      id: number; name: string; birthDate: string; nextBirthday: string; turningAge: number; daysUntil: number;
+    }> = [];
+    for (const p of rows) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.BirthDate);
+      if (!m) continue;
+      const by = Number(m[1]);
+      const bm = Number(m[2]);
+      const bd = Number(m[3]);
+      let occ = birthdayOccurrence(ty, bm, bd);
+      let occUtc = Date.UTC(occ.year, occ.month - 1, occ.day);
+      if (occUtc < todayUtc) {
+        occ = birthdayOccurrence(ty + 1, bm, bd);
+        occUtc = Date.UTC(occ.year, occ.month - 1, occ.day);
+      }
+      const daysUntil = Math.round((occUtc - todayUtc) / 86400000);
+      if (daysUntil > days) continue;
+      items.push({
+        id: p.Id,
+        name: p.Name,
+        birthDate: p.BirthDate,
+        nextBirthday: `${occ.year}-${pad(occ.month)}-${pad(occ.day)}`,
+        turningAge: occ.year - by,
+        daysUntil,
+      });
+    }
+    items.sort((a, b) => a.daysUntil - b.daysUntil || a.name.localeCompare(b.name, "pt-BR"));
+    res.json({ days, items });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+/* MT-05/06/07 (onda 2): anexos por pessoa — metadados em PersonAttachments e
+   arquivo em anexos/<personId>/<uuid><ext> ao lado do DB. Upload JSON/base64
+   com teto explícito de 2 MiB, sem dependência nova. Cascata/auditoria na
+   exclusão/restauração da pessoa: MT-07 (arquivo preservado no soft delete). */
+const ATTACHMENTS_DIR = path.join(path.dirname(dbPath), "anexos");
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+function sanitizeAttachmentName(raw: unknown): string {
+  if (typeof raw !== "string") throw new HttpError(400, "Informe o nome do arquivo.");
+  const base = raw.replace(/\\/g, "/").split("/").pop() ?? "";
+  const cleaned = base.replace(/[\u0000-\u001f\u007f"]/g, " ").trim();
+  if (!cleaned) throw new HttpError(400, "Informe o nome do arquivo.");
+  return cleaned.slice(0, 120);
+}
+function attachmentExt(name: string): string {
+  const m = /\.([a-z0-9]{1,10})$/i.exec(name);
+  return m ? `.${m[1].toLowerCase()}` : "";
+}
+function sanitizeContentType(raw: unknown): string {
+  if (typeof raw !== "string") return "application/octet-stream";
+  const v = raw.trim().toLowerCase();
+  return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(v) && v.length <= 100
+    ? v
+    : "application/octet-stream";
+}
+function resolveAttachmentPath(personId: number, storedName: string): string {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.[a-z0-9]{1,10})?$/i.test(storedName) ||
+    path.basename(storedName) !== storedName
+  ) {
+    throw new HttpError(400, "Arquivo inválido.");
+  }
+  const dir = path.join(ATTACHMENTS_DIR, String(personId));
+  const full = path.join(dir, storedName);
+  if (path.dirname(full) !== dir) throw new HttpError(400, "Arquivo inválido.");
+  return full;
+}
+function attachmentToApi(r: PersonAttachmentRow) {
+  return {
+    id: r.Id,
+    personId: r.PersonId,
+    fileName: r.OriginalName,
+    contentType: r.ContentType,
+    sizeBytes: r.SizeBytes,
+    createdAt: r.CreatedAt,
+  };
+}
+
+// POST /api/persons/:id/attachments { fileName, contentType?, dataBase64 }
+app.post("/api/persons/:id/attachments", (req, res) => {
+  try {
+    const id = parseId(req.params.id);
+    if (id === null || !getActivePerson(id)) throw new HttpError(404, "Pessoa não encontrada.");
+    const body = (req.body ?? {}) as { fileName?: unknown; contentType?: unknown; dataBase64?: unknown };
+    const originalName = sanitizeAttachmentName(body.fileName);
+    const limitMsg = `Arquivo maior que o limite de ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB.`;
+    if (typeof body.dataBase64 !== "string" || body.dataBase64.length === 0) {
+      throw new HttpError(400, "Envie o conteúdo do arquivo.");
+    }
+    if (body.dataBase64.length > Math.ceil((MAX_ATTACHMENT_BYTES * 4) / 3) + 8) {
+      throw new HttpError(400, limitMsg);
+    }
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body.dataBase64) || body.dataBase64.length % 4 !== 0) {
+      throw new HttpError(400, "Conteúdo do arquivo inválido.");
+    }
+    const bytes = Buffer.from(body.dataBase64, "base64");
+    if (bytes.length === 0) throw new HttpError(400, "Arquivo vazio.");
+    if (bytes.length > MAX_ATTACHMENT_BYTES) throw new HttpError(400, limitMsg);
+    const contentType = sanitizeContentType(body.contentType);
+    const storedName = `${randomUUID()}${attachmentExt(originalName)}`;
+    const dir = path.join(ATTACHMENTS_DIR, String(id));
+    fs.mkdirSync(dir, { recursive: true });
+    const full = resolveAttachmentPath(id, storedName);
+    fs.writeFileSync(full, bytes);
+    const createdAt = nowLocalTimestamp();
+    const operationId = randomUUID();
+    try {
+      const attId = withTransaction(() => {
+        const info = db
+          .prepare(
+            `INSERT INTO PersonAttachments (PersonId, StoredName, OriginalName, ContentType, SizeBytes, CreatedAt)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(id, storedName, originalName, contentType, bytes.length, createdAt);
+        const newId = Number(info.lastInsertRowid);
+        logAudit({
+          operationId, operation: "Insert", origin: null, personId: id, tableName: "PersonAttachments", recordId: newId,
+          fieldName: "Arquivo", oldValue: null, newValue: originalName, createdAt,
+        });
+        return newId;
+      });
+      res.status(201).json({
+        id: attId,
+        personId: id,
+        fileName: originalName,
+        contentType,
+        sizeBytes: bytes.length,
+        createdAt,
+      });
+    } catch (err) {
+      try { fs.unlinkSync(full); } catch { /* arquivo órfão é preferível a mascarar o erro */ }
+      throw err;
+    }
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// GET /api/persons/:id/attachments
+app.get("/api/persons/:id/attachments", (req, res) => {
+  try {
+    const id = parseId(req.params.id);
+    if (id === null || !getActivePerson(id)) throw new HttpError(404, "Pessoa não encontrada.");
+    const rows = db
+      .prepare(`SELECT * FROM PersonAttachments WHERE PersonId = ? AND IsDeleted = 0 ORDER BY Id ASC`)
+      .all(id) as unknown as PersonAttachmentRow[];
+    res.json({ items: rows.map(attachmentToApi) });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// GET /api/attachments/:id/download
+app.get("/api/attachments/:id/download", (req, res) => {
+  try {
+    const id = parseId(req.params.id);
+    if (id === null) throw new HttpError(404, "Anexo não encontrado.");
+    const row = db
+      .prepare(`SELECT * FROM PersonAttachments WHERE Id = ? AND IsDeleted = 0`)
+      .get(id) as unknown as PersonAttachmentRow | undefined;
+    if (!row || !getActivePerson(row.PersonId)) throw new HttpError(404, "Anexo não encontrado.");
+    const full = resolveAttachmentPath(row.PersonId, row.StoredName);
+    if (!fs.existsSync(full)) throw new HttpError(404, "Arquivo não encontrado.");
+    res.setHeader("Content-Type", row.ContentType || "application/octet-stream");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename*=UTF-8''${encodeURIComponent(row.OriginalName)}`,
+    );
+    res.send(fs.readFileSync(full));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// DELETE /api/attachments/:id (remove registro + arquivo; auditoria MT-07.
+// A exclusão em cascata da pessoa NÃO passa por aqui — é soft delete, arquivo fica.)
+app.delete("/api/attachments/:id", (req, res) => {
+  try {
+    const id = parseId(req.params.id);
+    if (id === null) throw new HttpError(404, "Anexo não encontrado.");
+    const row = db
+      .prepare(`SELECT * FROM PersonAttachments WHERE Id = ? AND IsDeleted = 0`)
+      .get(id) as unknown as PersonAttachmentRow | undefined;
+    if (!row) throw new HttpError(404, "Anexo não encontrado.");
+    const operationId = randomUUID();
+    const createdAt = nowLocalTimestamp();
+    withTransaction(() => {
+      logAudit({
+        operationId, operation: "Delete", origin: "Individual", personId: row.PersonId, tableName: "PersonAttachments", recordId: row.Id,
+        fieldName: "Arquivo", oldValue: row.OriginalName, newValue: null, createdAt,
+      });
+      db.prepare(`DELETE FROM PersonAttachments WHERE Id = ?`).run(id);
+    });
+    try {
+      fs.unlinkSync(resolveAttachmentPath(row.PersonId, row.StoredName));
+    } catch (err) {
+      console.error("[anexos] remoção do arquivo falhou (registro já removido):", err);
+    }
+    res.json({ removed: true });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/merge (MT-09: fusão base — contatos/endereços com dedup e perdedora em Merge)
+app.post("/api/merge", (req, res) => {
+  try {
+    const body = (req.body ?? {}) as { survivorId?: unknown; loserId?: unknown };
+    if (typeof body.survivorId !== "number" || typeof body.loserId !== "number") {
+      throw new HttpError(400, "Informe survivorId e loserId.");
+    }
+    const survivorId = body.survivorId;
+    const loserId = body.loserId;
+    if (survivorId <= 0 || loserId <= 0) throw new HttpError(400, "Ids inválidos.");
+    const survivor = getActivePerson(survivorId);
+    const loser = getActivePerson(loserId);
+    if (!survivor || !loser) throw new HttpError(404, "Pessoa não encontrada.");
+    if (survivorId === loserId) throw new HttpError(400, "Pessoa não pode ser a mesma para fusão.");
+
+    const operationId = randomUUID();
+    const createdAt = nowLocalTimestamp();
+    const mergeGroupId = randomUUID();
+
+    const contactKey = (c: ContactRow): string => {
+      if (c.Type === "LandlinePhone" || c.Type === "CellPhone") return `phone:${c.DigitsValue ?? ""}`;
+      if (c.Type === "Email") return `email:${(c.FormattedValue ?? "").trim().toLowerCase()}`;
+      return `other:${(c.FormattedValue ?? "").trim()}`;
+    };
+    const addressKey = (a: AddressRow): string =>
+      [a.ZipCode, a.Street, a.Number, a.Complement ?? "", a.Neighborhood, a.City, a.State].join("|");
+
+    withTransaction(() => {
+      // 1. Contatos ativos do perdedor (B) movem para o sobrevivente (A), com dedup exato.
+      for (const c of activeContacts(loserId)) {
+        const dup = activeContacts(survivorId).find((cc) => contactKey(cc) === contactKey(c));
+        if (dup) {
+          // Duplicata em A: item de B é soft-delete no grupo Merge.
+          softDeleteContact(c, "Merge", mergeGroupId, operationId, createdAt);
+        } else {
+          db.prepare(`UPDATE Contacts SET PersonId = ? WHERE Id = ?`).run(survivorId, c.Id);
+          logAudit({
+            operationId, operation: "Update", origin: null, personId: c.PersonId,
+            tableName: "Contacts", recordId: c.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
+          });
+        }
+      }
+      // 2. Endereços ativos do perdedor (B) movem para o sobrevivente (A), com dedup exato.
+      for (const a of activeAddresses(loserId)) {
+        const dup = activeAddresses(survivorId).find((aa) => addressKey(aa) === addressKey(a));
+        if (dup) {
+          softDeleteAddress(a, "Merge", mergeGroupId, operationId, createdAt);
+        } else {
+          db.prepare(`UPDATE Addresses SET PersonId = ? WHERE Id = ?`).run(survivorId, a.Id);
+          logAudit({
+            operationId, operation: "Update", origin: null, personId: a.PersonId,
+            tableName: "Addresses", recordId: a.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
+          });
+        }
+      }
+      // 3. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
+      const loserRow = getPerson(loserId)!;
+      db.prepare(`UPDATE Persons SET IsDeleted = 1, DeleteOrigin = 'Merge', CascadeGroupId = ? WHERE Id = ?`)
+        .run(mergeGroupId, loserId);
+      logAudit({
+        operationId, operation: "Delete", origin: "Merge", personId: loserId,
+        tableName: "Persons", recordId: loserId, fieldName: "IsDeleted", oldValue: 0, newValue: 1, createdAt,
+      });
+      logAudit({
+        operationId, operation: "Update", origin: "Merge", personId: loserId,
+        tableName: "Persons", recordId: loserId, fieldName: "Fusão",
+        oldValue: `${loserRow.Name} (${loserRow.Cpf})`,
+        newValue: `${survivor.Name} (${survivor.Cpf})`, createdAt,
+      });
+    });
+    res.status(201).json({ message: "Fusão concluída com sucesso.", survivorId, loserId });
   } catch (err) {
     sendError(res, err);
   }
@@ -633,6 +921,8 @@ app.delete("/api/persons/:id", (req, res) => {
       for (const a of addresses) softDeleteAddress(a, "Cascade", groupId, operationId, createdAt);
       const links = db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 0 AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`).all(id, id) as unknown as PersonLinkRow[];
       for (const l of links) softDeleteLinkRow(l, "Cascade", groupId, operationId, createdAt);
+      /* MT-07: anexos entram na cascata como soft delete — arquivo preservado p/ restore total. */
+      for (const att of activeAttachmentRows(id)) softDeleteAttachment(att, "Cascade", groupId, operationId, createdAt);
     });
     res.json({ message: "Pessoa excluída com sucesso.", id });
   } catch (err) {
@@ -666,6 +956,7 @@ app.get("/api/export", (_req, res) => {
     const persons = db.prepare(`SELECT * FROM Persons ORDER BY Id ASC`).all() as unknown as PersonRow[];
     const contacts = db.prepare(`SELECT * FROM Contacts ORDER BY Id ASC`).all() as unknown as ContactRow[];
     const addresses = db.prepare(`SELECT * FROM Addresses ORDER BY Id ASC`).all() as unknown as AddressRow[];
+    const links = db.prepare(`SELECT * FROM PersonLinks ORDER BY Id ASC`).all() as unknown as PersonLinkRow[];
     const auditLogs = db.prepare(`SELECT * FROM AuditLogs ORDER BY Id ASC`).all() as unknown as AuditRow[];
     const contactsByPerson = new Map<number, ContactRow[]>();
     for (const c of contacts) {
@@ -678,6 +969,12 @@ app.get("/api/export", (_req, res) => {
       const arr = addressesByPerson.get(a.PersonId) ?? [];
       arr.push(a);
       addressesByPerson.set(a.PersonId, arr);
+    }
+    const linksByPerson = new Map<number, PersonLinkRow[]>();
+    for (const l of links) {
+      const arr = linksByPerson.get(l.PersonId) ?? [];
+      arr.push(l);
+      linksByPerson.set(l.PersonId, arr);
     }
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -711,6 +1008,17 @@ app.get("/api/export", (_req, res) => {
           isDeleted: a.IsDeleted === 1,
           deleteOrigin: a.DeleteOrigin,
           cascadeGroupId: a.CascadeGroupId,
+        })),
+        links: (linksByPerson.get(p.Id) ?? []).map((l) => ({
+          id: l.Id,
+          pairId: l.PairId,
+          pairKey: l.PairKey,
+          otherPersonId: l.OtherPersonId,
+          type: l.Type,
+          observation: l.Observation,
+          isDeleted: l.IsDeleted === 1,
+          deleteOrigin: l.DeleteOrigin,
+          cascadeGroupId: l.CascadeGroupId,
         })),
       })),
       auditLogs: auditLogs.map((r) => ({
@@ -914,6 +1222,17 @@ app.post("/api/persons/:id/restore-total", (req, res) => {
           fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
         });
       }
+      /* MT-07: anexos da mesma cascata voltam (arquivo nunca saiu do disco). */
+      const attachments = (groupId
+        ? db.prepare(`SELECT * FROM PersonAttachments WHERE PersonId = ? AND IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND CascadeGroupId = ? ORDER BY Id ASC`).all(id, groupId)
+        : db.prepare(`SELECT * FROM PersonAttachments WHERE PersonId = ? AND IsDeleted = 1 AND DeleteOrigin = 'Cascade' ORDER BY Id ASC`).all(id)) as unknown as PersonAttachmentRow[];
+      for (const att of attachments) {
+        db.prepare(`UPDATE PersonAttachments SET IsDeleted = 0, DeleteOrigin = NULL, CascadeGroupId = NULL WHERE Id = ?`).run(att.Id);
+        logAudit({
+          operationId, operation: "Restore", origin: "Cascade", personId: id, tableName: "PersonAttachments", recordId: att.Id,
+          fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
+        });
+      }
     });
     res.json(personDetail(id));
   } catch (err) {
@@ -1071,6 +1390,197 @@ app.post("/api/import/confirm", async (req, res) => {
     }
     const result = await importConfirm(peopleCsv, contactsCsv, addressesCsv);
     res.json(result);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/update-isimported
+app.post("/api/import/update-isimported", async (req, res) => {
+  try {
+    const { peopleCsv, cpf, value } = req.body;
+    if (!peopleCsv || !cpf) {
+      throw new HttpError(400, "Os campos peopleCsv e cpf são obrigatórios.");
+    }
+    const { updatePeopleCsvIsimported } = await import("./import.js");
+    const updatedCsv = updatePeopleCsvIsimported(peopleCsv, cpf, value);
+    res.json({ success: true, peopleCsv: updatedCsv });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/confirm-one - importa apenas um registro (recebe payload do registro)
+app.post("/api/import/confirm-one", async (req, res) => {
+  try {
+    const { person } = req.body;
+    if (!person || !person.cpf) {
+      throw new HttpError(400, "Payload da pessoa (com CPF) é obrigatório.");
+    }
+    const result = await importConfirmOnePayload(person);
+    res.json(result);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// Importação por CPF (PLAN D6): sessão em importacoes/<sessionId>/, um registro por vez.
+const IMPORT_SESSION_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/;
+const IMPORT_KINDS = ["pessoas", "contatos", "enderecos"] as const;
+
+function importSessionDir(id: unknown): string {
+  if (typeof id !== "string" || !IMPORT_SESSION_RE.test(id)) throw new HttpError(400, "Sessão de importação inválida.");
+  const dir = path.join(process.cwd(), "importacoes", id);
+  if (!fs.existsSync(dir)) throw new HttpError(404, "Sessão de importação não encontrada.");
+  return dir;
+}
+
+function parseLineNumber(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 2) throw new HttpError(400, "Número de linha inválido.");
+  return raw;
+}
+
+// POST /api/import/sessions -> cria a pasta da sessão
+app.post("/api/import/sessions", async (_req, res) => {
+  try {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const id = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-${randomUUID().replace(/-/g, "").slice(0, 4)}`;
+    await fs.promises.mkdir(path.join(process.cwd(), "importacoes", id), { recursive: true });
+    res.status(201).json({ sessionId: id });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// PUT /api/import/sessions/:id/files/:kind -> corpo cru (CSV) gravado em <kind>.csv
+app.put("/api/import/sessions/:id/files/:kind", (req, res) => {
+  try {
+    const dir = importSessionDir(req.params.id);
+    const kind = req.params.kind;
+    if (!(IMPORT_KINDS as readonly string[]).includes(kind)) throw new HttpError(400, "Tipo de arquivo inválido.");
+    const finalPath = path.join(dir, `${kind}.csv`);
+    const partPath = `${finalPath}.part`;
+    const MAX_BYTES = 200 * 1024 * 1024;
+    const ws = fs.createWriteStream(partPath);
+    let received = 0;
+    let responded = false;
+    const cleanup = () => {
+      ws.destroy();
+      fs.rm(partPath, { force: true }, () => {});
+    };
+    const fail = (err: HttpError) => {
+      if (responded) return;
+      responded = true;
+      cleanup();
+      sendError(res, err);
+    };
+    const internalError = () => {
+      fail(new HttpError(500, "Não foi possível gravar o arquivo."));
+      req.unpipe(ws);
+      req.resume();
+    };
+    // Cliente desconectou ou upload interrompido: descarta o .part, nada é promovido.
+    res.on("close", () => {
+      if (!responded) {
+        responded = true;
+        cleanup();
+      }
+    });
+    req.on("aborted", () => {
+      if (!responded) {
+        responded = true;
+        cleanup();
+      }
+    });
+    req.on("error", internalError);
+    ws.on("error", internalError);
+    req.on("data", (chunk: Buffer) => {
+      if (responded) return;
+      received += chunk.length;
+      if (received > MAX_BYTES) {
+        // Para de gravar, responde 413 e drena o restante para o cliente receber a resposta (sem ECONNRESET).
+        res.setHeader("Connection", "close");
+        req.unpipe(ws);
+        fail(new HttpError(413, "Arquivo acima do limite de 200 MB."));
+        req.resume();
+        return;
+      }
+      if (!ws.write(chunk)) {
+        req.pause();
+        ws.once("drain", () => req.resume());
+      }
+    });
+    req.on("end", () => {
+      if (!responded) ws.end();
+    });
+    // Rename só após 'close' (fd fechado); no Windows, rename com fd aberto falha com EPERM/EBUSY.
+    let finished = false;
+    ws.on("finish", () => {
+      finished = true;
+    });
+    ws.on("close", () => {
+      if (responded || !finished) return;
+      responded = true;
+      fs.rename(partPath, finalPath, (err) => {
+        if (err) {
+          fs.rm(partPath, { force: true }, () => {});
+          sendError(res, new HttpError(500, "Não foi possível gravar o arquivo."));
+          return;
+        }
+        res.status(204).end();
+      });
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// GET /api/import/sessions/:id/next -> próximo registro com IsImported vazio/0
+app.get("/api/import/sessions/:id/next", async (req, res) => {
+  try {
+    const dir = importSessionDir(req.params.id);
+    if (!fs.existsSync(path.join(dir, "pessoas.csv"))) throw new HttpError(400, "Envie o arquivo de pessoas antes.");
+    const record = await nextPending(dir);
+    res.json(record ? { done: false, record } : { done: true });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/sessions/:id/confirm -> grava a pessoa como pendente de conferência
+app.post("/api/import/sessions/:id/confirm", async (req, res) => {
+  try {
+    const dir = importSessionDir(req.params.id);
+    const lineNumber = parseLineNumber(req.body?.lineNumber);
+    const canonical = parsePersonPayload(req.body?.person);
+    const operationId = randomUUID();
+    const createdAt = new Date().toISOString().replace("T", " ").substring(0, 19);
+    const personId = withTransaction(() => {
+      checkCpfUnique(canonical.cpfDigits);
+      const info = db
+        .prepare(`INSERT INTO Persons (Name, Cpf, BirthDate, AdditionalInfo, IsDeleted, ImportedPending, ImportedAt) VALUES (?, ?, ?, ?, 0, 1, ?)`)
+        .run(canonical.name, canonical.cpfDigits, canonical.birthDate, canonical.additionalInfo, createdAt);
+      const id = Number(info.lastInsertRowid);
+      applyPersonPayload(id, canonical, operationId, createdAt, true);
+      for (const c of canonical.contacts) insertContact(id, c, operationId, createdAt);
+      for (const a of canonical.addresses) insertAddress(id, a, operationId, createdAt);
+      return id;
+    });
+    await markImported(dir, lineNumber, 1);
+    res.status(201).json({ personId });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// POST /api/import/sessions/:id/skip -> marca o registro como ignorado (IsImported=2)
+app.post("/api/import/sessions/:id/skip", async (req, res) => {
+  try {
+    const dir = importSessionDir(req.params.id);
+    const lineNumber = parseLineNumber(req.body?.lineNumber);
+    await markImported(dir, lineNumber, 2);
+    res.status(204).end();
   } catch (err) {
     sendError(res, err);
   }

@@ -1,5 +1,24 @@
 # IMPROVEMENT_LEDGER
 
+## Resumo (reescrito a cada checkpoint)
+
+- **Atualizado em:** 2026-12-18 15:36
+- **Execução ativa:** RUN-20261218-recuperacao
+- **Fase / iteração:** Fase A, iteração 1 de 3
+- **Próximo ID de finding livre:** IMP-056
+- **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
+
+| Status | Findings |
+|---|---|
+| APPROVED | IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025 |
+| VERIFIED | IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| DEFERRED | IMP-002, IMP-017 |
+| REJECTED | IMP-051, IMP-044, IMP-001 |
+
+| Execução | Estado | Início | Fim |
+|---|---|---|---|
+| RUN-20261218-recuperacao | EM_ANDAMENTO | 2026-12-18 15:05 | — |
+
 ## RUN-20261214-cadastro-pessoas
 
 - **Estado:** CONCLUÍDA_COM_DEFERRED
@@ -703,3 +722,397 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
   - **IMP-040 — Vínculos entre pessoas** (tabela, catálogo, reciprocidade, cascata, accordion, auditoria espelhada). **Status: VERIFIED (2026-12-15)** — executor `ses_d83dfbaf`, revisor `ses_d84934cb` **SHIP**: espelho 2 linhas/PairId com inverso medido, unicidade do par nos dois sentidos (validação + índice parcial direcional arbitrado OK), PUT links presente-substitui/ausente-mantém, cascata e restore-total/individual provados, auditoria espelhada com "lançado na ficha de" nas duas Histórias, UI do accordion (320px sem overflow), suíte **55/55** (teste 17 novo). Catálogo neutro de 4 tipos (sem campo de gênero). LOWs aceitos: export JSON sem `links` (snapshot binário é a base oficial; corrigível sem migração); restore individual lista 2 itens por par (consistente por-linha); migração aditiva criou `PersonLinks` vazia no DB real via tsx watch (contagens de dados inalteradas, provado).
   - **IMP-041 — Importação em lote + Conferência + sinal de duplicata** (assistente 4 fases, 3 CSVs, atômico, pendentes, arquivo-fonte). **Status: VERIFIED (2026-12-15)** — executores 041a servidor `ses_d83c53cb` + 041b cliente `ses_d83bc3be`, revisor `ses_d84934cb` (1 REVISE estreito → fix → SHIP): parser CSV próprio (BOM/`;`/aspas), cabeçalho por nome, validação reutilizando `validation.ts`, confirm autoritativo atômico com arquivamento-fonte em `importacoes/<stamp>/`, pendentes com quitação por salvar/lote auditados, duplicata provável nomeada sem bloquear, wizard 320px sem overflow, zero ViaCEP; suíte **57/57** (testes 18/18b). Fix REVISE: prévia nomeia checksum de CPF e CPF já existente (ativo **e** excluído, distinguidos) via `validateCpf` — caso 18b reescrito. **ONDA 1 DA V2 CONCLUÍDA** (backup+vínculos+importação); onda 2 (anexos, lembretes, fusão) aguarda evidência de uso real, conforme Q13/Q34.
 - **Candidatos onda 2 registrados (sem IMP aberto):** anexos/documentos; lembretes de aniversário; fusão de duplicatas; tela de rede/grafo; rótulo livre de vínculo; `.xlsx`/abas (substituído pela sequência de CSVs); enriquecimento ViaCEP na importação (rejeitado).
+
+## IMP-042 — Visualizar CSV por CPF no assistente de importação (2026-12-17) — bloco recuperado
+
+- **Status:** VERIFIED
+- **Origem:** em 2026-12-17/18 uma sessão sem o kit sobrescreveu este Ledger inteiro com um único bloco intitulado "IMP-041 — Visualizar CSV por CPF" (ID já usado). Ledger restaurado do commit `045593b` em 2026-12-18 (S01); o bloco original está em `backups/IMPROVEMENT_LEDGER.sobrescrito-20261218.md` e foi renumerado aqui como IMP-042.
+- **Pedido:** o assistente de importação processa os CSVs um CPF por vez, com dados editáveis; erros do CPF atual bloqueiam o Próximo; avisos (duplicata) não bloqueiam; depois de todos corrigidos, segue para a confirmação.
+- **Evidência declarada pelo executor (não confere):** dizia M1–M7 concluídas e "tsc sem erros". Em 2026-12-18 15:0x: `npm run typecheck` falha (`App.tsx(2536): TS1128`) e `currentCpfIndex`/`cpfErrors`/`allCPFsValid` não existem no `App.tsx`. Há ~1.860 linhas sem commit em 9 arquivos, de origem não auditada.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:05 | — → IDENTIFIED | coordenadora (S01) | bloco recuperado; entrega declarada não verificada |
+| 2026-12-18 15:46 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário reafirmou o pedido; contrato em PLAN D5 |
+| 2026-12-18 15:46 | APPROVED → IN_PROGRESS | coordenadora (S01) | etapa 4a delegada |
+| 2026-12-18 16:46 | IN_PROGRESS → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+## RUN-20261218-recuperacao
+
+- **Estado:** EM_ANDAMENTO
+- **Início:** 2026-12-18 15:05 · **Fim:** —
+- **Sessões que trabalharam nesta execução:** S01
+- **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
+- **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
+- **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
+- **Orçamento:** 3 iterações
+
+### Mecanismos de delegação verificados
+
+| Sessão | Ferramenta | Tipos de agente | Isolamento (worktree)? | Observações |
+|---|---|---|---|---|
+| S01 | `Agent` (Claude Code) | general-purpose, modelo haiku | não (um executor por arquivo) | esforço baixo, pedido do usuário |
+
+### Atribuições
+
+| Frente | Escopo / arquivos | Tipo de agente | ID da instância | Sessão | Isolamento | Estado | Data |
+|---|---|---|---|---|---|---|---|
+| F1 | etapa 1: `client/src/App.tsx` compilar (`npm run typecheck`) | Executor (general-purpose, haiku, esforço baixo) | acf8f321bbb3f9c58 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:01:50 (real); timebox 15 min; durou 23 s |
+| F2 | `client/src/lib/types.ts`: exportar AttachmentItem, BirthdayItem, BirthdaysResponse | Executor (haiku, esforço baixo) | a3a9bf4ec7c156c77 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:08; timebox 15 min |
+| F3 | `server/db.ts`, `server/import.ts`, `server/index.ts`: mover 4 funções para db.ts exportadas | Executor (haiku, esforço baixo) | ad49f8e627e029c92 | S01 | — (arquivos exclusivos) | ENTREGUE | 2026-12-18 15:08; timebox 15 min |
+| F4 | `client/src/App.tsx`: 14 erros de tipo no ImportWizard | Executor (haiku, esforço baixo) | a09889fc719a25908 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:08; timebox 15 min |
+| F5 | `tests/smoke/adversarial.spec.ts`: SyntaxError (2074:0) | Executor (haiku, esforço baixo) | a6b07e5b90d265772 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:10; timebox 15 min |
+| IMP-043 | `client/src/App.tsx`: merge nos updaters de endereço | Executor (haiku, esforço baixo) | afa0c559a8069574f | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:10; timebox 15 min |
+| F6 | `tests/smoke/adversarial.spec.ts`: restaurar 199 acentos (U+FFFD) | Executor (haiku, esforço baixo) | a700b532a9b6056e6 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:27; timebox 15 min |
+| F6b | `tests/smoke/adversarial.spec.ts`: corrigir restaurações erradas da F6 | Executor (haiku, esforço baixo) | a336385eedb6522dd | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:27; timebox 15 min |
+| F6c | `tests/smoke/adversarial.spec.ts`: 3 linhas vs HEAD + renomear 1º teste 21 → 21a | Executor (haiku, esforço baixo) | a73615c90a47e77b3 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:29; timebox 15 min |
+| IMP-044 | `client/src/App.tsx`: botão "Importar N pessoas" voltar ao lote atômico | Executor (haiku, esforço baixo) | adac419db95560aae | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:33; timebox 15 min |
+| IMP-047 | `tests/smoke/adversarial.spec.ts`: helper local redeclarado nos testes 21a/21 | Executor (haiku, esforço baixo) | a52830c7088af6135 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:33; timebox 15 min |
+| IMP-047b | `tests/smoke/adversarial.spec.ts`: `await` no `.json()` e corpo do merge nos testes 21a/21 | Executor (haiku, esforço baixo) | a80943675555bf006 | S01 | — (arquivo exclusivo) | ABORTADA | 2026-12-18 15:34; timebox 15 min |
+| IMP-047b (2ª) | mesmo escopo, após o usuário liberar C:\crud | Executor (haiku, esforço baixo) | a67b58b6fd152ad17 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:36; timebox 15 min |
+| IMP-042 / 4a | `server/import-stream.ts` (novo): `nextPending`, `markImported` por stream (contrato PLAN D5) | Executor (haiku, esforço baixo) | aeb255b90aa0f14a7 | S01 | — (arquivo novo) | ENTREGUE | 2026-12-18 15:46; timebox 15 min |
+| IMP-042 / 4b | `server/index.ts`: rotas de sessão (contrato PLAN D6) | Executor (haiku, esforço baixo) | a90d87332fa8db367 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:49; timebox 15 min |
+| IMP-042 / 4c | `client/src/App.tsx`, `client/src/lib/api.ts`: upload cru + grade de 1 CPF (D6) | Executor (haiku, esforço baixo) | a23ab754340c1f5a6 | S01 | — (arquivos exclusivos) | ENTREGUE | 2026-12-18 15:49; timebox 15 min |
+| IMP-042 / 4d | `tests/smoke/adversarial.spec.ts`: teste 18 no fluxo por CPF (`--headed`) | Executor (haiku, esforço baixo) | a2fb98558b8c77679 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 15:51; timebox 15 min |
+| IMP-048 | Pular travado + posição sem contar pulados (`import-stream.ts`, `index.ts`, `App.tsx`) | Executor (haiku, esforço baixo) | a412e6fc998514daa | S01 | — (arquivos exclusivos) | ENTREGUE | 2026-12-18 15:56; timebox 15 min |
+| IMP-049 | `server/import-stream.ts` `markImported`: fechar leitor antes do rename; tratar erro do stream de escrita | Executor (haiku, esforço baixo) | a84084844afc1a98d | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 16:07; timebox 15 min |
+| IMP-045 | `client/src/App.tsx`: seção "Aniversários próximos" | Executor (haiku, esforço baixo) | adc2ec29fc231222b | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 16:11; timebox 15 min |
+| IMP-046 | `client/src/App.tsx`: seção "Anexos" na ficha | Executor (haiku, esforço baixo) | a446cee84944f1e60 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 16:13; timebox 15 min |
+| REV-S01 | Revisão independente: IMP-042, 043, 045–049, C1, C2 (só leitura) | Revisor (haiku, esforço baixo) | ae47266d392e71d5e | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 16:43; timebox 15 min |
+| IMP-052/053 | `server/import-stream.ts`: cache de total/posição + erro de escrita sem pendurar | Executor (haiku, esforço baixo) | a53e2edb34941b2c3 | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 16:49; timebox 15 min |
+| IMP-050 | `server/index.ts`: upload em .part, limite 200 MB, aborto apaga parcial | Executor (haiku, esforço baixo) | a3c72ce43c8ae1a9f | S01 | — (arquivo exclusivo) | ENTREGUE | 2026-12-18 16:49; timebox 15 min |
+| REV-S01b | Revisão independente: IMP-050, 052, 053 (só leitura) | Revisor (haiku, esforço baixo) | a4242aaa5fe9407bb | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 16:56; timebox 15 min |
+| IMP-054 | `server/index.ts` (rename .part) e `server/import-stream.ts` (rename .tmp): aguardar 'close' | Executor (haiku, esforço baixo) | a1ee9332fb32ed00f | S01 | — (arquivos exclusivos) | ENTREGUE | 2026-12-18 17:00; timebox 15 min |
+| REV-S01c | Revisão independente: IMP-054 (só leitura) | Revisor (haiku, esforço baixo) | aa1d4b51ac01927ca | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 17:05; timebox 15 min |
+| REV-S01d | Revisão independente: IMP-054, linha corrigida em markImported (só leitura) | Revisor (haiku, esforço baixo) | a269438fb02c7e4b0 | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 17:16; timebox 15 min |
+| IMP-055 | `server/import-stream.ts` (cache mtime+size, rm sem mascarar) e rota PUT em `server/index.ts` (drenar req, 413 com Connection: close) | Executor (haiku, esforço baixo) | a65f6328fb603e8c5 | S01 | — (arquivos exclusivos) | PARCIAL | 2026-12-18 17:19; timebox 15 min |
+| REV-S01e | Revisão independente: IMP-055 + teste prático no sandbox que o executor não fez (só leitura) | Revisor (haiku, esforço baixo) | a4ff4e0e2b03750e6 | S01 | — (somente leitura) | ENTREGUE | 2026-12-18 17:25; timebox 15 min |
+
+### Log de iterações
+
+- 2026-12-18 15:05 — Ledger restaurado do commit `045593b` (estava sobrescrito); IMP-042 recuperado como IDENTIFIED.
+
+- 2026-12-18 15:03 — Correção: os horários 15:05/15:08/15:10/15:13 escritos antes nesta execução foram estimados pela coordenadora, não lidos do relógio. Horas reais: sessão começou 14:56; F1 atribuída ~15:01. As linhas antigas ficam como estão.
+- 2026-12-18 15:02 — F1 (haiku acf8f321bbb3f9c58) ENTREGUE: removeu `  };` duplicado em App.tsx:2441 (fim de `ImportWizard`); conferido pela coordenadora: 4088→4087 linhas, TS1128 sumiu. C1 ainda falha: 17 erros de tipo no cliente e 5 no servidor, independentes do defeito.
+- 2026-12-18 15:04 — Triagem: os erros restantes vêm do código sem commit, que inclui partes da onda 2 (anexos, aniversários: `AttachmentItem`, `BirthdayItem`, `/birthdays`) e chama funções inexistentes em `server/db.ts` (`parsePersonPayload`, `checkCpfUnique`, `applyPersonPayload`, `insertContact`, `insertAddress`). A onda 2 aguardava evidência de uso (Q13/Q34). Decisão do dono necessária.
+
+- 2026-12-18 15:08 — Dono escolheu completar o código sem commit. 22 erros quebrados em F2 (types.ts), F3 (server), F4 (App.tsx), sem arquivos em comum; delegadas em paralelo ao Haiku.
+
+- 2026-12-18 15:09 — F2 ENTREGUE (types.ts; campos conferidos contra server/index.ts:514-540 e :640-648). F4 ENTREGUE (App.tsx; tipos ajustados), mas os erros em 2262–2302 eram bug real: updaters de endereço substituem a edição inteira; F4 silenciou com `Partial<>` → IMP-043. F3 ENTREGUE (4 funções + helper movidas para db.ts; import.ts com imports estáticos); hora de fim declarada "~15:15" é estimada (relógio: 15:09). Coordenadora: `npm run typecheck` exit 0, `npm run build` exit 0 → C1 atendido. Suíte disparada.
+
+- 2026-12-18 15:10 — `npm run test:smoke` exit 1: `SyntaxError` em tests/smoke/adversarial.spec.ts:2074 (arquivo sem commit); nenhum teste rodou; SHA-256 do database.sqlite inalterado. F5 e IMP-043 delegadas em paralelo (arquivos distintos).
+
+- 2026-12-18 15:13 — IMP-043 ENTREGUE (haiku, 9 s): os 7 updaters de endereço agora fazem merge com `...prev[i]`; conferido no arquivo; tsc cliente 0. Nota: o snapshot "antes" da coordenadora foi tirado depois do lançamento e já continha a edição — tirar snapshot ANTES de delegar.
+- 2026-12-18 15:13 — F5 ENTREGUE (haiku, 3 min): teste 20 sem `});` de fechamento; inserido após a linha 1851; conferido (`diff --strip-trailing-cr` = 1 linha; o sed trocou CRLF por LF no arquivo todo). `playwright test --list`: 62 testes. Pendente: teste 21 ("fusão base") duplicado (linhas 1853–1989 e 1992–2073); títulos com mojibake. Suíte completa disparada.
+
+- 2026-12-18 15:27 — Suíte (2ª) interrompida pela coordenadora após 7 falhas por timeout: app carrega (captura do teste 1a mostra "Nova pessoa"), mas o spec procura `/Endere��os \(/`. Causa: 199 U+FFFD no spec sem commit (HEAD íntegro); provável origem: scripts `fixbom.cjs`/`fixall.cjs`. Banco real intacto.
+- 2026-12-18 15:27 — F6 ENTREGUE (haiku, ~4 min): 199 linhas restauradas (134 do HEAD, 65 por contexto); 0 U+FFFD. Conferido: só linhas com U+FFFD mudaram, mas 7 linhas ficaram com `“S${` (S espúrio; HEAD/App.tsx: `“${`) e 330/357 com `'— · '` (HEAD: `'—'`) → F6b. Teste 21 duplicado agora com títulos idênticos: `playwright --list` recusa.
+
+- 2026-12-18 15:29 — F6b ENTREGUE (35 s): 11 linhas (7× `“S${`, 330/357, 121, 1096) conferidas por diff; números de linha do relatório deslocados em 1. F6c ENTREGUE (15 s): linhas 363, 1146, 1606 iguais ao HEAD; 1º teste 21 renomeado para 21a (nada apagado); conferido por diff (4 linhas); `playwright --list` = 62 testes. Premissa de mudança mínima (ponytail) acrescentada ao kit. Suíte disparada com `--headed` (pedido do usuário).
+
+- 2026-12-18 15:33 — Suíte `--headed`: 57 passed, 5 failed (2,6 min); banco real intacto. Os 57 do baseline passam. Falhas: 18 (regressão da importação → IMP-044), 19 (UI de aniversários inexistente → IMP-045), 20 (UI de anexos inexistente → IMP-046), 21a/21 (bug no teste → IMP-047). IMP-044 e IMP-047 delegadas em paralelo (arquivos distintos; risco: ambas usam a porta 3935 do sandbox).
+
+- 2026-12-18 15:34 — IMP-047 (parte a) ENTREGUE (19 s): redeclarações de `cpfSeq`/`nextCpfDigits` removidas nos 2 testes; conferido por diff. Restam erros do próprio teste: `request.get(...).json()` sem `await` (1925, 2028) e `mergeRes.message` lido do APIResponse (servidor responde `message` corretamente, index.ts rota /api/merge) → parte b delegada (a80943675555bf006).
+
+- 2026-12-18 15:34 — IMP-047b ABORTADA: o classificador do modo automático negou ao subagente o `grep` no spec ("Undermining Oversight"); nada alterado (conferido: arquivo idêntico ao snapshot). A coordenadora não repete a ação negada; decisão levada ao usuário.
+
+- 2026-12-18 15:36 — IMP-044 ENTREGUE (2 min): `handleConfirm` volta a `readTexts()` + `confirmImport` (lote atômico); conferido: só App.tsx mudou (59 linhas de diff), servidor intacto, banco real intacto. O subagente rodou `npm run build` e `prepare.mjs` (necessários para o teste). Limitação: as edições da prévia (cpfEdits/contactEdits/addressEdits) não são aplicadas ao lote. Teste 18 avança até a conferência e falha em 1523 (`.conference-row` = 2) porque o banco real tem 2 pendentes pré-existentes (João Silva, Maria Silva; ImportedPending=1), copiados para o sandbox. Pergunta ao usuário.
+- 2026-12-18 15:36 — Usuário liberou C:\crud como diretório de trabalho; IMP-047b redelegada.
+
+- 2026-12-18 15:37 — IMP-047b ENTREGUE (14 s): `await` no `.json()` e `mergeBody.message`; conferido por diff. Testes 21a/21 agora falham em regra de negócio: `POST /api/persons` com o CPF do perdedor após a fusão devolve 400, o teste espera 409 (CPF reservado) — investigar servidor. Usuário: João/Maria Silva são sobras de teste (decisão D4).
+
+- 2026-12-18 15:40 — Com autorização do usuário: backup `backups/database.antes-limpeza-20261218-1540.sqlite`; João/Maria Silva com IsDeleted=1 (2 linhas; 0 pendentes restantes); SHA de referência do banco renovado. Teste 18 agora falha em 1520: a mesma pessoa aparece 2× na Conferência (possível importação duplicada no IMP-044) — investigar.
+
+- 2026-12-18 15:46 — Usuário explicou o objetivo real: importação CPF a CPF por stream (PLAN D5). IMP-044 REJECTED (o lote é a causa do estouro de memória). IMP-042 retomado com o contrato D5, quebrado nas etapas 4a–4d. Causa raiz confirmada no código: cliente lê os 3 arquivos inteiros (`file.text()`) e reenvia o texto a cada chamada; servidor faz `split` do arquivo inteiro.
+
+- 2026-12-18 15:49 — 4a ENTREGUE (1 min): `server/import-stream.ts`; conferido: sem readFile, typecheck 0; RSS 103 MB com a base de stress. Contrato HTTP D6 registrado no PLAN; 4b e 4c delegadas em paralelo (arquivos distintos, mesmo contrato).
+
+- 2026-12-18 15:51 — 4b ENTREGUE (1,5 min): 5 rotas D6 só em index.ts (95 linhas novas, nada removido); curl no sandbox: 201/204/400/404/409 conforme contrato; banco real intacto. Pendências anotadas: posição não conta pulados; confirm grava antes de marcar (sem compensação); cada next relê os 3 CSVs (~0,7 s). 4c ENTREGUE (1,5 min): ImportWizard sem `file.text()`/`readTexts`, grade editável de 1 CPF, caminhos batem com D6. Conferido: typecheck 0, build 0. Falta teste na tela (4d).
+
+- 2026-12-18 15:53 — 4d ENTREGUE (2 min): teste 18 no fluxo por CPF (erro corrigido na grade; Registro 1/2 e 2/2) → 1 passed (`--headed`). Notas: aviso de duplicata aparece nas duas linhas da Conferência; `adversarial_clean.ts` e `stress-test.spec.ts` citam o fluxo antigo. Teste manual com `pessoas_stress` em andamento (sandbox próprio, porta 3940).
+
+- 2026-12-18 15:55 — Teste manual `pessoas_stress` no Chrome visível (sandbox próprio, porta 3940): envio dos 3 arquivos + 1º registro em 750 ms; servidor 59 → 93 MB; 2 confirmados (~1,9 s cada), 7 pulados por erro de validação. Falha: no 8º passo o botão "Pular" não respondeu em 30 s — investigar. Posição não avança com pulados (conhecido). Banco real intacto.
+
+- 2026-12-18 16:05 — IMP-048 ENTREGUE (9 min). Risco anotado: `markImported` faz rename antes de fechar o leitor e não trata erro do stream de escrita (pode falhar/pendurar no Windows).
+
+- 2026-12-18 16:10 — IMP-047 concluído pela coordenadora (edição de 4 linhas no spec, sem delegar por ser trivial): servidor já devolvia 409 corretamente; o teste é que mandava payload inválido. Testes 21a/21: 2 passed. Banco real intacto.
+
+- 2026-12-18 16:18 — Suíte completa `--headed`: 61 passed, 1 failed (3 min). Única falha: `stress-test.spec.ts` (usa o fluxo de importação antigo, "Validar dados"); banco real intacto. Testes 18–21 e todos os do baseline passam.
+
+- 2026-12-18 16:42 — `stress-test.spec.ts` reescrito pela coordenadora para o fluxo por CPF (arquivo de 26 linhas, trivial): base de stress, erro de nome vazio no 1º registro, Pular avança para 2 → 1 passed (`--headed`, 8,4 s). Com isso a suíte fica 62/62 (61 da rodada completa + este). Banco real intacto.
+
+- 2026-12-18 16:46 — REV-S01 CONCLUÍDO (3 min): PASS em IMP-042, 043, 045–049, C1 (typecheck/build 0) e C2 (`npm run test:smoke` 62 passed). Findings VERIFIED. Novos: IMP-050…053 (IDENTIFIED). Ressalvas do revisor: sem git, não há prova de que nenhuma asserção foi afrouxada; updaters fora do wizard não auditados; memória com 25 MB não remedida por ele (medida pela coordenadora antes: servidor 93 MB).
+
+- 2026-12-18 16:55 — IMP-050/052/053 ENTREGUES e conferidos por diff (rota PUT; import-stream.ts, 80 linhas). Build 0; `npm run test:smoke` 62 passed (2,2 min); banco real intacto. Falta revisão independente desses três.
+
+- 2026-12-18 16:59 — REV-S01b CONCLUÍDO: PASS em IMP-050/052/053 (com ressalvas), typecheck 0, smoke 62 passed. Ressalvas viraram IMP-054 (médio) e IMP-055 (baixo), IDENTIFIED.
+
+- 2026-12-18 17:10 — REV-S01c: IMP-054 PASS nos renames e na resposta única; FAIL em markImported (erro de escrita antes do end pendurava) → corrigido pela coordenadora (1 linha). Ressalva baixa: req pode ficar pausado sem drenar após erro do ws (somente socket) — juntar ao IMP-055.
+
+- 2026-12-18 17:25 — IMP-055 PARCIAL (12 min, timebox): código pronto, sandbox não testado. Nota de processo: o executor relatou que `python` não está no PATH do ambiente dele (o checador não roda lá); a coordenadora roda o checador normalmente.
+
+- 2026-12-18 17:34 — A pedido do usuário, `tests/smoke/adversarial_clean.ts` (cópia antiga de 16/12, corrompida, fora da suíte) foi removido da pasta de testes e guardado em `backups/adversarial_clean.removido-20261218.ts`. Suíte segue com 62 testes.
+
+- 2026-12-18 17:36 — A pedido do usuário, 16 sobras antigas de `tests/smoke/` (*.tmp, fix*.cjs/ps1, imports.ts, test21_*.ts; nenhuma referenciada) movidas para `backups/smoke-sobras-20261218/`. Suíte: 62 testes listados; typecheck 0.
+
+### Perguntas ao usuário
+
+| Data | Pergunta | Resposta |
+|---|---|---|
+| 2026-12-18 15:00 | Restaurar o Ledger, instalar o kit e delegar a correção do typecheck ao Haiku? | 2026-12-18: "Pode seguir" |
+| 2026-12-18 15:04 | O código sem commit (~1.860 linhas) tem onda 2 pela metade e não compila (22 erros). Completar esse código ou voltar ao último commit (57/57 verde), guardando as mudanças num branch? | 2026-12-18: "Completar o código" |
+
+#### IMP-043 — Edição de endereço na prévia da importação perde campos já corrigidos
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** revisão da coordenadora do relatório da F4 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · afa0c559a8069574f · S01
+- **Revisor:** general-purpose (haiku) · ae47266d392e71d5e · S01
+- **Local:** `client/src/App.tsx` ~2261–2303 (cards do ImportWizard)
+- **Problema:** cada `onChange` de endereço faz `setAddressEdits(prev => ({ ...prev, [i]: { campo: v } }))`, substituindo a edição da linha. Editar o bairro e depois a cidade apaga a correção do bairro. O campo de contato (2244) já faz o merge certo com `...prev[i]`.
+- **Critério de aceite:** todos os updaters de endereço fazem merge com `...prev[i]`; typecheck 0.
+- **Evidência:** diff da F4 (tipos trocados para `Partial<>` sem mudar os updaters).
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:09 | — → APPROVED | coordenadora (S01) | bug real escondido pela correção de tipos da F4 |
+| 2026-12-18 15:10 | APPROVED → IN_PROGRESS | coordenadora (S01) | afa0c559a8069574f |
+| 2026-12-18 15:13 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | relatório afa0c559a8069574f; conferido pela coordenadora; falta revisor independente |
+| 2026-12-18 16:46 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+#### IMP-044 — Importação em lote regrediu: confirma só o registro atual, sem contatos
+
+- **Status:** REJECTED
+- **Priority:** HIGH
+- **Origem:** suíte `--headed` de 2026-12-18 15:33 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · adac419db95560aae · S01
+- **Revisor:** —
+- **Local:** `client/src/App.tsx` `handleConfirm` ~2375
+- **Problema:** o código do IMP-042 trocou `confirmImport` (lote atômico) por `confirmImportOne` do registro atual, montando contatos só de `contactEdits`; registro não editado vai sem contatos e o servidor recusa ("Informe ao menos um contato.").
+- **Critério de aceite:** teste 18 passa; botão "Importar N pessoas" importa todas em lote atômico.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:33 | — → APPROVED | coordenadora (S01) | falha na suíte |
+| 2026-12-18 15:33 | APPROVED → IN_PROGRESS | coordenadora (S01) | adac419db95560aae |
+| 2026-12-18 15:36 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | relatório adac419db95560aae conferido; edições da prévia não aplicadas ao lote |
+| 2026-12-18 15:46 | REVIEW_PENDING → REJECTED | coordenadora (S01) | usuário: o lote atômico é justamente o que estoura memória com bases grandes; o contrato é o fluxo por CPF (PLAN D5, IMP-042) |
+
+#### IMP-045 — Seção "Aniversários próximos" não existe na tela
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** suíte `--headed` de 2026-12-18 15:33 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · adc2ec29fc231222b · S01
+- **Revisor:** general-purpose (haiku) · ae47266d392e71d5e · S01
+- **Local:** `client/src/App.tsx` (lista de pessoas); API `/api/birthdays` pronta
+- **Problema:** teste 19 espera heading `Aniversários próximos (N)` e itens "completa N anos"; `fetchBirthdays` existe em api.ts mas não é usado.
+- **Critério de aceite:** teste 19 passa.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:33 | — → APPROVED | coordenadora (S01) | falha na suíte |
+| 2026-12-18 16:11 | APPROVED → IN_PROGRESS | coordenadora (S01) | adc2ec29fc231222b |
+| 2026-12-18 16:13 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | seção entregue (47 linhas de diff); `openEdit` recebe Pick de PersonListItem (só id) — conferido: só usa item.id; teste 19 passou segundo o relatório; typecheck 0 conferido |
+| 2026-12-18 16:46 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+#### IMP-046 — Seção "Anexos" não existe na ficha
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** suíte `--headed` de 2026-12-18 15:33 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · a446cee84944f1e60 · S01
+- **Revisor:** general-purpose (haiku) · ae47266d392e71d5e · S01
+- **Local:** `client/src/App.tsx` (ficha da pessoa); API de anexos pronta
+- **Problema:** teste 20 espera heading `Anexos` e itens `.attachment-item`; funções de anexos existem em api.ts mas não são usadas.
+- **Critério de aceite:** teste 20 passa.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:33 | — → APPROVED | coordenadora (S01) | falha na suíte |
+| 2026-12-18 16:13 | APPROVED → IN_PROGRESS | coordenadora (S01) | a446cee84944f1e60 |
+| 2026-12-18 16:14 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | seção Anexos na ficha em edição; só App.tsx; typecheck 0 conferido; teste 20 passou segundo o relatório |
+| 2026-12-18 16:46 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+#### IMP-047 — Testes de fusão (21a/21) quebram por helper redeclarado
+
+- **Status:** VERIFIED
+- **Priority:** LOW
+- **Origem:** suíte `--headed` de 2026-12-18 15:33 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · a52830c7088af6135 · S01
+- **Revisor:** general-purpose (haiku) · ae47266d392e71d5e · S01
+- **Local:** `tests/smoke/adversarial.spec.ts` ~1855 e ~1994
+- **Problema:** `cpfSeq += 1` em `nextCpfDigits` local → `TypeError: Assignment to constant variable`.
+- **Critério de aceite:** testes 21a/21 executam; falhas restantes, se houver, descritas sem afrouxar asserções.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:33 | — → APPROVED | coordenadora (S01) | falha na suíte |
+| 2026-12-18 15:33 | APPROVED → IN_PROGRESS | coordenadora (S01) | a52830c7088af6135 |
+| 2026-12-18 15:34 \12026-12-18: liberou C:\\crud na sessão\2
+| 2026-12-18 15:36 \1sobras de teste (usuário, 2026-12-18 15:37)\2
+| 2026-12-18 16:10 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | causa do 400: o teste do CPF reservado enviava contatos/endereços vazios e caía na validação antes da unicidade; payload completado e mensagem do servidor incluída na asserção (4 linhas, feito pela coordenadora por ser trivial); 21a e 21: 2 passed; servidor não alterado |
+| 2026-12-18 16:46 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+#### IMP-048 — Importação por CPF: "Pular" trava e posição não conta pulados
+
+- **Status:** VERIFIED
+- **Priority:** HIGH
+- **Origem:** teste manual com `pessoas_stress` no Chrome, 2026-12-18 15:56 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · a412e6fc998514daa · S01
+- **Revisor:** general-purpose (haiku) · ae47266d392e71d5e · S01
+- **Local:** `server/import-stream.ts`, `server/index.ts`, `client/src/App.tsx`
+- **Problema:** após ~7 alternâncias confirmar(400)/pular, "Pular" não respondeu em 30 s; "Registro X de Y" não avança com pulados.
+- **Critério de aceite:** demo com ≥15 iterações sem travar e posição avançando; typecheck/build 0; teste 18 passa.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 15:56 | — → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 15:56 | APPROVED → IN_PROGRESS | coordenadora (S01) | a412e6fc998514daa |
+| 2026-12-18 16:05 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | causa: toast de erro duplicado cobria o botão Pular; removido; posição conta 1 e 2; diff conferido (2 arquivos); demo 15 passos e teste 18 OK segundo o relatório |
+| 2026-12-18 16:46 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+#### IMP-049 — `markImported`: rename com leitor aberto e erro de escrita sem tratamento
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** relatório do IMP-048, 2026-12-18 16:07 (S01)
+- **Autor:** coordenadora · S01
+- **Executor:** general-purpose (haiku) · a84084844afc1a98d · S01
+- **Revisor:** general-purpose (haiku) · ae47266d392e71d5e · S01
+- **Local:** `server/import-stream.ts` `markImported`
+- **Problema:** rename antes de fechar o leitor (pode falhar no Windows); erro do stream de escrita pode pendurar.
+- **Critério de aceite:** leitor fechado antes do rename; erro de escrita rejeita sem pendurar e sem deixar .tmp; typecheck 0; teste 18 passa.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:07 | — → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 16:07 | APPROVED → IN_PROGRESS | coordenadora (S01) | a84084844afc1a98d |
+| 2026-12-18 16:08 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | leitor fechado antes do rename; erro de escrita propagado; diff só em markImported; typecheck 0; erro de escrita real não exercitado |
+| 2026-12-18 16:46 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão independente REV-S01: PASS |
+
+#### IMP-050 — Upload de importação sem limite e sem tratar aborto
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** revisão independente REV-S01, 2026-12-18 16:46
+- **Autor:** revisor ae47266d392e71d5e · S01 (transcrito pela coordenadora)
+- **Executor:** general-purpose (haiku) · a3c72ce43c8ae1a9f · S01
+- **Revisor:** general-purpose (haiku) · a4242aaa5fe9407bb · S01
+- **Local:** `server/index.ts` PUT /api/import/sessions/:id/files/:kind
+- **Problema:** `req.pipe(ws)` sem limite de tamanho e sem destruir o stream em aborto: upload interrompido deixa CSV truncado que `nextPending` lê sem erro.
+- **Critério de aceite:** a definir na triagem.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:46 | — → IDENTIFIED | coordenadora (S01) | apontado pela revisão REV-S01 |
+| 2026-12-18 16:49 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 16:49 | APPROVED → IN_PROGRESS | coordenadora (S01) | a3c72ce43c8ae1a9f |
+| 2026-12-18 16:51 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | .part + rename, aborto apaga parcial, limite 200 MB (413 não exercitado); diff só na rota PUT |
+| 2026-12-18 16:59 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão REV-S01b: PASS com ressalvas (viraram IMP-054/055) |
+
+#### IMP-051 — Sessões de importação acumulam em importacoes/
+
+- **Status:** REJECTED
+- **Priority:** MEDIUM
+- **Origem:** revisão independente REV-S01, 2026-12-18 16:46
+- **Autor:** revisor ae47266d392e71d5e · S01 (transcrito pela coordenadora)
+- **Executor:** —
+- **Revisor:** —
+- **Local:** `server/index.ts` POST /api/import/sessions
+- **Problema:** cada sessão cria pasta nova e nada remove; disco cresce.
+- **Critério de aceite:** a definir na triagem.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:46 | — → IDENTIFIED | coordenadora (S01) | apontado pela revisão REV-S01 |
+| 2026-12-18 16:50 | IDENTIFIED → REJECTED | coordenadora (S01) | decisão do usuário: manter todas as pastas de sessão; o nome já tem data e hora (AAAAMMDD-HHMMSS-xxxx) — PLAN D7 |
+
+#### IMP-052 — Cada próximo registro relê os CSVs inteiros
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** revisão independente REV-S01, 2026-12-18 16:46
+- **Autor:** revisor ae47266d392e71d5e · S01 (transcrito pela coordenadora)
+- **Executor:** general-purpose (haiku) · a53e2edb34941b2c3 · S01
+- **Revisor:** general-purpose (haiku) · a4242aaa5fe9407bb · S01
+- **Local:** `server/import-stream.ts` nextPending
+- **Problema:** O(arquivo) por registro: 0,7–1,9 s com a base de stress.
+- **Critério de aceite:** a definir na triagem.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:46 | — → IDENTIFIED | coordenadora (S01) | apontado pela revisão REV-S01 |
+| 2026-12-18 16:49 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 16:49 | APPROVED → IN_PROGRESS | coordenadora (S01) | a53e2edb34941b2c3 |
+| 2026-12-18 16:55 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | cache de total/posição; leitura de pessoas para no 1º pendente: 500 ms → ~350 ms por registro (restante = varredura de contatos/endereços) |
+| 2026-12-18 16:59 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão REV-S01b: PASS com ressalvas (viraram IMP-054/055) |
+
+#### IMP-053 — markImported pode pendurar se o erro de escrita vier após o último write
+
+- **Status:** VERIFIED
+- **Priority:** LOW
+- **Origem:** revisão independente REV-S01, 2026-12-18 16:46
+- **Autor:** revisor ae47266d392e71d5e · S01 (transcrito pela coordenadora)
+- **Executor:** general-purpose (haiku) · a53e2edb34941b2c3 · S01
+- **Revisor:** general-purpose (haiku) · a4242aaa5fe9407bb · S01
+- **Local:** `server/import-stream.ts` markImported
+- **Problema:** `once(out,'finish')` não rejeita se 'error' ocorreu antes da espera.
+- **Critério de aceite:** a definir na triagem.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:46 | — → IDENTIFIED | coordenadora (S01) | apontado pela revisão REV-S01 |
+| 2026-12-18 16:49 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 16:49 | APPROVED → IN_PROGRESS | coordenadora (S01) | a53e2edb34941b2c3 |
+| 2026-12-18 16:49 | IMP-051: limpar pastas de sessões em `importacoes/` apaga os CSVs enviados (com as marcas de isimported). Apagar ao terminar a importação, apagar sessões abandonadas após N dias, ou manter tudo? | manter tudo, com data e hora no nome (usuário, 2026-12-18 16:50) |
+| 2026-12-18 16:55 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | esperas de drain/finish rejeitam em erro (teste com .tmp como diretório: rejeita em 2 ms) |
+| 2026-12-18 16:59 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | revisão REV-S01b: PASS com ressalvas (viraram IMP-054/055) |
+
+#### IMP-054 — Rename logo após 'finish' pode falhar no Windows
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Origem:** revisão independente REV-S01b, 2026-12-18 16:59
+- **Autor:** revisor a4242aaa5fe9407bb · S01 (transcrito pela coordenadora)
+- **Executor:** general-purpose (haiku) · a1ee9332fb32ed00f · S01
+- **Revisor:** general-purpose (haiku) · a269438fb02c7e4b0 · S01
+- **Local:** `server/index.ts` rota PUT (rename .part); `server/import-stream.ts` markImported (rename .tmp)
+- **Problema:** espera 'finish' e não 'close'; no Windows o rename com fd ainda aberto pode dar EPERM/EBUSY (upload some com 500; pessoa fica sem marca). Não reproduzido.
+- **Critério de aceite:** a definir na triagem.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:59 | — → IDENTIFIED | coordenadora (S01) | apontado pela revisão REV-S01b |
+| 2026-12-18 17:00 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 17:00 | APPROVED → IN_PROGRESS | coordenadora (S01) | a1ee9332fb32ed00f |
+| 2026-12-18 17:03 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | rename após 'close' nos dois pontos; diff conferido (8 linhas); typecheck 0; smoke 62 passed e sandbox stress segundo o relatório |
+| 2026-12-18 17:10 | REVIEW_PENDING → REVIEW_PENDING | coordenadora (S01) | REV-S01c: itens 1, 2, 4 PASS; item 3 FAIL (markImported pendurava se `out` falhasse antes do end); corrigido pela coordenadora com 1 linha (`if (outErr) throw outErr;` antes de `out.end()`); build 0; smoke rodado; aguarda nova revisão |
+| 2026-12-18 17:17 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01d: PASS 1–4; erro forçado rejeita em 2 ms; ressalva baixa (rm sem recursive mascara o erro original) vai para IMP-055 |
+
+#### IMP-055 — Cache de posição pode defasar; 413 pode chegar como ECONNRESET
+
+- **Status:** VERIFIED
+- **Priority:** LOW
+- **Origem:** revisão independente REV-S01b, 2026-12-18 16:59
+- **Autor:** revisor a4242aaa5fe9407bb · S01 (transcrito pela coordenadora)
+- **Executor:** general-purpose (haiku) · a65f6328fb603e8c5 · S01
+- **Revisor:** general-purpose (haiku) · a4ff4e0e2b03750e6 · S01
+- **Local:** `server/import-stream.ts` nextPending/markImported; `server/index.ts` rota PUT
+- **Problema:** mudança externa dentro da resolução do mtime e incremento sem conferir mtime podem defasar position/total; no 413 a resposta sai antes do fim do corpo. Também (REV-S01c/d): req pode ficar pausado sem drenar após erro do ws; `rm(tmp)` sem recursive mascara o erro original se o .tmp for diretório.
+- **Critério de aceite:** a definir na triagem.
+
+| Data | Transição | Quem | Motivo |
+|---|---|---|---|
+| 2026-12-18 16:59 | — → IDENTIFIED | coordenadora (S01) | apontado pela revisão REV-S01b |
+| 2026-12-18 17:19 | IDENTIFIED → APPROVED | coordenadora (S01) | usuário pediu a correção |
+| 2026-12-18 17:19 | APPROVED → IN_PROGRESS | coordenadora (S01) | a65f6328fb603e8c5 |
+| 2026-12-18 17:25 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | executor PARCIAL (timebox): 4 itens no código, typecheck/build 0, smoke 62 passed; teste no sandbox não feito → incluído na revisão; diff conferido (10 + 24 linhas) |
+| 2026-12-18 17:26 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01e: PASS 1–4 + teste prático (upload 204 com tamanhos iguais, posição 1→2, skip repetido sem contar em dobro, edição externa invalida o cache); 413 só por leitura; ressalvas remotas (mesmo mtime+size; concorrência) aceitas |

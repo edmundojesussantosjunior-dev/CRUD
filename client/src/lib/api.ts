@@ -2,6 +2,10 @@ import type {
   AuditLog,
   BackupItem,
   BackupsResponse,
+  AttachmentItem,
+  BirthdayItem,
+  BirthdaysResponse,
+  ContactType,
   ImportConfirmResult,
   ImportPreviewResult,
   PagedPersons,
@@ -158,8 +162,74 @@ export function confirmImport(peopleCsv: string, contactsCsv: string, addressesC
   });
 }
 
+export function updateIsimported(peopleCsv: string, cpf: string, value: 0 | 1 | 2): Promise<{ success: boolean; peopleCsv: string }> {
+  return request<{ success: boolean; peopleCsv: string }>('/import/update-isimported', {
+    method: 'POST',
+    body: JSON.stringify({ peopleCsv, cpf, value }),
+  });
+}
+
+export function confirmImportOne(person: { name: string; cpf: string; birthDate: string; additionalInfo: string | null; contacts: Array<{ type: string; value: string }>; addresses: Array<{ zipCode: string; street: string; number: string; complement: string | null; neighborhood: string; city: string; state: string }> }): Promise<{ importedCount: number; archivedFolder: string; operationId: string }> {
+  return request<{ importedCount: number; archivedFolder: string; operationId: string }>('/import/confirm-one', {
+    method: 'POST',
+    body: JSON.stringify({ person }),
+  });
+}
+
 export function fetchPendingImport(): Promise<PendingImportPerson[]> {
   return request<PendingImportPerson[]>('/import/pending');
+}
+
+/** Próximos aniversários (MT-02/MT-03): janela em dias (padrão 30 no servidor). */
+export async function fetchBirthdays(days = 30): Promise<BirthdayItem[]> {
+  const data = await request<BirthdaysResponse>(`/birthdays?days=${days}`);
+  return data.items;
+}
+
+/** Anexos da pessoa (MT-05/MT-06): metadados dos arquivos não excluídos. */
+export function fetchAttachments(personId: number): Promise<AttachmentItem[]> {
+  return request<{ items: AttachmentItem[] }>(`/persons/${idSegment(personId)}/attachments`)
+    .then((data) => data.items);
+}
+
+export function uploadAttachment(
+  personId: number,
+  fileName: string,
+  contentType: string | undefined,
+  dataBase64: string,
+): Promise<AttachmentItem> {
+  return request<AttachmentItem>(`/persons/${idSegment(personId)}/attachments`, {
+    method: 'POST',
+    body: JSON.stringify({ fileName, dataBase64, ...(contentType ? { contentType } : {}) }),
+  });
+}
+
+/** Baixa o anexo via fetch blob (mesmo padrão de downloadExport). */
+export async function downloadAttachment(attachmentId: number, fileName: string): Promise<void> {
+  const res = await fetch(`${BASE}/attachments/${idSegment(attachmentId)}/download`);
+  if (!res.ok) {
+    let message = `Erro ${res.status} na requisição.`;
+    try {
+      const data = (await res.json()) as { message?: unknown };
+      if (typeof data?.message === 'string') message = data.message;
+    } catch {
+      // corpo não-JSON: mantém a mensagem por status
+    }
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function deleteAttachment(attachmentId: number): Promise<{ removed: boolean }> {
+  return request<{ removed: boolean }>(`/attachments/${idSegment(attachmentId)}`, { method: 'DELETE' });
 }
 
 export function confirmPendingImport(ids: number[]): Promise<{ confirmedCount: number }> {
@@ -176,5 +246,71 @@ export function restoreItem(kind: 'contacts' | 'addresses' | 'links', id: number
   }
   return request<void>(`/restores/items/${encodeURIComponent(kind)}/${idSegment(id)}`, {
     method: 'POST',
+  });
+}
+
+/* ---------------- Importação por sessão no servidor (IMP-044) ---------------- */
+
+export type ImportKind = 'pessoas' | 'contatos' | 'enderecos';
+
+/** Registro corrente devolvido pelo servidor (chaves como no CSV). */
+export interface ImportRecord {
+  person: { nome: string; cpf: string; data_nascimento: string; informacoes_adicionais: string };
+  cpfDigits: string;
+  lineNumber: number;
+  contacts: Array<{ tipo: string; valor: string }>;
+  addresses: Array<{ cep: string; numero: string; logradouro: string; complemento: string; bairro: string; cidade: string; uf: string }>;
+  position: number;
+  total: number;
+}
+export type ImportNext = { done: false; record: ImportRecord } | { done: true };
+
+export interface ImportConfirmPerson {
+  name: string;
+  cpf: string;
+  birthDate: string;
+  additionalInfo: string | null;
+  contacts: Array<{ type: ContactType; value: string }>;
+  addresses: Array<{ zipCode: string; street: string; number: string; complement: string | null; neighborhood: string; city: string; state: string }>;
+}
+
+export function createImportSession(): Promise<{ sessionId: string }> {
+  return request<{ sessionId: string }>('/import/sessions', { method: 'POST' });
+}
+
+/** Envia o próprio arquivo (sem ler o conteúdo no navegador). */
+export async function uploadImportFile(sessionId: string, kind: ImportKind, file: File): Promise<void> {
+  const res = await fetch(`${BASE}/import/sessions/${idSegment(sessionId)}/files/${kind}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  if (!res.ok) {
+    let message = `Erro ${res.status} ao enviar o arquivo.`;
+    try {
+      const data = (await res.json()) as { message?: unknown };
+      if (typeof data?.message === 'string') message = data.message;
+    } catch {
+      // corpo não-JSON: mantém a mensagem por status
+    }
+    throw new Error(message);
+  }
+}
+
+export function nextImportRecord(sessionId: string): Promise<ImportNext> {
+  return request<ImportNext>(`/import/sessions/${idSegment(sessionId)}/next`);
+}
+
+export function confirmImportRecord(sessionId: string, lineNumber: number, person: ImportConfirmPerson): Promise<{ personId: number }> {
+  return request<{ personId: number }>(`/import/sessions/${idSegment(sessionId)}/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ lineNumber, person }),
+  });
+}
+
+export function skipImportRecord(sessionId: string, lineNumber: number): Promise<void> {
+  return request<void>(`/import/sessions/${idSegment(sessionId)}/skip`, {
+    method: 'POST',
+    body: JSON.stringify({ lineNumber }),
   });
 }
