@@ -19,7 +19,7 @@
 .ef-aviso-icone { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ef-cor); background: color-mix(in srgb, var(--ef-cor) 16%, transparent); }
 .ef-aviso-icone svg { width: 16px; height: 16px; }
 .ef-aviso-texto { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.ef-aviso-fechar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; opacity: .55; cursor: pointer; }
+.ef-aviso-fechar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; opacity: .55; cursor: pointer; }
 .ef-aviso-fechar:hover, .ef-aviso-fechar:focus-visible { opacity: 1; background: rgb(214 226 245 / .08); }
 .ef-aviso-fechar:focus-visible { outline: 2px solid var(--ef-cor); outline-offset: -2px; }
 .ef-aviso-acao { flex: none; background: none; border: 0; padding: 6px 4px; min-height: 44px; font: inherit; font-weight: 700; color: var(--ef-cor); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

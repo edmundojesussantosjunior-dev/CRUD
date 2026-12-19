@@ -146,6 +146,22 @@ function detectDelim(headerLine: string): string {
   return headerLine.includes(';') ? ';' : ',';
 }
 
+// Lê só o cabeçalho do CSV, com as mesmas regras de scanCsv (BOM, delimitador, aspas, trim, minúsculas).
+export async function readCsvHeader(file: string): Promise<string[]> {
+  const stream = createReadStream(file, { encoding: 'utf8' });
+  const rl = createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const { raw, delim } of readCsvRecords(rl)) {
+      return splitCsvLine(raw, delim).map((h) => h.trim().toLowerCase());
+    }
+    return [];
+  } finally {
+    rl.close();
+    stream.destroy();
+    if (!stream.closed) await once(stream, 'close');
+  }
+}
+
 // Lê o arquivo registro a registro (stream). Cabeçalho começa na linha 1. Linhas em branco fora de
 // aspas são ignoradas em onRow, mas contam no número da linha física.
 async function scanCsv(

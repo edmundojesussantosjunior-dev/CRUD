@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-19 15:32
+- **Atualizado em:** 2026-12-19 20:38
 - **Sessão:** S02
 - **Modo:** MULTIAGENTE
 - **Estado:** EXECUTANDO
@@ -15,24 +15,24 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S02: teste de modelo gratuito como subagente, com a fusão de pessoas (IMP-060 servidor, IMP-061 tela)
+- **Etapa ou fase atual:** S02: melhorias do front a partir do critique do Impeccable de 2026-12-19 (23/40), em três ondas
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** S02: fusão com vínculos e anexos, tela de fusão, CSV com quebra de linha, índice por CPF e aviso de contatos e endereços sem pessoa e vínculo preservado na restauração (IMP-060 a 065); typecheck 0, build 0 e suíte 66 passed em 2026-12-19 17:00; conferir o último commit com `git log`.
+- **Última coisa concluída *e verificada*:** ondas 1, 2 e 3 do front e importação (IMP-066 a 077 VERIFIED); typecheck 0, build 0 e suíte 77 passed em 2026-12-19 20:32; banco real intacto.
 
 ## Próxima ação
 
-Nenhuma pendente: o trabalho da S02, com o IMP-064, está commitado e no GitHub (confira com `git log` e `git status -sb`). Findings adiados: IMP-002 e IMP-017.
+Tratar os 38 achados restantes do critique 2 (o mais recente em `.impeccable/critique/`), conforme a escolha do usuário.
 
 ## Em andamento (pode estar incompleto)
 
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
 |---|---|---|---|---|
-| — | — | — | — | — |
 
 ## Aguardando o usuário
 
-- Nada.
+- F14: permitir busca na Auditoria (contraria PRODUCT.md)?
+- Os outros 38 achados do critique 2 (26/40): quais corrigir?
 
 ## Bloqueios e riscos ativos
 
@@ -41,6 +41,7 @@ Nenhuma pendente: o trabalho da S02, com o IMP-064, está commitado e no GitHub 
 
 ## Não confiar sem checar
 
+- Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
 - IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
 - IMP-061: a correção do foco, posterior à revisão, foi conferida só pela coordenadora (teste 23 e suíte 65 passed).
 - A correção pós-revisão do IMP-059 foi conferida só pela coordenadora (mutação do teste 18 e suíte 62 passed).
@@ -51,6 +52,6 @@ Nenhuma pendente: o trabalho da S02, com o IMP-064, está commitado e no GitHub 
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…065
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…077
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

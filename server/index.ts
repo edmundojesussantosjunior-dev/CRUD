@@ -49,7 +49,7 @@ import {
   spawnRestart,
   shouldAutoRestart,
 } from "./backup.js";
-import { listOrphans, nextPending, markImported } from "./import-stream.js";
+import { listOrphans, nextPending, markImported, readCsvHeader } from "./import-stream.js";
 
 const app = express();
 /* MT-05: 4mb p/ upload de anexo em base64 (teto de 2 MiB binário) e p/ os
@@ -330,7 +330,7 @@ function diffAddress(oldA: AddressRow, a: CanonicalAddress, operationId: string,
 }
 
 /* IMP-041a: Importação em lote + conferência */
-function calculateDuplicateHint(person: PersonRow): string | null {
+function findDuplicateMatch(person: PersonRow): { other: PersonRow; reason: string } | null {
   const normalizedName = normalizeText(person.Name);
   const contacts = activeContacts(person.Id);
   
@@ -340,7 +340,7 @@ function calculateDuplicateHint(person: PersonRow): string | null {
   for (const other of others) {
     // Check name match
     if (normalizeText(other.Name) === normalizedName) {
-      return `possível cadastro duplicado pelos registros: nome igual a "${other.Name}" (CPF ${maskCpf(other.Cpf)})`;
+      return { other, reason: "nome" };
     }
     
     // Check contact match
@@ -348,18 +348,22 @@ function calculateDuplicateHint(person: PersonRow): string | null {
     for (const contact of contacts) {
       for (const otherContact of otherContacts) {
         if (contact.Type === "Email" && otherContact.Type === "Email" && contact.FormattedValue === otherContact.FormattedValue) {
-          return `possível cadastro duplicado pelos registros: e-mail igual a "${other.Name}" (CPF ${maskCpf(other.Cpf)})`;
+          return { other, reason: "e-mail" };
         }
         if ((contact.Type === "CellPhone" || contact.Type === "LandlinePhone") && 
             (otherContact.Type === "CellPhone" || otherContact.Type === "LandlinePhone") &&
             contact.DigitsValue && otherContact.DigitsValue && contact.DigitsValue === otherContact.DigitsValue) {
-          return `possível cadastro duplicado pelos registros: telefone igual a "${other.Name}" (CPF ${maskCpf(other.Cpf)})`;
+          return { other, reason: "telefone" };
         }
       }
     }
   }
   
   return null;
+}
+
+function duplicateHintFor(match: { other: PersonRow; reason: string }): string {
+  return `possível cadastro duplicado pelos registros: ${match.reason} igual a "${match.other.Name}" (CPF ${maskCpf(match.other.Cpf)})`;
 }
 
 async function importPreview(peopleCsv: string, contactsCsv: string, addressesCsv: string) {
@@ -1419,14 +1423,17 @@ app.get("/api/import/pending", (_req, res) => {
   try {
     const rows = db.prepare(`SELECT * FROM Persons WHERE IsDeleted = 0 AND ImportedPending = 1 ORDER BY Id ASC`).all() as unknown as PersonRow[];
     const pending = rows.map((p) => {
-      const hint = calculateDuplicateHint(p);
+      const match = findDuplicateMatch(p);
       return {
         id: p.Id,
         name: p.Name,
         cpf: maskCpf(p.Cpf),
         birthDate: p.BirthDate,
         importedAt: p.ImportedAt,
-        duplicateHint: hint,
+        duplicateHint: match ? duplicateHintFor(match) : null,
+        duplicateOf: match
+          ? { id: match.other.Id, name: match.other.Name, cpf: maskCpf(match.other.Cpf) }
+          : null,
       };
     });
     res.json(pending);
@@ -1512,6 +1519,16 @@ app.post("/api/import/confirm-one", async (req, res) => {
 // Importação por CPF (PLAN D6): sessão em importacoes/<sessionId>/, um registro por vez.
 const IMPORT_SESSION_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/;
 const IMPORT_KINDS = ["pessoas", "contatos", "enderecos"] as const;
+const IMPORT_REQUIRED_COLUMNS: Record<(typeof IMPORT_KINDS)[number], readonly string[]> = {
+  pessoas: ["nome", "cpf", "data_nascimento"],
+  contatos: ["cpf", "tipo", "valor"],
+  enderecos: ["cpf", "cep"],
+};
+const IMPORT_KIND_LABELS: Record<(typeof IMPORT_KINDS)[number], string> = {
+  pessoas: "pessoas",
+  contatos: "contatos",
+  enderecos: "endereços",
+};
 
 function importSessionDir(id: unknown): string {
   if (typeof id !== "string" || !IMPORT_SESSION_RE.test(id)) throw new HttpError(400, "Sessão de importação inválida.");
@@ -1629,14 +1646,26 @@ app.put("/api/import/sessions/:id/files/:kind", (req, res) => {
       ws.on("close", () => {
         if (responded || !finished) return;
         responded = true;
-        fs.rename(partPath, finalPath, (err) => {
-          if (err) {
-            fs.rm(partPath, { force: true }, () => {});
-            sendError(res, new HttpError(500, "Não foi possível gravar o arquivo."));
-            return;
+        void (async () => {
+          try {
+            const header = await readCsvHeader(partPath);
+            const missing = IMPORT_REQUIRED_COLUMNS[kind as (typeof IMPORT_KINDS)[number]].filter((c) => !header.includes(c));
+            if (missing.length > 0) {
+              await fs.promises.rm(partPath, { force: true }).catch(() => {});
+              if (!res.writableEnded && !res.destroyed) {
+                const label = IMPORT_KIND_LABELS[kind as (typeof IMPORT_KINDS)[number]];
+                const msg = `O arquivo de ${label} não tem as colunas esperadas. ${missing.length === 1 ? "Falta" : "Faltam"}: ${missing.join(", ")}. Confira se não trocou os arquivos.`;
+                sendError(res, new HttpError(400, msg));
+              }
+              return;
+            }
+            await fs.promises.rename(partPath, finalPath);
+            if (!res.writableEnded && !res.destroyed) res.status(204).end();
+          } catch {
+            await fs.promises.rm(partPath, { force: true }).catch(() => {});
+            if (!res.writableEnded && !res.destroyed) sendError(res, new HttpError(500, "Não foi possível gravar o arquivo."));
           }
-          res.status(204).end();
-        });
+        })();
       });
     } catch (err) {
       sendError(res, err);
@@ -1687,7 +1716,7 @@ app.post("/api/import/sessions/:id/confirm", (req, res) => {
       const lineNumber = parseLineNumber(req.body?.lineNumber);
       const canonical = parsePersonPayload(req.body?.person);
       const operationId = randomUUID();
-      const createdAt = new Date().toISOString().replace("T", " ").substring(0, 19);
+      const createdAt = nowLocalTimestamp();
       const personId = withTransaction(() => {
         checkCpfUnique(canonical.cpfDigits);
         const info = db

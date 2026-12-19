@@ -356,8 +356,15 @@ export function personDetail(id: number) {
 }
 
 export function checkCpfUnique(cpfDigits: string, excludeId?: number): void {
-  const row = db.prepare(`SELECT Id FROM Persons WHERE Cpf = ?`).get(cpfDigits) as unknown as { Id: number } | undefined;
-  if (row && row.Id !== excludeId) throw new HttpError(409, "CPF já cadastrado.");
+  const row = db.prepare(`SELECT Id, Name, IsDeleted FROM Persons WHERE Cpf = ?`).get(cpfDigits) as unknown as
+    | { Id: number; Name: string; IsDeleted: number }
+    | undefined;
+  if (row && row.Id !== excludeId) {
+    if (row.IsDeleted === 1) {
+      throw new HttpError(409, `CPF já cadastrado para ${row.Name}, que está excluída. Para usar este CPF, restaure a pessoa na Auditoria.`);
+    }
+    throw new HttpError(409, `CPF já cadastrado para ${row.Name}.`);
+  }
 }
 
 export function auditInsertFields(

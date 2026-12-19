@@ -5,6 +5,7 @@ import type {
   BackupItem,
   BirthdayItem,
   ContactType,
+  PendingImportDuplicate,
   PendingImportPerson,
   PersonDetail,
   PersonLinkType,
@@ -24,6 +25,7 @@ import {
   isBirthDateValid,
   normalizeCpfDigits,
   phoneDigits,
+  toIsoDateOnly,
   validateAddress,
   validateAddressFields,
   type AddressField,
@@ -385,6 +387,7 @@ interface ContactRow {
   value: string;
   saved: boolean;
   touched: boolean;
+  fromServer?: boolean;
 }
 
 interface AddressRow {
@@ -400,6 +403,7 @@ interface AddressRow {
   saved: boolean;
   searching: boolean;
   touched: boolean;
+  fromServer?: boolean;
 }
 
 interface LinkRow {
@@ -415,6 +419,7 @@ interface LinkRow {
   observation: string;
   saved: boolean;
   touched: boolean;
+  fromServer?: boolean;
 }
 
 function emptyLinkRow(): LinkRow {
@@ -484,6 +489,7 @@ function sanitizeDraftContactRow(raw: unknown): ContactRow | null {
     value: r.value,
     saved: r.saved === true,
     touched: r.touched === true,
+    fromServer: r.fromServer === true,
   };
 }
 
@@ -507,6 +513,7 @@ function sanitizeDraftAddressRow(raw: unknown): AddressRow | null {
     saved: r.saved === true,
     searching: false,
     touched: r.touched === true,
+    fromServer: r.fromServer === true,
   };
 }
 
@@ -545,6 +552,7 @@ function sanitizeDraftLinkRow(raw: unknown): LinkRow | null {
     observation: (r.observation as string) ?? '',
     saved: r.saved === true,
     touched: r.touched === true,
+    fromServer: r.fromServer === true,
   };
 }
 
@@ -620,7 +628,7 @@ function cleanFormValues(initial: PersonDetail | null): FormDraft {
     additionalInfo: initial?.additionalInfo ?? '',
     contacts:
       initial && initial.contacts.length > 0
-        ? initial.contacts.map((c) => ({ key: nextRowKey(), id: c.id, type: c.type, value: c.value, saved: true, touched: true }))
+        ? initial.contacts.map((c) => ({ key: nextRowKey(), id: c.id, type: c.type, value: c.value, saved: true, touched: true, fromServer: true }))
         : [emptyContactRow()],
     addresses:
       initial && initial.addresses.length > 0
@@ -637,6 +645,7 @@ function cleanFormValues(initial: PersonDetail | null): FormDraft {
             saved: true,
             searching: false,
             touched: true,
+            fromServer: true,
           }))
         : [emptyAddressRow()],
     links:
@@ -654,6 +663,7 @@ function cleanFormValues(initial: PersonDetail | null): FormDraft {
             observation: l.observation ?? '',
             saved: true,
             touched: true,
+            fromServer: true,
           }))
         : [],
   };
@@ -677,6 +687,11 @@ type RemovedRowSnapshot =
   | { kind: 'contact'; index: number; row: ContactRow }
   | { kind: 'address'; index: number; row: AddressRow }
   | { kind: 'link'; index: number; row: LinkRow };
+
+type RemovedRowKind = RemovedRowSnapshot['kind'];
+type PendingRowFocus =
+  | { target: 'add'; kind: RemovedRowKind }
+  | { target: 'row'; kind: RemovedRowKind; rowKey: number };
 
 type FormSection = 'personal' | 'contacts' | 'addresses' | 'links' | 'additional';
 
@@ -757,11 +772,20 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 /* IMP-046: anexos da pessoa já salva (só na edição). */
-function AttachmentsSection({ personId }: { personId: number }) {
+function AttachmentsSection({ personId, onModalOpenChange }: { personId: number; onModalOpenChange: (open: boolean) => void }) {
   const [items, setItems] = useState<AttachmentItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<AttachmentItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const closeDeleteModal = () => {
+    if (busy) return;
+    setDeleting(null);
+    onModalOpenChange(false);
+  };
+  const { dialogRef, captureTrigger } = useModalFocusTrap(deleting !== null, closeDeleteModal);
 
   const loadItems = useCallback(async () => {
     try {
@@ -802,15 +826,26 @@ function AttachmentsSection({ personId }: { personId: number }) {
     }
   }
 
-  async function handleDelete(item: AttachmentItem) {
-    if (!window.confirm(`Remover o anexo ${item.fileName}?`)) return;
+  function openDeleteModal(item: AttachmentItem) {
+    captureTrigger();
+    setDeleteError(null);
+    setDeleting(item);
+    onModalOpenChange(true);
+  }
+
+  async function handleDelete() {
+    if (!deleting || busy) return;
     setBusy(true);
-    setActionError(null);
+    setDeleteError(null);
     try {
-      await deleteAttachment(item.id);
+      await deleteAttachment(deleting.id);
       await loadItems();
+      setDeleting(null);
+      onModalOpenChange(false);
+      // O botão "Remover" que abriu o modal não existe mais.
+      headingRef.current?.focus();
     } catch (err) {
-      setActionError(errorMessage(err, 'Não foi possível remover o anexo.'));
+      setDeleteError(errorMessage(err, 'Não foi possível apagar o anexo.'));
     } finally {
       setBusy(false);
     }
@@ -818,7 +853,7 @@ function AttachmentsSection({ personId }: { personId: number }) {
 
   return (
     <section className="attachments" aria-labelledby="person-attachments-heading">
-      <h3 id="person-attachments-heading">Anexos</h3>
+      <h3 id="person-attachments-heading" ref={headingRef} tabIndex={-1}>Anexos</h3>
       {loadError ? <InlineReadError message={loadError} onRetry={() => void loadItems()} /> : null}
       {actionError ? (
         <div className="inline-error" role="alert">
@@ -850,16 +885,47 @@ function AttachmentsSection({ personId }: { personId: number }) {
             </button>{' '}
             <button
               type="button"
-              className="btn btn--danger"
+              className="btn btn--danger-ghost"
               aria-label={`Remover ${item.fileName}`}
               disabled={busy}
-              onClick={() => void handleDelete(item)}
+              onClick={() => openDeleteModal(item)}
             >
               Remover
             </button>
           </li>
         ))}
       </ul>
+
+      {deleting ? (
+        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeDeleteModal(); }}>
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="attachment-delete-title"
+            aria-describedby="attachment-delete-desc"
+            className="modal"
+          >
+            <h2 id="attachment-delete-title">Apagar anexo?</h2>
+            <p id="attachment-delete-desc">
+              O arquivo {deleting.fileName} será apagado em definitivo e não pode ser restaurado.
+            </p>
+            {deleteError ? (
+              <div className="inline-error" role="alert">
+                <p>{deleteError}</p>
+              </div>
+            ) : null}
+            <div className="modal__actions">
+              <button type="button" className="btn btn--secondary" autoFocus disabled={busy} onClick={closeDeleteModal}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn--danger" disabled={busy} onClick={() => void handleDelete()}>
+                Apagar anexo
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -869,6 +935,7 @@ function MergeSection({
   initialId,
   initialName,
   initialCpf,
+  presetChoice = null,
   isDirty,
   pushToast,
   onMerged,
@@ -877,6 +944,7 @@ function MergeSection({
   initialId: number;
   initialName: string;
   initialCpf: string;
+  presetChoice?: PendingImportDuplicate | null;
   isDirty: boolean;
   pushToast: PushToast;
   onMerged: () => void;
@@ -885,15 +953,23 @@ function MergeSection({
   const [searchText, setSearchText] = useState('');
   const [results, setResults] = useState<PersonListItem[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [chosenId, setChosenId] = useState<number | undefined>(undefined);
-  const [chosenName, setChosenName] = useState('');
-  const [chosenCpf, setChosenCpf] = useState('');
+  const [chosenId, setChosenId] = useState<number | undefined>(presetChoice?.id);
+  const [chosenName, setChosenName] = useState(presetChoice?.name ?? '');
+  const [chosenCpf, setChosenCpf] = useState(presetChoice?.cpf ?? '');
   const [showModal, setShowModal] = useState(false);
   const [mergeBusy, setMergeBusy] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const mergeSearchSeqRef = useRef<number>(0);
   const mergingRef = useRef(false);
   const refocusSearchRef = useRef(false); // "Escolher outra" devolve o foco à busca; ao abrir a ficha, não
+  const mergeSectionRef = useRef<HTMLElement | null>(null);
+  const chooseAnotherRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!presetChoice) return;
+    mergeSectionRef.current?.scrollIntoView({ block: 'center' });
+    chooseAnotherRef.current?.focus({ preventScroll: true });
+  }, []);
 
   const closeMergeModal = () => {
     setShowModal(false);
@@ -975,7 +1051,7 @@ function MergeSection({
   };
 
   return (
-    <section className="merge" aria-labelledby="person-merge-heading">
+    <section ref={mergeSectionRef} className="merge" aria-labelledby="person-merge-heading">
       <h3 id="person-merge-heading">Fundir com outra pessoa</h3>
       {chosenId !== undefined ? (
         <p className="field__read-only">{chosenName} — CPF {formatCpf(chosenCpf)}</p>
@@ -1013,11 +1089,11 @@ function MergeSection({
       )}
       <div className="row-actions">
         {chosenId !== undefined ? (
-          <button type="button" className="btn btn--secondary" autoFocus onClick={chooseAnother}>
+          <button type="button" className="btn btn--secondary" ref={chooseAnotherRef} autoFocus onClick={chooseAnother}>
             Escolher outra
           </button>
         ) : null}
-        <button type="button" className="btn btn--danger" disabled={!chosenId || isDirty} onClick={openMergeModal}>
+        <button type="button" className="btn btn--danger-outline" disabled={!chosenId || isDirty} onClick={openMergeModal}>
           Fundir pessoas
         </button>
       </div>
@@ -1049,6 +1125,7 @@ function MergeSection({
               <li>Contatos, endereços, vínculos e anexos passam para a pessoa mantida.</li>
               <li>Os dados pessoais e as informações adicionais da pessoa excluída não são copiados.</li>
               <li>O CPF da pessoa excluída continua reservado.</li>
+              <li>A fusão não pode ser desfeita: restaurar a pessoa excluída traz de volta só os dados pessoais dela.</li>
             </ul>
             {mergeError ? (
               <div className="inline-error" role="alert">
@@ -1082,9 +1159,10 @@ interface PersonFormProps {
   onCancel: () => void;
   onSaved: (mode: 'create' | 'edit') => void;
   isPendingImport?: boolean;
+  mergePreset?: PendingImportDuplicate | null;
 }
 
-function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = false }: PersonFormProps) {
+function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = false, mergePreset = null }: PersonFormProps) {
   const isEdit = initial != null;
   const draftKey = draftKeyFor(initial);
   const [restoredDraft] = useState<FormDraft | null>(() => loadFormDraft(draftKey));
@@ -1106,6 +1184,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         value: c.value,
         saved: true,
         touched: true,
+        fromServer: true,
       }));
     }
     return [emptyContactRow()];
@@ -1126,6 +1205,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         saved: true,
         searching: false,
         touched: true,
+        fromServer: true,
       }));
     }
     return [emptyAddressRow()];
@@ -1146,6 +1226,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         observation: l.observation ?? '',
         saved: true,
         touched: true,
+        fromServer: true,
       }));
     }
     return [];
@@ -1160,12 +1241,45 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
     additional: isEdit,
   });
   const [showDiscard, setShowDiscard] = useState(false);
-  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [sectionModalOpen, setSectionModalOpen] = useState(false);
+  const [pendingRowFocus, setPendingRowFocus] = useState<PendingRowFocus | null>(null);
   /* IMP-023(2): foco inicial consistente no 1º campo (Nome) ao abrir o formulário. */
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const addContactButtonRef = useRef<HTMLButtonElement | null>(null);
+  const addAddressButtonRef = useRef<HTMLButtonElement | null>(null);
+  const addLinkButtonRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    nameInputRef.current?.focus();
-  }, []);
+    if (!mergePreset) nameInputRef.current?.focus();
+  }, [mergePreset]);
+  useEffect(() => {
+    if (!pendingRowFocus) return;
+    if (pendingRowFocus.target === 'add') {
+      const button =
+        pendingRowFocus.kind === 'contact'
+          ? addContactButtonRef.current
+          : pendingRowFocus.kind === 'address'
+            ? addAddressButtonRef.current
+            : addLinkButtonRef.current;
+      // Com outra linha nova em aberto o botão fica desabilitado: o foco vai para ela.
+      if (button?.disabled) {
+        button.parentElement
+          ?.querySelector('.row-list > :last-child')
+          ?.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled), button:not(:disabled)')
+          ?.focus();
+      } else {
+        button?.focus();
+      }
+    } else {
+      formRef.current
+        ?.querySelector<HTMLElement>(`[data-row-key="${pendingRowFocus.rowKey}"]`)
+        ?.querySelector<HTMLElement>(
+          'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)',
+        )
+        ?.focus();
+    }
+    setPendingRowFocus(null);
+  }, [pendingRowFocus]);
   const { dialogRef: discardDialogRef, captureTrigger: captureDiscardTrigger } = useModalFocusTrap(
     showDiscard,
     () => setShowDiscard(false),
@@ -1301,7 +1415,11 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   };
 
   const scheduleFocusError = (err: FormFieldError) => {
+    const origin = document.activeElement;
     window.setTimeout(() => {
+      // Quem já foi para outro campo não perde o foco no meio da digitação.
+      const current = document.activeElement;
+      if (current !== origin && current !== document.body) return;
       const el = document.getElementById(err.fieldId ?? `${SECTION_ACCORDION_ID[err.section]}-trigger`);
       if (el) {
         el.scrollIntoView({ block: 'center' });
@@ -1401,19 +1519,21 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       return;
     }
     clearFieldErrors([`link-person-${row.key}`, `link-observation-${row.key}`]);
-    patchLink(row.key, { saved: true, touched: true, observation: row.observation.trim() });
+    patchLink(row.key, { saved: true, touched: true, fromServer: false, observation: row.observation.trim() });
   };
 
   const undoRemovedRow = (snapshot: RemovedRowSnapshot) => {
+    if (!formRef.current) return;
+    const section: FormSection =
+      snapshot.kind === 'contact' ? 'contacts' : snapshot.kind === 'address' ? 'addresses' : 'links';
+    setOpenSections((prev) => (prev[section] ? prev : { ...prev, [section]: true }));
     if (snapshot.kind === 'link') {
       setLinks((rows) => {
         const next = [...rows];
         next.splice(Math.min(snapshot.index, next.length), 0, snapshot.row);
         return next;
       });
-      return;
-    }
-    if (snapshot.kind === 'contact') {
+    } else if (snapshot.kind === 'contact') {
       setContacts((rows) => {
         const next = [...rows];
         next.splice(Math.min(snapshot.index, next.length), 0, snapshot.row);
@@ -1426,11 +1546,13 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         return next;
       });
     }
+    setPendingRowFocus({ target: 'row', kind: snapshot.kind, rowKey: snapshot.row.key });
   };
 
   const removeContactRow = (row: ContactRow, index: number) => {
     clearFieldErrors([`contact-value-${row.key}`]);
     setContacts((rows) => rows.filter((r) => r.key !== row.key));
+    setPendingRowFocus({ target: 'add', kind: 'contact' });
     /* Linha vazia e sem id sai sem toast; com conteúdo ou id, oferece desfazer. */
     if (row.id === undefined && !contactHasContent(row)) return;
     const snapshot: RemovedRowSnapshot = { kind: 'contact', index, row: { ...row } };
@@ -1443,6 +1565,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
     invalidateCepSearch(row.key);
     clearFieldErrors(addressFieldIds(row.key));
     setAddresses((rows) => rows.filter((r) => r.key !== row.key));
+    setPendingRowFocus({ target: 'add', kind: 'address' });
     if (row.id === undefined && !addressHasContent(row)) return;
     const snapshot: RemovedRowSnapshot = { kind: 'address', index, row: { ...row, searching: false } };
     pushToast('warning', 'Endereço removido.', { label: 'Desfazer', onClick: () => undoRemovedRow(snapshot) });
@@ -1451,6 +1574,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   const removeLinkRow = (row: LinkRow, index: number) => {
     clearFieldErrors([`link-person-${row.key}`, `link-observation-${row.key}`]);
     setLinks((rows) => rows.filter((r) => r.key !== row.key));
+    setPendingRowFocus({ target: 'add', kind: 'link' });
     if (row.id === undefined && !linkHasContent(row)) return;
     const snapshot: RemovedRowSnapshot = { kind: 'link', index, row: { ...row } };
     pushToast('warning', 'Vínculo removido.', { label: 'Desfazer', onClick: () => undoRemovedRow(snapshot) });
@@ -1524,7 +1648,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       return;
     }
     clearFieldErrors([fieldId]);
-    patchContact(row.key, { saved: true, touched: true });
+    patchContact(row.key, { saved: true, touched: true, fromServer: false });
   };
 
   const saveAddressRow = (row: AddressRow, index: number) => {
@@ -1537,7 +1661,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       return;
     }
     clearFieldErrors(addressFieldIds(row.key));
-    patchAddress(row.key, { saved: true, state: row.state.trim().toUpperCase(), touched: true });
+    patchAddress(row.key, { saved: true, state: row.state.trim().toUpperCase(), touched: true, fromServer: false });
   };
 
   const searchCep = async (row: AddressRow) => {
@@ -1707,7 +1831,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         const fieldErr: FormFieldError = {
           fieldId: 'person-cpf',
           section: 'personal',
-          message: 'CPF já cadastrado, inclusive se a pessoa foi excluída.',
+          message,
         };
         setFormErrors([fieldErr]);
         openSectionsFor([fieldErr]);
@@ -1745,6 +1869,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
 
   return (
     <form
+      ref={formRef}
       className="person-form"
       noValidate
       onKeyDown={(e) => {
@@ -1755,7 +1880,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         if (e.key !== 'Enter') return;
         const target = e.target as HTMLElement;
         if (target.tagName === 'TEXTAREA') return;
-        if ((e.ctrlKey || e.metaKey) && !saving && !mergeModalOpen) {
+        if ((e.ctrlKey || e.metaKey) && !saving && !sectionModalOpen) {
           e.preventDefault();
           void handleSave();
           return;
@@ -1897,7 +2022,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         ))}
         <div className="row-list">
           {contacts.map((row, i) => (
-            <div className="contact-row" key={row.key}>
+            <div className="contact-row" key={row.key} data-row-key={row.key}>
               <div className="field">
                 <label htmlFor={`contact-type-${row.key}`}>Tipo *</label>
                 <select
@@ -1948,7 +2073,13 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                     row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
                   }`}
                 >
-                  {row.saved ? 'Confirmado nesta tela' : row.touched ? 'Falta confirmar' : 'Aguardando preenchimento'}
+                  {row.saved
+                    ? row.fromServer
+                      ? 'Salvo'
+                      : 'Confirmado nesta tela'
+                    : row.touched
+                      ? 'Falta confirmar'
+                      : 'Aguardando preenchimento'}
                 </span>
                 <button
                   type="button"
@@ -1971,6 +2102,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         <button
           type="button"
           className="btn btn--secondary"
+          ref={addContactButtonRef}
           disabled={contacts.some((r) => !r.saved && r.id === undefined)}
           onClick={() => setContacts((rows) => [...rows, emptyContactRow()])}
         >
@@ -1993,7 +2125,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         ))}
         <div className="row-list">
           {addresses.map((row, i) => (
-            <fieldset key={row.key} className="address-row">
+            <fieldset key={row.key} className="address-row" data-row-key={row.key}>
               <legend className="visually-hidden">Endereço {i + 1}</legend>
               <div className="address-grid">
                 <div className="field">
@@ -2148,7 +2280,9 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                   }`}
                 >
                   {row.saved
-                    ? 'Confirmado nesta tela'
+                    ? row.fromServer
+                      ? 'Salvo'
+                      : 'Confirmado nesta tela'
                     : row.touched
                       ? 'Falta confirmar'
                       : 'Aguardando preenchimento'}
@@ -2174,6 +2308,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         <button
           type="button"
           className="btn btn--secondary"
+          ref={addAddressButtonRef}
           disabled={addresses.some((r) => !r.saved && r.id === undefined)}
           onClick={() => setAddresses((rows) => [...rows, emptyAddressRow()])}
         >
@@ -2195,7 +2330,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         ))}
         <div className="row-list">
           {links.map((row, i) => (
-            <div className="contact-row link-row" key={row.key}>
+            <div className="contact-row link-row" key={row.key} data-row-key={row.key}>
               <div className="field link-field--pessoa">
                 <label htmlFor={`link-person-${row.key}`}>Pessoa *</label>
                 {row.otherPersonId !== undefined ? (
@@ -2293,7 +2428,13 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                     row.saved ? 'row-chip--saved' : row.touched ? 'row-chip--pending' : 'row-chip--neutral'
                   }`}
                 >
-                  {row.saved ? 'Confirmado nesta tela' : row.touched ? 'Falta confirmar' : 'Aguardando preenchimento'}
+                  {row.saved
+                    ? row.fromServer
+                      ? 'Salvo'
+                      : 'Confirmado nesta tela'
+                    : row.touched
+                      ? 'Falta confirmar'
+                      : 'Aguardando preenchimento'}
                 </span>
                 <button
                   type="button"
@@ -2316,6 +2457,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         <button
           type="button"
           className="btn btn--secondary"
+          ref={addLinkButtonRef}
           disabled={links.some((r) => !r.saved)}
           onClick={() => setLinks((rows) => [...rows, emptyLinkRow()])}
         >
@@ -2340,16 +2482,17 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         </div>
       </Accordion>
 
-      {isEdit && initial ? <AttachmentsSection personId={initial.id} /> : null}
+      {isEdit && initial ? <AttachmentsSection personId={initial.id} onModalOpenChange={setSectionModalOpen} /> : null}
       {isEdit && initial ? (
         <MergeSection
           initialId={initial.id}
           initialName={initial.name}
           initialCpf={initial.cpf}
+          presetChoice={mergePreset}
           isDirty={isDirty}
           pushToast={pushToast}
           onMerged={() => onSaved('edit')}
-          onModalOpenChange={setMergeModalOpen}
+          onModalOpenChange={setSectionModalOpen}
         />
       ) : null}
 
@@ -2442,24 +2585,45 @@ function toContactType(raw: string): ContactType {
   return 'Other';
 }
 
-interface ImportAddressDraft { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }
+interface ImportContactDraft { key: number; type: ContactType; value: string }
+interface ImportAddressDraft { key: number; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }
 interface ImportDraft {
   name: string;
   cpf: string;
   birthDate: string;
   additionalInfo: string;
-  contacts: Array<{ type: ContactType; value: string }>;
+  contacts: ImportContactDraft[];
   addresses: ImportAddressDraft[];
 }
-const emptyImportAddress = (): ImportAddressDraft => ({ cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
+interface ImportErrors {
+  name?: string;
+  cpf?: string;
+  birthDate?: string;
+  contacts: Record<number, string>;
+  addresses: Record<string, string>;
+}
+const emptyImportErrors = (): ImportErrors => ({ contacts: {}, addresses: {} });
+const IMPORT_ADDRESS_FIELDS: Partial<Record<keyof ImportAddressDraft, AddressField>> = {
+  cep: 'zipCode',
+  logradouro: 'street',
+  numero: 'number',
+  bairro: 'neighborhood',
+  cidade: 'city',
+  uf: 'state',
+};
+const emptyImportAddress = (): ImportAddressDraft => ({ key: nextRowKey(), cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
+function importBirthDateError(raw: string): string | undefined {
+  if (!raw.trim() || toIsoDateOnly(raw)) return undefined;
+  return `A data do arquivo ("${raw}") não é válida. Informe a data correta.`;
+}
 function toImportDraft(r: ImportRecord): ImportDraft {
   return {
     name: r.person.nome,
-    cpf: r.person.cpf,
-    birthDate: r.person.data_nascimento,
+    cpf: normalizeCpfDigits(r.person.cpf).length === 11 ? formatCpf(r.person.cpf) : r.person.cpf,
+    birthDate: toIsoDateOnly(r.person.data_nascimento),
     additionalInfo: r.person.informacoes_adicionais,
-    contacts: r.contacts.map((c) => ({ type: toContactType(c.tipo), value: c.valor })),
-    addresses: r.addresses.map((a) => ({ cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: a.uf })),
+    contacts: r.contacts.map((c) => ({ key: nextRowKey(), type: toContactType(c.tipo), value: c.valor })),
+    addresses: r.addresses.map((a) => ({ key: nextRowKey(), cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: a.uf })),
   };
 }
 
@@ -2516,6 +2680,42 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const [cepSearching, setCepSearching] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorSeq, setErrorSeq] = useState(0);
+  const [skippedLines, setSkippedLines] = useState<number[]>([]);
+  const [importErrors, setImportErrors] = useState<ImportErrors>(emptyImportErrors);
+  const [showLeave, setShowLeave] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const summaryRef = useRef<HTMLParagraphElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const { dialogRef: leaveDialogRef, captureTrigger: captureLeaveTrigger } = useModalFocusTrap(
+    showLeave,
+    () => setShowLeave(false),
+  );
+
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (phase !== 'review' && phase !== 'done') return;
+    const el = summaryRef.current;
+    if (!el) return;
+    window.scrollTo(0, 0);
+    el.focus({ preventScroll: true });
+  }, [phase, record]);
+
+  useEffect(() => {
+    if (errorSeq === 0) return;
+    const el = errorRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'center' });
+  }, [errorSeq]);
+
+  const reportError = (message: string) => {
+    setError(message);
+    setErrorSeq((n) => n + 1);
+  };
 
   const kinds: CsvKind[] = ['pessoas', 'contatos', 'enderecos'];
   const enabled = (k: CsvKind) => kinds.indexOf(k) === 0 || files[kinds[kinds.indexOf(k) - 1]] !== null;
@@ -2529,12 +2729,15 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
 
   const applyNext = (next: ImportNext) => {
     if (next.done) {
+      setImportErrors(emptyImportErrors());
       setRecord(null);
       setDraft(null);
       setPhase('done');
       onImported();
       return;
     }
+    const birthErr = importBirthDateError(next.record.person.data_nascimento);
+    setImportErrors(birthErr ? { ...emptyImportErrors(), birthDate: birthErr } : emptyImportErrors());
     setRecord(next.record);
     setDraft(toImportDraft(next.record));
     setPhase('review');
@@ -2542,7 +2745,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
 
   const handleStart = async () => {
     if (!allReady || busy) return;
-    setBusy(true); setError(null); setPhase('sending');
+    setBusy(true); setError(null); setConfirmedCount(0); setSkippedLines([]); setPhase('sending');
     try {
       const created = await createImportSession();
       setSessionId(created.sessionId);
@@ -2553,18 +2756,50 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       // Só um aviso: roda em paralelo e não impede a importação se falhar.
       fetchImportOrphans(created.sessionId).then(setOrphans, () => setOrphans('error'));
     } catch (err) {
-      setError(errorMessage(err, 'Não foi possível iniciar a importação.'));
+      reportError(errorMessage(err, 'Não foi possível iniciar a importação.'));
       setPhase('select');
     } finally { setBusy(false); }
   };
 
   const handleConfirm = async () => {
     if (!sessionId || !record || !draft || busy) return;
+    const errors: ImportErrors = emptyImportErrors();
+    const messages: string[] = [];
+    const nameErr = validateName(draft.name);
+    if (nameErr) { errors.name = nameErr; messages.push(nameErr); }
+    const cpfErr = validateCpf(draft.cpf);
+    if (cpfErr) { errors.cpf = cpfErr; messages.push(cpfErr); }
+    const birthErr = draft.birthDate.trim()
+      ? validateBirthDate(draft.birthDate)
+      : importBirthDateError(record.person.data_nascimento) ?? validateBirthDate(draft.birthDate);
+    if (birthErr) { errors.birthDate = birthErr; messages.push(birthErr); }
+    if (draft.contacts.length === 0) messages.push('Cadastre ao menos 1 contato válido.');
+    draft.contacts.forEach((c, i) => {
+      const err = validateContact(c.type, c.value, isPhoneType(c.type) ? phoneDigits(c.value) : undefined);
+      if (err) { errors.contacts[c.key] = err; messages.push(`Contato ${i + 1}: ${err}`); }
+    });
+    if (draft.addresses.length === 0) messages.push('Cadastre ao menos 1 endereço válido.');
+    draft.addresses.forEach((a, i) => {
+      const fieldErrs = validateAddressFields({
+        zipCode: a.cep, number: a.numero, street: a.logradouro,
+        neighborhood: a.bairro, city: a.cidade, state: a.uf,
+      });
+      fieldErrs.forEach(({ field, message }) => {
+        errors.addresses[`${a.key}:${field}`] = message;
+        messages.push(`Endereço ${i + 1}: ${message}`);
+      });
+    });
+    if (messages.length > 0) {
+      setImportErrors(errors);
+      reportError(`Corrija antes de confirmar: ${messages.join(' ')}`);
+      return;
+    }
+    setImportErrors(emptyImportErrors());
     setBusy(true); setError(null);
     try {
       await confirmImportRecord(sessionId, record.lineNumber, {
         name: draft.name,
-        cpf: draft.cpf,
+        cpf: normalizeCpfDigits(draft.cpf),
         birthDate: draft.birthDate,
         additionalInfo: draft.additionalInfo.trim() ? draft.additionalInfo : null,
         contacts: draft.contacts,
@@ -2581,7 +2816,13 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       setConfirmedCount((n) => n + 1);
       applyNext(await nextImportRecord(sessionId));
     } catch (err) {
-      setError(errorMessage(err, 'Não foi possível confirmar este registro.'));
+      const message = errorMessage(err, 'Não foi possível confirmar este registro.');
+      if (isDuplicateCpfError(message)) {
+        setImportErrors((e) => ({ ...e, cpf: message }));
+        reportError(`${message} Corrija o CPF ou pule este registro.`);
+      } else {
+        reportError(message);
+      }
     } finally { setBusy(false); }
   };
 
@@ -2590,24 +2831,67 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     setBusy(true); setError(null);
     try {
       await skipImportRecord(sessionId, record.lineNumber);
+      setSkippedLines((lines) => [...lines, record.lineNumber]);
       applyNext(await nextImportRecord(sessionId));
     } catch (err) {
-      setError(errorMessage(err, 'Não foi possível pular este registro.'));
+      reportError(errorMessage(err, 'Não foi possível pular este registro.'));
     } finally { setBusy(false); }
   };
 
   const patchDraft = (patch: Partial<ImportDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
-  const patchContact = (i: number, patch: Partial<{ type: ContactType; value: string }>) =>
+  /* Corrigir um campo marcado fecha o resumo do topo, que ficaria desatualizado; os outros campos seguem marcados. */
+  const clearPersonalError = (field: 'name' | 'cpf' | 'birthDate') => {
+    if (importErrors[field]) setError(null);
+    setImportErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
+  };
+  const clearContactError = (key: number) => {
+    if (importErrors.contacts[key]) setError(null);
+    setImportErrors((e) => {
+      if (!(key in e.contacts)) return e;
+      const contacts = { ...e.contacts };
+      delete contacts[key];
+      return { ...e, contacts };
+    });
+  };
+  const clearAddressErrors = (key: number, fields: Array<keyof ImportAddressDraft>) => {
+    if (fields.some((f) => importErrors.addresses[`${key}:${IMPORT_ADDRESS_FIELDS[f]}`])) setError(null);
+    setImportErrors((e) => {
+      const addresses = { ...e.addresses };
+      let changed = false;
+      fields.forEach((f) => {
+        const mapped = IMPORT_ADDRESS_FIELDS[f];
+        if (!mapped) return;
+        const errorKey = `${key}:${mapped}`;
+        if (errorKey in addresses) {
+          delete addresses[errorKey];
+          changed = true;
+        }
+      });
+      return changed ? { ...e, addresses } : e;
+    });
+  };
+  const patchContact = (i: number, patch: Partial<{ type: ContactType; value: string }>) => {
+    const key = draft?.contacts[i]?.key;
+    if (key !== undefined) clearContactError(key);
     setDraft((d) => (d ? { ...d, contacts: d.contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)) } : d));
-  const patchAddress = (i: number, patch: Partial<ImportAddressDraft>) =>
+  };
+  const patchAddress = (i: number, patch: Partial<ImportAddressDraft>) => {
+    const key = draft?.addresses[i]?.key;
+    if (key !== undefined) clearAddressErrors(key, Object.keys(patch) as Array<keyof ImportAddressDraft>);
     setDraft((d) => (d ? { ...d, addresses: d.addresses.map((a, j) => (j === i ? { ...a, ...patch } : a)) } : d));
+  };
+  const addressError = (a: ImportAddressDraft, field: AddressField) => importErrors.addresses[`${a.key}:${field}`];
+  const addressErrorProps = (a: ImportAddressDraft, field: AddressField) =>
+    addressError(a, field) ? { 'aria-invalid': true, 'aria-describedby': `imp-address-${a.key}-${field}-error` } : {};
+  const addressErrorText = (a: ImportAddressDraft, field: AddressField) =>
+    addressError(a, field) ? <p id={`imp-address-${a.key}-${field}-error`} className="field__error">{addressError(a, field)}</p> : null;
 
   // Só por clique (decisão do usuário, 2026-12-19): sair do campo não pode substituir o que foi corrigido.
   const lookupCep = async (i: number, rawCep: string) => {
     if (busy || cepSearching !== null) return;
     const cep = rawCep.replace(/\D/g, '');
     if (cep.length !== 8) {
-      setError(`Endereço ${i + 1}: informe um CEP com 8 dígitos para buscar.`);
+      reportError(`Endereço ${i + 1}: informe um CEP com 8 dígitos para buscar.`);
       return;
     }
     setError(null);
@@ -2628,11 +2912,29 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     } finally { setCepSearching(null); }
   };
 
+  const skippedCount = skippedLines.length;
+  const skippedSummary =
+    skippedCount === 1
+      ? `1 pessoa pulada: linha ${skippedLines[0]}.`
+      : `${skippedCount} pessoas puladas: linhas ${
+          skippedCount > 20
+            ? `${skippedLines.slice(0, 20).join(', ')} e mais ${skippedCount - 20}`
+            : `${skippedLines.slice(0, -1).join(', ')} e ${skippedLines[skippedCount - 1]}`
+        }.`;
+
   return (
-    <div className="import-wizard">
-      <div className="form-title-row"><h2>Importar pessoas</h2></div>
+    <div
+      className="import-wizard"
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+        if (phase !== 'review' || !sessionId || !record || !draft || busy || cepSearching !== null || showLeave) return;
+        e.preventDefault();
+        void handleConfirm();
+      }}
+    >
+      <div className="form-title-row"><h2 ref={titleRef} tabIndex={-1}>Importar pessoas</h2></div>
       {phase === 'review' && record ? (
-        <p className="import-summary">
+        <p className="import-summary" ref={summaryRef} tabIndex={-1}>
           Registro {record.position} de {record.total}
         </p>
       ) : null}
@@ -2641,7 +2943,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           <li key={s.id} className="import-step" aria-current={currentStep === s.id ? 'step' : undefined}>{s.label}</li>
         ))}
       </ol>
-      {error ? <div className="inline-error" role="alert"><p>{error}</p></div> : null}
+      {error ? <div ref={errorRef} className="inline-error" role="alert" tabIndex={-1}><p>{error}</p></div> : null}
       {phase === 'select' || phase === 'sending' ? (
         <>
           {kinds.map((kind) => (
@@ -2671,19 +2973,48 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       ) : orphans ? <OrphansNotice orphans={orphans} /> : null}
       {phase === 'review' && record && draft ? (
         <>
+          <p className="form-required-legend">* obrigatórios</p>
           <div className="import-card">
             <h3>Pessoa — linha {record.lineNumber}</h3>
             <div className="form-field">
-              <label htmlFor="imp-name">Nome</label>
-              <input id="imp-name" type="text" value={draft.name} onChange={(e) => patchDraft({ name: e.target.value })} />
+              <label htmlFor="imp-name">Nome *</label>
+              <input
+                id="imp-name"
+                type="text"
+                value={draft.name}
+                aria-invalid={importErrors.name ? true : undefined}
+                aria-describedby={importErrors.name ? 'imp-name-error' : undefined}
+                onChange={(e) => { clearPersonalError('name'); patchDraft({ name: e.target.value }); }}
+              />
+              {importErrors.name ? <p id="imp-name-error" className="field__error">{importErrors.name}</p> : null}
             </div>
             <div className="form-field">
-              <label htmlFor="imp-cpf">CPF</label>
-              <input id="imp-cpf" type="text" value={draft.cpf} onChange={(e) => patchDraft({ cpf: e.target.value })} />
+              <label htmlFor="imp-cpf">CPF *</label>
+              <input
+                id="imp-cpf"
+                type="text"
+                value={draft.cpf}
+                aria-invalid={importErrors.cpf ? true : undefined}
+                aria-describedby={importErrors.cpf ? 'imp-cpf-error' : undefined}
+                onChange={(e) => {
+                  clearPersonalError('cpf');
+                  const raw = e.target.value;
+                  patchDraft({ cpf: normalizeCpfDigits(raw).length === 11 ? formatCpf(raw) : raw });
+                }}
+              />
+              {importErrors.cpf ? <p id="imp-cpf-error" className="field__error">{importErrors.cpf}</p> : null}
             </div>
             <div className="form-field">
-              <label htmlFor="imp-birth">Data de nascimento</label>
-              <input id="imp-birth" type="date" value={draft.birthDate} onChange={(e) => patchDraft({ birthDate: e.target.value })} />
+              <label htmlFor="imp-birth">Data de nascimento *</label>
+              <input
+                id="imp-birth"
+                type="date"
+                value={draft.birthDate}
+                aria-invalid={importErrors.birthDate ? true : undefined}
+                aria-describedby={importErrors.birthDate ? 'imp-birth-error' : undefined}
+                onChange={(e) => { clearPersonalError('birthDate'); patchDraft({ birthDate: e.target.value }); }}
+              />
+              {importErrors.birthDate ? <p id="imp-birth-error" className="field__error">{importErrors.birthDate}</p> : null}
             </div>
             <div className="form-field">
               <label htmlFor="imp-info">Informações adicionais</label>
@@ -2694,41 +3025,53 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           <div className="form-field">
             <h3>Contatos</h3>
             <table className="import-grid">
-              <thead><tr><th scope="col">Tipo</th><th scope="col">Valor</th><th scope="col">Ações</th></tr></thead>
+              <thead><tr><th scope="col">Tipo</th><th scope="col">Valor *</th><th scope="col">Ações</th></tr></thead>
               <tbody>
                 {draft.contacts.map((c, i) => (
-                  <tr key={i}>
-                    <td>
+                  <tr key={c.key}>
+                    <td data-label="Tipo">
                       <select aria-label={`Tipo do contato ${i + 1}`} value={c.type} onChange={(e) => patchContact(i, { type: e.target.value as ContactType })}>
                         {(Object.keys(CONTACT_TYPE_LABELS) as ContactType[]).map((t) => (
                           <option key={t} value={t}>{CONTACT_TYPE_LABELS[t]}</option>
                         ))}
                       </select>
                     </td>
-                    <td><input type="text" aria-label={`Valor do contato ${i + 1}`} value={c.value} onChange={(e) => patchContact(i, { value: e.target.value })} /></td>
-                    <td><button type="button" className="btn btn--danger-ghost" aria-label={`Remover contato ${i + 1}`} onClick={() => patchDraft({ contacts: draft.contacts.filter((_, j) => j !== i) })}>Remover</button></td>
+                    <td data-label="Valor *">
+                      <input
+                        type="text"
+                        aria-label={`Valor do contato ${i + 1}`}
+                        aria-invalid={importErrors.contacts[c.key] ? true : undefined}
+                        aria-describedby={importErrors.contacts[c.key] ? `imp-contact-${c.key}-error` : undefined}
+                        value={c.value}
+                        onChange={(e) => patchContact(i, { value: e.target.value })}
+                      />
+                      {importErrors.contacts[c.key] ? <p id={`imp-contact-${c.key}-error`} className="field__error">{importErrors.contacts[c.key]}</p> : null}
+                    </td>
+                    <td data-label="Ações">
+                      <button type="button" className="btn btn--danger-ghost" aria-label={`Remover contato ${i + 1}`} onClick={() => patchDraft({ contacts: draft.contacts.filter((_, j) => j !== i) })}>Remover</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { type: 'CellPhone', value: '' }] })}>Adicionar contato</button>
+            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', value: '' }] })}>Adicionar contato</button>
           </div>
 
           <div className="form-field">
             <h3>Endereços</h3>
             <table className="import-grid">
-              <thead><tr><th scope="col">CEP</th><th scope="col">Logradouro</th><th scope="col">Número</th><th scope="col">Complemento</th><th scope="col">Bairro</th><th scope="col">Cidade</th><th scope="col">UF</th><th scope="col">Ações</th></tr></thead>
+              <thead><tr><th scope="col">CEP *</th><th scope="col">Logradouro *</th><th scope="col">Número *</th><th scope="col">Complemento</th><th scope="col">Bairro *</th><th scope="col">Cidade *</th><th scope="col">UF *</th><th scope="col">Ações</th></tr></thead>
               <tbody>
                 {draft.addresses.map((a, i) => (
-                  <tr key={i}>
-                    <td><input type="text" aria-label={`CEP do endereço ${i + 1}`} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} disabled={cepSearching === i} /></td>
-                    <td><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} disabled={cepSearching === i} /></td>
-                    <td><input type="text" aria-label={`Número do endereço ${i + 1}`} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} /></td>
-                    <td><input type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
-                    <td><input type="text" aria-label={`Bairro do endereço ${i + 1}`} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} disabled={cepSearching === i} /></td>
-                    <td><input type="text" aria-label={`Cidade do endereço ${i + 1}`} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} disabled={cepSearching === i} /></td>
-                    <td><input type="text" aria-label={`UF do endereço ${i + 1}`} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} disabled={cepSearching === i} /></td>
-                    <td>
+                  <tr key={a.key}>
+                    <td data-label="CEP *"><input type="text" aria-label={`CEP do endereço ${i + 1}`} {...addressErrorProps(a, 'zipCode')} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'zipCode')}</td>
+                    <td data-label="Logradouro *"><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} {...addressErrorProps(a, 'street')} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'street')}</td>
+                    <td data-label="Número *"><input type="text" aria-label={`Número do endereço ${i + 1}`} {...addressErrorProps(a, 'number')} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} />{addressErrorText(a, 'number')}</td>
+                    <td data-label="Complemento"><input type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
+                    <td data-label="Bairro *"><input type="text" aria-label={`Bairro do endereço ${i + 1}`} {...addressErrorProps(a, 'neighborhood')} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'neighborhood')}</td>
+                    <td data-label="Cidade *"><input type="text" aria-label={`Cidade do endereço ${i + 1}`} {...addressErrorProps(a, 'city')} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'city')}</td>
+                    <td data-label="UF *"><input type="text" aria-label={`UF do endereço ${i + 1}`} {...addressErrorProps(a, 'state')} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'state')}</td>
+                    <td data-label="Ações">
                       <button type="button" className="btn btn--secondary" aria-label={`Buscar CEP do endereço ${i + 1}`} disabled={busy || cepSearching !== null} onClick={() => void lookupCep(i, a.cep)}>{cepSearching === i ? 'Buscando…' : 'Buscar CEP'}</button>
                       <button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} disabled={cepSearching !== null} onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover</button>
                     </td>
@@ -2740,22 +3083,69 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           </div>
 
           <div className="form-footer">
-            <button type="button" className="btn btn--secondary" onClick={onBackToPeople} disabled={busy}>Voltar</button>
+            <button type="button" className="btn btn--secondary" onClick={() => { captureLeaveTrigger(); setShowLeave(true); }} disabled={busy}>Voltar</button>
             <button type="button" className="btn btn--secondary" onClick={() => void handleSkip()} disabled={busy || cepSearching !== null}>Pular</button>
             <button type="button" className="btn btn--primary" onClick={() => void handleConfirm()} disabled={busy || cepSearching !== null}>
-              {busy ? 'Salvando…' : 'Confirmar e próximo'}
+              {busy ? 'Salvando…' : 'Confirmar e próximo · Ctrl+Enter'}
             </button>
           </div>
         </>
       ) : null}
       {phase === 'done' ? (
         <>
-          <p className="import-summary">{confirmedCount} pessoas importadas, pendentes de conferência.</p>
+          <p className="import-summary" ref={summaryRef} tabIndex={-1}>
+            {confirmedCount === 1
+              ? '1 pessoa importada, pendente de conferência.'
+              : `${confirmedCount} pessoas importadas, pendentes de conferência.`}
+          </p>
+          {skippedCount > 0 ? <p>{skippedSummary}</p> : null}
           <div className="form-footer">
             <button type="button" className="btn btn--secondary" onClick={onBackToPeople}>Voltar às Pessoas</button>
             <button type="button" className="btn btn--primary" onClick={onGoConference}>Ir para a Conferência</button>
           </div>
         </>
+      ) : null}
+      {showLeave ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowLeave(false);
+          }}
+        >
+          <div
+            ref={leaveDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-leave-title"
+            aria-describedby="import-leave-desc"
+            className="modal"
+          >
+            <h2 id="import-leave-title">Sair da importação?</h2>
+            <p id="import-leave-desc">
+              {confirmedCount === 0
+                ? 'Nenhuma pessoa foi gravada.'
+                : confirmedCount === 1
+                  ? '1 pessoa já foi gravada e continua no cadastro.'
+                  : `${confirmedCount} pessoas já foram gravadas e continuam no cadastro.`}{' '}
+              O registro aberto não será gravado. Para importar o restante, será preciso enviar os arquivos de novo.
+            </p>
+            <div className="modal__actions">
+              <button type="button" className="btn btn--secondary" autoFocus onClick={() => setShowLeave(false)}>
+                Continuar importação
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  setShowLeave(false);
+                  onBackToPeople();
+                }}
+              >
+                Sair da importação
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );
@@ -2767,10 +3157,11 @@ interface ConferenceViewProps {
   onReload: () => void;
   onBack: () => void;
   onOpenPerson: (item: PendingImportPerson) => void;
+  onMergePerson: (item: PendingImportPerson) => void;
   onConfirmed: () => void;
   pushToast: PushToast;
 }
-function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, onConfirmed, pushToast }: ConferenceViewProps) {
+function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, onMergePerson, onConfirmed, pushToast }: ConferenceViewProps) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -2812,7 +3203,21 @@ function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, on
                   {p.duplicateHint ? <><br />{p.duplicateHint}</> : null}
                 </span>
               </label>
-              <button type="button" className="btn btn--secondary btn--small" onClick={() => onOpenPerson(p)}>Abrir ficha</button>
+              {p.duplicateOf ? (
+                <div className="row-actions">
+                  <button type="button" className="btn btn--secondary btn--small" onClick={() => onOpenPerson(p)}>Abrir ficha</button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--small"
+                    aria-label={`Fundir ${p.name} com ${p.duplicateOf.name}`}
+                    onClick={() => onMergePerson(p)}
+                  >
+                    Fundir…
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="btn btn--secondary btn--small" onClick={() => onOpenPerson(p)}>Abrir ficha</button>
+              )}
             </li>
           ))}
         </ul>
@@ -3149,9 +3554,9 @@ function buildPersonTimelines(
         ? `${identity.name} — CPF ${auditValue('Cpf', identity.cpf)}`
         : identity.name
       : bucket.personId != null
-        ? `Pessoa #${bucket.personId}`
+        ? 'Pessoa sem identificação'
         : firstRecord
-          ? `${TABLE_LABELS[firstRecord.tableName] ?? firstRecord.tableName} #${firstRecord.recordId}`
+          ? TABLE_LABELS[firstRecord.tableName] ?? firstRecord.tableName
           : 'Registro sem pessoa';
 
     const latestChapter = chapters[chapters.length - 1];
@@ -3235,7 +3640,7 @@ function PersonTimelineList({ timelines }: { timelines: PersonTimeline[] }) {
                       <div key={rec.recordKey} className="audit-record">
                         {showRecordLabel ? (
                           <p className="audit-record__label">
-                            {TABLE_LABELS[rec.tableName] ?? rec.tableName} #{rec.recordId}
+                            {TABLE_LABELS[rec.tableName] ?? rec.tableName}
                           </p>
                         ) : null}
                         <ul className="audit-fields">
@@ -3298,6 +3703,17 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
   const restoreTotalTriggerRef = useRef<HTMLButtonElement | null>(null);
   const handledRestoreTotalRequestRef = useRef(0);
   const [pendingRestoreTotalFocus, setPendingRestoreTotalFocus] = useState(false);
+  const restoreItemsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const pendingRestoreFocusRef = useRef<{
+    origin: HTMLButtonElement;
+    target: HTMLButtonElement | null;
+  } | null>(null);
+  const [restoreFocusRequest, setRestoreFocusRequest] = useState(0);
+
+  const requestRestoreFocus = (origin: HTMLButtonElement, target: HTMLButtonElement | null) => {
+    pendingRestoreFocusRef.current = { origin, target };
+    setRestoreFocusRequest((n) => n + 1);
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -3415,6 +3831,24 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     trigger.focus({ preventScroll: true });
   }, [active, pendingRestoreTotalFocus, restoreTotalOpen]);
 
+  /* W2B: depois de restaurar, devolve o foco ao gatilho da seção (sucesso) ou ao
+     botão clicado já reabilitado (falha). Não move se o usuário levou o foco a
+     outro elemento durante a chamada. */
+  useEffect(() => {
+    if (restoreFocusRequest === 0) return;
+    const pending = pendingRestoreFocusRef.current;
+    if (!pending) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== pending.origin) {
+      pendingRestoreFocusRef.current = null;
+      return;
+    }
+    const target = pending.target ?? pending.origin;
+    if (target.disabled || !target.isConnected) return;
+    pendingRestoreFocusRef.current = null;
+    target.focus();
+  }, [restoreFocusRequest, busyKeys]);
+
   const personIdentities = useMemo(() => buildPersonIdentityMap(logs), [logs]);
   const personTimelines = useMemo(
     () => buildPersonTimelines(logs, personIdentities),
@@ -3427,7 +3861,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
   const restoreTotalInFlightRef = useRef<Set<number>>(new Set());
   const restoreItemInFlightRef = useRef<Set<string>>(new Set());
 
-  const handleRestoreTotal = async (person: RestorePerson) => {
+  const handleRestoreTotal = async (person: RestorePerson, button: HTMLButtonElement) => {
     if (restoreTotalInFlightRef.current.has(person.id)) return;
     restoreTotalInFlightRef.current.add(person.id);
     const key = `total-${person.id}`;
@@ -3438,8 +3872,10 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
       /* IMP-030/D0: sinaliza o App p/ recarregar a lista de Pessoas (sem isso ela fica stale). */
       onRestored();
       await loadAll();
+      requestRestoreFocus(button, restoreTotalTriggerRef.current);
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível restaurar a pessoa.'));
+      requestRestoreFocus(button, null);
     } finally {
       restoreTotalInFlightRef.current.delete(person.id);
       setBusyKeys((current) => {
@@ -3451,7 +3887,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     }
   };
 
-  const handleRestoreItem = async (item: RestoreItem) => {
+  const handleRestoreItem = async (item: RestoreItem, button: HTMLButtonElement) => {
     const itemKey = `${item.kind}:${item.id}`;
     if (restoreItemInFlightRef.current.has(itemKey)) return;
     restoreItemInFlightRef.current.add(itemKey);
@@ -3462,8 +3898,10 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
       pushToast('success', 'Item restaurado com sucesso.');
       onRestored();
       await loadAll();
+      requestRestoreFocus(button, restoreItemsTriggerRef.current);
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível restaurar o item.'));
+      requestRestoreFocus(button, null);
     } finally {
       restoreItemInFlightRef.current.delete(itemKey);
       setBusyKeys((current) => {
@@ -3477,15 +3915,10 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 
   return (
     <div className="audit-panel">
+      <h2 className="visually-hidden">Auditoria</h2>
       <p className="audit-help">
-        História por pessoa: de cima para baixo, cada cartão conta a história daquela pessoa — do
-        cadastro à última exclusão. Procure pelo nome ou CPF no título do cartão; a marca no topo
-        indica se ela está ativa ou excluída. Como restaurar: <strong>Restaurar total</strong> (botão
-        “Restaurar”) traz a pessoa de volta junto com os contatos e endereços que foram excluídos ao
-        mesmo tempo que ela — use quando a pessoa foi excluída por engano.{' '}
-        <strong>Restaurar individual</strong> (botão “Restaurar item”) traz de volta um único contato
-        ou endereço que foi excluído sozinho, sem mexer no resto — só aparece com a pessoa cadastrada
-        e ativa.
+        Cada cartão conta a história de uma pessoa, do cadastro à última mudança. O título mostra o
+        nome, o CPF e se ela está ativa ou excluída.
       </p>
       {auditError ? (
         <InlineReadError message={auditError} onRetry={() => void loadAll()} />
@@ -3494,9 +3927,8 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 
       <Accordion id="audit-backups" title="Cópias de segurança" count={backups.length}>
         <p className="audit-help">
-          Uma cópia do banco inteiro, guardada ao lado dele. Ao abrir o sistema, uma cópia nova é
-          feita sozinha e só as 10 mais recentes ficam guardadas. Se algo der errado, dá para voltar
-          a qualquer cópia da lista — o banco atual é guardado antes como pré-restauração.
+          Cópia do banco inteiro, feita ao abrir o sistema. Ficam guardadas as 10 mais recentes.
+          Antes de restaurar uma, o banco atual é guardado também.
         </p>
         <div className="backup-actions">
           <button
@@ -3563,6 +3995,9 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
         onOpenChange={setRestoreTotalOpen}
         triggerRef={restoreTotalTriggerRef}
       >
+        <p className="audit-help">
+          Traz a pessoa de volta junto com os contatos e endereços excluídos ao mesmo tempo que ela.
+        </p>
         {restorePersons.length === 0 ? (
           <p className="empty-note">Nenhuma pessoa excluída aguardando restauração total.</p>
         ) : (
@@ -3587,7 +4022,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
                   type="button"
                   className="btn btn--secondary"
                   disabled={busyKeys.has(`total-${p.id}`)}
-                  onClick={() => void handleRestoreTotal(p)}
+                  onClick={(e) => void handleRestoreTotal(p, e.currentTarget)}
                 >
                   {busyKeys.has(`total-${p.id}`) ? 'Restaurando...' : 'Restaurar'}
                 </button>
@@ -3597,7 +4032,17 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
         )}
       </Accordion>
 
-      <Accordion id="audit-restore-items" title="Restaurar individual" count={restoreItems.length} defaultOpen>
+      <Accordion
+        id="audit-restore-items"
+        title="Restaurar individual"
+        count={restoreItems.length}
+        defaultOpen
+        triggerRef={restoreItemsTriggerRef}
+      >
+        <p className="audit-help">
+          Traz de volta um contato, endereço ou vínculo excluído sozinho. Só aparece se a pessoa
+          estiver ativa.
+        </p>
         {restoreItems.length === 0 ? (
           <p className="empty-note">Nenhum contato, endereço ou vínculo excluído individualmente para restaurar.</p>
         ) : (
@@ -3612,7 +4057,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
                   type="button"
                   className="btn btn--secondary"
                   disabled={busyKeys.has(`item-${item.kind}-${item.id}`)}
-                  onClick={() => void handleRestoreItem(item)}
+                  onClick={(e) => void handleRestoreItem(item, e.currentTarget)}
                 >
                   {busyKeys.has(`item-${item.kind}-${item.id}`) ? 'Restaurando...' : 'Restaurar item'}
                 </button>
@@ -3693,7 +4138,9 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 /* ---------------- App ---------------- */
 
 type TabId = 'pessoas' | 'auditoria';
-type FormSession = { kind: 'new' } | { kind: 'edit'; person: PersonDetail };
+type FormSession =
+  | { kind: 'new' }
+  | { kind: 'edit'; person: PersonDetail; mergePreset?: PendingImportDuplicate | null };
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('pessoas');
@@ -3720,6 +4167,7 @@ export default function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [birthdays, setBirthdays] = useState<BirthdayItem[]>([]);
   const [birthdaysError, setBirthdaysError] = useState<string | null>(null);
+  const [birthdaysExpanded, setBirthdaysExpanded] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setBirthdaysError(null);
@@ -3923,13 +4371,13 @@ export default function App() {
     }
   };
 
-  const openFromConference = async (item: PendingImportPerson) => {
+  const openFromConference = async (item: PendingImportPerson, mergePreset: PendingImportDuplicate | null = null) => {
     try {
       const detail = await getPerson(item.id);
       returnToConferenceRef.current = true;
       formLauncherRef.current = { kind: 'edit', id: item.id };
       setScreen('people');
-      setFormSession({ kind: 'edit', person: detail });
+      setFormSession({ kind: 'edit', person: detail, mergePreset });
     } catch (err) {
       pushToast('error', errorMessage(err, 'Não foi possível abrir a ficha da pessoa.'));
     }
@@ -4069,6 +4517,7 @@ export default function App() {
               onReload={() => void loadPending()}
               onBack={() => setScreen('people')}
               onOpenPerson={(item) => void openFromConference(item)}
+              onMergePerson={(item) => void openFromConference(item, item.duplicateOf)}
               onConfirmed={() => void loadPending()}
               pushToast={pushToast}
             />
@@ -4077,6 +4526,7 @@ export default function App() {
               key={formKey}
               initial={formInitial}
               isPendingImport={formSession.kind === 'edit' && pendingImport.some((p) => p.id === formSession.person.id)}
+              mergePreset={formSession.kind === 'edit' ? formSession.mergePreset ?? null : null}
               pushToast={pushToast}
               onCancel={() => {
                 setFormSession(null);
@@ -4130,8 +4580,9 @@ export default function App() {
                 ) : null}
               </div>
 
+              {search.trim() === '' ? (
               <section className="birthdays" aria-labelledby="birthdays-heading">
-                <h2 id="birthdays-heading">{`Aniversários próximos (${birthdays.length})`}</h2>
+                <h2 id="birthdays-heading" className="birthdays__title">{`Aniversários próximos (${birthdays.length})`}</h2>
                 {birthdaysError ? (
                   <InlineReadError
                     message={birthdaysError}
@@ -4140,24 +4591,39 @@ export default function App() {
                 ) : birthdays.length === 0 ? (
                   <p>Nenhum aniversário nos próximos 30 dias.</p>
                 ) : (
-                  <ul>
-                    {birthdays.map((b) => (
-                      <li key={b.id}>
-                        <button
-                          type="button"
-                          className="btn btn--secondary"
-                          aria-label={`Abrir ficha de ${b.name}`}
-                          onClick={() => void openEdit({ id: b.id })}
-                        >
-                          {`${b.name} completa ${b.turningAge} anos, ${
-                            b.daysUntil === 0 ? 'hoje' : b.daysUntil === 1 ? 'amanhã' : `em ${b.daysUntil} dias`
-                          }`}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="birthdays__list" id="birthdays-list">
+                      {(birthdaysExpanded ? birthdays : birthdays.slice(0, 3)).map((b) => (
+                        <li key={b.id}>
+                          <button
+                            type="button"
+                            className="birthdays__item"
+                            aria-label={`Abrir ficha de ${b.name}`}
+                            onClick={() => void openEdit({ id: b.id })}
+                          >
+                            <span className="birthdays__name">{b.name}</span>
+                            {` completa ${b.turningAge} anos, ${
+                              b.daysUntil === 0 ? 'hoje' : b.daysUntil === 1 ? 'amanhã' : `em ${b.daysUntil} dias`
+                            }`}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {birthdays.length > 3 ? (
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--small"
+                        aria-expanded={birthdaysExpanded}
+                        aria-controls="birthdays-list"
+                        onClick={() => setBirthdaysExpanded((v) => !v)}
+                      >
+                        {birthdaysExpanded ? 'Ver menos' : `Ver todos (${birthdays.length})`}
+                      </button>
+                    ) : null}
+                  </>
                 )}
               </section>
+              ) : null}
 
               {listError ? (
                 <InlineReadError

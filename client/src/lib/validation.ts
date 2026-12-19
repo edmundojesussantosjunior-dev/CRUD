@@ -78,6 +78,17 @@ function parseDateOnly(value: MaybeString): { y: number; m: number; d: number } 
   return { y, m, d };
 }
 
+/**
+ * Converte data legível por `parseDateOnly` (`YYYY-MM-DD` ou `DD/MM/AAAA`) para `YYYY-MM-DD`.
+ * @returns `''` se vazia ou inválida.
+ */
+export function toIsoDateOnly(value: MaybeString): string {
+  const parsed = parseDateOnly(value);
+  if (!parsed) return '';
+  const { y, m, d } = parsed;
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 function todayLocal(): { y: number; m: number; d: number } {
   const now = new Date();
   return { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };

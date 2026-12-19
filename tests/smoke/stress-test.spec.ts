@@ -15,7 +15,7 @@ test('importação com CSVs stress', async ({ page }) => {
 
   // O 1º registro da base tem nome vazio: confirmar mostra o erro e mantém o registro.
   await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
-  await expect(page.locator('.import-wizard [role="alert"]')).toContainText('Nome é obrigatório.');
+  await expect(page.locator('.import-wizard [role="alert"]')).toContainText('Informe o nome.');
   await expect(page.getByText(/Registro 1 de/)).toBeVisible();
 
   // Pular avança a posição.

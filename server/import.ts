@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { db, pad2, withTransaction, checkCpfUnique, applyPersonPayload, insertContact, insertAddress } from "./db.js";
+import { db, pad2, withTransaction, checkCpfUnique, applyPersonPayload, insertContact, insertAddress, nowLocalTimestamp, todayLocalIso } from "./db.js";
 import { validateCpf, parsePersonPayload } from "./validation.js";
 
 export interface ImportResult {
@@ -400,7 +400,7 @@ export async function previewImport(
         const birthDateIso = normalizeDate(dataNasc);
 
         // Validate birth date using same rules as validation.ts (future check, age)
-        const today = new Date().toISOString().split('T')[0];
+        const today = todayLocalIso();
         if (birthDateIso > today) throw new Error('A data de nascimento não pode ser futura');
 
         // Age check (115 years max)
@@ -784,7 +784,7 @@ export async function confirmImportOnePayload(
 ): Promise<{ importedCount: number; archivedFolder: string; operationId: string }> {
   // Generate operation ID
   operationId = operationId || randomUUID();
-  const createdAt = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const createdAt = nowLocalTimestamp();
 
   // Create import folder
   const now = new Date();
@@ -971,7 +971,7 @@ export async function confirmImportOne(
 
   // Generate operation ID
   const operationId = randomUUID();
-  const createdAt = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const createdAt = nowLocalTimestamp();
 
   // Create import folder
   const now = new Date();

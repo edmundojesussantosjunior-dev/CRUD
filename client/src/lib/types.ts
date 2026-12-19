@@ -133,6 +133,11 @@ export interface ImportConfirmResult {
   archivedFolder: string;
   operationId: string;
 }
+export interface PendingImportDuplicate {
+  id: number;
+  name: string;
+  cpf: string;
+}
 export interface PendingImportPerson {
   id: number;
   name: string;
@@ -140,6 +145,7 @@ export interface PendingImportPerson {
   birthDate: string;
   importedAt: string | null;
   duplicateHint: string | null;
+  duplicateOf: PendingImportDuplicate | null;
 }
 
 export interface PagedPersons {

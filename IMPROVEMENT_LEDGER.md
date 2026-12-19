@@ -5,12 +5,13 @@
 - **Atualizado em:** 2026-12-19 15:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-066
+- **Próximo ID de finding livre:** IMP-078
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
-| VERIFIED | IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| IDENTIFIED | - |
+| VERIFIED | IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -820,6 +821,32 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | G3 | IMP-065: mesma correção da O4/O5 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 16:46; timebox 15 min |
 | G4 | IMP-064 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 17:02; timebox 15 min |
 | REV-S02d | IMP-064: diff e teste 25 | Revisor (Codex CLI) | `codex exec --sandbox read-only --ephemeral` | S02 | cópia isolada, sem dados pessoais | CONCLUÍDA | 2026-12-19 17:16; timebox 10 min |
+| W1A | IMP-066 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 17:30; timebox 15 min |
+| W1A-Q | IMP-066 | Executor (Qoder CLI 1.2.1, modelo padrão) | `qodercli -p` | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 17:51; refaz W1A, que estourou o tempo e não compilava |
+| W1B | IMP-067 | Executor (claude-omni, xhigh) | terminal do usuário, `rodar.ps1 w1b` | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 17:30; timebox 15 min |
+| W1B-2 | IMP-067 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | PARCIAL | 2026-12-19 17:36; timebox 15 min; refaz W1B |
+| W1B-K | IMP-067 | Executor de comparação (Kilo 7.10, nemotron-3-ultra free) | `kilo run` em segundo plano | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 17:42; timebox 15 min; mesmo contrato da W1B, pedido do usuário só para esta rodada |
+| W1B-K2 | IMP-067 | Executor de comparação (Kilo 7.10, kilo-auto/free) | `kilo run` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 17:44; a W1B-K falhou por serviço da Nvidia fora do ar, sem editar nada |
+| W1B-F | IMP-067 | Executor de comparação (freebuff 0.2.39, DeepSeek V4.1 Flash) | terminal virtual (`fb.cjs`) | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 17:51; pedido do usuário |
+| REV-W1 | IMP-066, IMP-067, IMP-068 | Revisor (Codex) | `codex exec`, só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 17:54; diff da onda 1 |
+| TELA-W1 | IMP-066, IMP-067, IMP-068 | Teste de telas (Haiku, médio) | `Agent` com Playwright | S02 | servidor de teste, porta 3940 | PARCIAL | 2026-12-19 17:54; timebox 15 min |
+| TELA-W1-2 | IMP-066, IMP-067, IMP-068 | Teste de telas (Haiku, médio) | mesma instância, retomada | S02 | servidor de teste, porta 3940 | ENTREGUE | 2026-12-19 17:58; telas pequenas, aviso e importação |
+| W2A | IMP-069 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:00; timebox 15 min |
+| W2B | IMP-070 | Executor (freebuff) | terminal virtual (`fb.cjs`) | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 18:00; timebox 15 min |; parou sem editar nada: o freebuff pediu confirmação para gastar 3 horas do saldo do usuário
+| W2B-2 | IMP-070 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:08; timebox 15 min |
+| REV-W2B | IMP-070 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:11; 1 achado, descartado com motivo no Histórico |
+| TELA-W2 | IMP-069, IMP-070, IMP-071, IMP-072 | Testador de telas (Haiku, esforço médio) | `Agent` | S02 | servidor de telas, porta 3940 | ENTREGUE | 2026-12-19 18:13; timebox 15 min; resumo da importação desatualizado corrigido; foco, vínculo e nome longo conferidos pela coordenadora |
+| W3A | IMP-073 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 19:53; timebox 15 min |
+| REV-W3A | IMP-073, IMP-075 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 19:57; sem defeitos |
+| W3B | IMP-074 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 19:53; timebox 15 min |
+| REV-W3B | IMP-074, IMP-069 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 19:58; 2 achados, descartados: rascunho anterior a esta versão mostra o texto de antes, uma vez só; o resumo da importação fecha, mas cada campo errado segue com marca e mensagem, e ele volta completo ao confirmar |
+| I1 | IMP-076, IMP-077 | Executor (Qoder) | `qodercli` | S02 | cópia isolada `fusao/i1` | ENTREGUE | 2026-12-19 20:28 |
+| REV-I1 | IMP-076, IMP-077 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 20:29; 1 achado, descartado: data com hora (`1982-03-04T12:00:00`) é lida como 1982-03-04, que é o dia certo e aparece na tela antes de gravar |
+| REV-W2 | IMP-069, IMP-071, IMP-072 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:08; 1 achado médio (mensagem junto do campo em contatos e endereços), corrigido |
+| W2C | IMP-071 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:00; timebox 15 min |
+| W2D | IMP-072 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:00; timebox 15 min |
+| W1B-Q | IMP-067 | Executor de comparação (Qoder CLI 1.2.1, modelo padrão) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 17:42; timebox 15 min; mesmo contrato da W1B, pedido do usuário só para esta rodada |
+| W1C | IMP-068 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | PARCIAL | 2026-12-19 17:30; timebox 15 min |
 
 ### Log de iterações
 
@@ -1329,3 +1356,202 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-19 16:43 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O4 abortada: passou de 20 min, sem atividade nos últimos 8 e sem nenhuma edição; reatribuída como O5 |
 | 2026-12-19 16:46 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O5 terminou em 2 min 46 s sem editar nada (a saída foi uma chamada de ferramenta escrita como texto); reatribuída ao opencode como G3 |
 | 2026-12-19 16:59 | IN_PROGRESS → VERIFIED | coordenadora (S02) | G3 (opencode, 9 min) integrada com uma simplificação da coordenadora; aceite com rota concorrente: dois "pular" em 514 ms durante verificação de 5,8 s (antes esperavam até o fim), CPF vazio coerente com `nextPending`, nenhuma cópia temporária sobra; suíte 65 passed; SHA do banco real OK. Sem teste permanente na suíte para esses dois casos; sem nova revisão independente |
+
+#### IMP-066 - Importação: foco perdido, erro fora da tela e saída sem aviso
+
+- **Status:** VERIFIED
+- **Priority:** HIGH
+- **Local:** `ImportWizard`, App.tsx
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F2, F3, F4, F9 e F23 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 26 da suíte e nenhuma regressão.
+- **Executor:** Qoder CLI 1.2.1 (W1A-Q, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 17:30 | → IN_PROGRESS | coordenadora (S02) | usuário aprovou "tudo, em ondas"; teste escrito antes e falhando na versão atual; delegado |
+| 2026-12-19 17:51 | IN_PROGRESS → IN_PROGRESS | coordenadora (S02) | opencode estourou 18 min com JSX quebrado e modal duplicado (W1A abortada); reatribuído ao Qoder (W1A-Q) |
+| 2026-12-19 17:54 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder (87 s) integrado sem mudanças; suíte 68 de 69, a falha era do teste 26 (exigia que Ctrl+Enter fechasse o modal, fora do contrato); corrigido, testes 24 e 26 OK; typecheck, build e SHA do banco OK |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-067 - Aniversários empurram a tabela e o aviso cobre "Salvar pessoa"
+
+- **Status:** VERIFIED
+- **Priority:** HIGH
+- **Local:** App.tsx (`birthdays`), styles.css
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F1, F6 e F20 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 27 da suíte e nenhuma regressão.
+- **Executor:** Qoder CLI 1.2.1 (W1B-Q, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 17:30 | → IN_PROGRESS | coordenadora (S02) | usuário aprovou "tudo, em ondas"; teste escrito antes e falhando na versão atual; delegado |
+| 2026-12-19 17:36 | IN_PROGRESS → IN_PROGRESS | coordenadora (S02) | claude-omni encerrou em 5 min sem editar nada (W1B abortada); reatribuído ao opencode (W1B-2) |
+| 2026-12-19 17:44 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder (80 s) integrado sem mudanças; typecheck, build e testes 2b, 19 e 27 OK |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-068 - Anexo e fusão não avisam que são definitivos; vermelho sólido fora de modal
+
+- **Status:** VERIFIED
+- **Priority:** HIGH
+- **Local:** `AttachmentsSection`, `MergeSection`, App.tsx
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F5, F15, F18 e F19 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 28 da suíte e nenhuma regressão.
+- **Executor:** opencode, openrouter/free (W1C, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 17:30 | → IN_PROGRESS | coordenadora (S02) | usuário aprovou "tudo, em ondas"; teste escrito antes e falhando na versão atual; delegado |
+| 2026-12-19 17:40 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | relatório do W1C declarou o modal pronto, mas o diff não tinha o JSX; a coordenadora completou na integração; typecheck, build e testes 20, 22, 23 e 28 OK |
+| 2026-12-19 17:58 | REVIEW_PENDING → REVIEW_PENDING | coordenadora (S02) | Codex sem achados; captura do Haiku mostrou nome longo vazando do modal e "Ver todos" colado à lista; corrigidos no CSS; testes 20, 27 e 28 OK |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-069 - Importação fora do padrão da ficha e com rolagem lateral
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `ImportWizard`, styles.css
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F10, F11, F22 e F28 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 29 da suíte e nenhuma regressão.
+- **Executor:** Qoder (W2A, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 18:00 | → IN_PROGRESS | coordenadora (S02) | onda 2; teste escrito antes e falhando; delegado |
+| 2026-12-19 18:06 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder lido e integrado; teste 29 passa; falta revisão do Codex e suíte completa |
+| 2026-12-19 19:58 | REVIEW_PENDING (sem mudança) | coordenadora (S02) | Haiku viu o resumo do topo listar erro já corrigido; corrigido e coberto pelo teste 29 |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-070 - Auditoria: foco perdido, códigos internos, botões desalinhados e ajuda densa
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `AuditPanel`, styles.css
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F16, F21, F24, F27 e F30 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 30 da suíte e nenhuma regressão.
+- **Executor:** Qoder (W2B-2, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 18:00 | → IN_PROGRESS | coordenadora (S02) | onda 2; teste escrito antes e falhando; delegado |
+| 2026-12-19 18:11 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder integrado; teste 30 passa; achado do Codex (fila de foco para restaurações paralelas) descartado: só um elemento tem foco e vale o pedido mais recente |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-071 - Ficha: foco perdido ao remover linha e links de erro pequenos
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `PersonForm`, styles.css
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F7 e F29 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 31 da suíte e nenhuma regressão.
+- **Executor:** Qoder (W2C, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 18:00 | → IN_PROGRESS | coordenadora (S02) | onda 2; teste escrito antes e falhando; delegado |
+| 2026-12-19 18:06 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder lido e integrado; teste 31 passa; falta revisão do Codex e suíte completa |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-072 - Importação grava UTC e o erro de CPF repetido não diz de quem é
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** server/db.ts, index.ts, import.ts
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F8 e F12 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 32 da suíte e nenhuma regressão.
+- **Executor:** Qoder (W2D, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 18:00 | → IN_PROGRESS | coordenadora (S02) | onda 2; teste escrito antes e falhando; delegado |
+| 2026-12-19 18:06 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder lido e integrado; teste 32 passa; falta revisão do Codex e suíte completa |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-073 - Conferência aponta a duplicata, mas não leva à fusão
+
+- **Status:** VERIFIED
+- **Priority:** LOW
+- **Local:** `ConferenceView`, `MergeSection`, `GET /api/import/pending`
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F13 do critique de 2026-12-19.
+- **Critérios de aceitação:** teste 33 da suíte e nenhuma regressão.
+- **Executor:** Qoder (W3A, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 19:53 | → IN_PROGRESS | coordenadora (S02) | teste escrito antes e falhando; delegado |
+| 2026-12-19 19:57 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder lido e integrado; função sem uso removida; testes 18 e 33 passam |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-074 - Acabamento: trilho quebrado, CPF em duas linhas, fechar aviso pequeno e chip impreciso
+
+- **Status:** VERIFIED
+- **Priority:** LOW
+- **Local:** styles.css, aviso.js, `PersonForm`, DESIGN.md
+- **Autor:** Impeccable critique (S02)
+- **Problema:** F17, F25 e F26 do critique de 2026-12-19, mais o CPF quebrado em 1440 px.
+- **Critérios de aceitação:** teste 34 da suíte e nenhuma regressão.
+- **Executor:** Qoder (W3B, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 19:53 | → IN_PROGRESS | coordenadora (S02) | teste escrito antes e falhando; delegado |
+| 2026-12-19 19:58 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | diff do Qoder integrado; o trilho ainda quebrava (linhas implícitas da grade), corrigido pela coordenadora; teste 34 passa |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-075 - Ficha: o foco no primeiro erro rouba a digitação de outro campo
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `scheduleFocusError`
+- **Autor:** coordenadora (S02)
+- **Problema:** 50 ms depois de salvar com erro, o foco vai ao primeiro erro mesmo se o usuário já digita em outro campo; visto na suíte, com o CPF digitado dentro do Nome. Anterior às ondas do front.
+- **Critérios de aceitação:** teste 6 do smoke da suíte e nenhuma regressão.
+- **Executor:** coordenadora (W3C, sessão S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 19:53 | → REVIEW_PENDING | coordenadora (S02) | teste escrito antes e falhando; corrigido pela coordenadora |
+| 2026-12-19 20:01 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 75 de 75; revisão do Codex concluída; telas conferidas; banco real intacto |
+
+#### IMP-076 - Importação: data dd/mm/aaaa aparece vazia e é gravada sem o usuário ver
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (I1, sessão S02)
+- **Priority:** HIGH
+- **Local:** `toImportDraft`, client/src/App.tsx
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** o CSV aceita `04/03/1982`, mas o campo de data só mostra aaaa-mm-dd; a tela fica vazia e Confirmar grava a data mesmo assim. Confirmado no código; anterior às ondas do front.
+- **Critérios de aceitação:** a data do CSV aparece no campo e o que se vê é o que se grava; data ilegível vira erro no campo com o texto original.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:09 | → IDENTIFIED | coordenadora (S02) | conferido no código; espera a decisão do usuário |
+| 2026-12-19 20:27 | IDENTIFIED → APPROVED | usuário | "Pode corrigir os dois da importação" |
+| 2026-12-19 20:27 | APPROVED → IN_PROGRESS | coordenadora (S02) | I1, Qoder em cópia isolada |
+| 2026-12-19 20:29 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | integrado; typecheck 0, build 0, testes 29, 32, 35 e 36 passam |
+| 2026-12-19 20:32 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 77 de 77; REV-I1 sem correção a fazer; banco real intacto |
+
+#### IMP-077 - Importação: arquivo trocado é aceito
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (I1, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** `PUT /api/import/sessions/:id/files/:kind` e `/next`
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** contatos.csv enviado no lugar de pessoas abre a revisão com nome e data vazios; o envio por sessão não confere o cabeçalho. Anterior às ondas do front.
+- **Critérios de aceitação:** arquivo sem as colunas esperadas é recusado com mensagem que diz qual arquivo e quais colunas.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:09 | → IDENTIFIED | coordenadora (S02) | conferido no código; espera a decisão do usuário |
+| 2026-12-19 20:27 | IDENTIFIED → APPROVED | usuário | "Pode corrigir os dois da importação" |
+| 2026-12-19 20:27 | APPROVED → IN_PROGRESS | coordenadora (S02) | I1, Qoder em cópia isolada |
+| 2026-12-19 20:29 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | integrado; typecheck 0, build 0, testes 29, 32, 35 e 36 passam |
+| 2026-12-19 20:32 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 77 de 77; REV-I1 sem correção a fazer; banco real intacto |

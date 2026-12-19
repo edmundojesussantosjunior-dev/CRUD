@@ -229,13 +229,21 @@ test('6. validação: form vazio mostra erros inline; CPF duplicado é inline, s
   await expect(page.getByText('Informe a data de nascimento.')).toBeVisible();
   await expect(saveButton(page)).toBeVisible(); // form continua aberto
 
+  // O foco no 1º erro é agendado: quem já foi para outro campo não pode ser tirado dele.
+  await page.evaluate(() => {
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Salvar pessoa'))!.click();
+    document.getElementById('person-cpf')!.focus();
+  });
+  await page.waitForTimeout(150);
+  await expect(cpfInput(page)).toBeFocused();
+
   // 2ª pessoa com o MESMO CPF da NAME_A2 (ativa após a restauração do teste 4).
   await fillPersonal(page, NAME_DUP, CPF_A);
   await confirmFirstContact(page);
   await confirmFirstAddressManually(page);
   await saveButton(page).click();
   await expect(
-    page.getByText('CPF já cadastrado, inclusive se a pessoa foi excluída.'),
+    page.getByText(/^CPF já cadastrado para .+\.$/),
   ).toBeVisible();
   await expect(page.locator('.toast--error')).toHaveCount(0);
   await expect(saveButton(page)).toBeVisible(); // form continua aberto, sem salvar

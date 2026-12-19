@@ -37,7 +37,8 @@ function formatCpf(digits: string): string {
 let cpfSeq = 0;
 function nextCpfDigits(): string {
   cpfSeq += 1;
-  const base9 = `9${RUN}${String(cpfSeq).padStart(2, '0')}`.slice(0, 9);
+  // RUN ao contrário: a busca também casa dígitos do CPF, e os nomes de teste contêm RUN.
+  const base9 = `9${[...String(RUN)].reverse().join('')}${String(cpfSeq).padStart(2, '0')}`.slice(0, 9);
   return cpfDigitsFromBase9(base9);
 }
 const uName = (tag: string) => `Aadv${RUN} ${tag}`;
@@ -1506,7 +1507,7 @@ test('18. importação: wizard 3 CSVs atômico com conferência e duplicata sina
   // Grade por pessoa: uma de cada vez, em ordem de linha.
   await page.getByRole('button', { name: 'Iniciar importação' }).click();
   await expect(page.getByText('Registro 1 de 2')).toBeVisible();
-  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name1);
+  await expect(page.getByLabel('Nome *', { exact: true })).toHaveValue(name1);
   // CEP na grade: só o clique consulta o ViaCEP; sair do campo preserva o que foi digitado.
   let cepHits = 0;
   let releaseCep = () => {};
@@ -1542,7 +1543,7 @@ test('18. importação: wizard 3 CSVs atômico com conferência e duplicata sina
   await contactPhone.fill(phone);
   await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
   await expect(page.getByText('Registro 2 de 2')).toBeVisible();
-  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name2);
+  await expect(page.getByLabel('Nome *', { exact: true })).toHaveValue(name2);
   await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
   await expect(page.getByText('2 pessoas importadas, pendentes de conferência.')).toBeVisible();
 
@@ -1834,9 +1835,8 @@ test('20. anexos: upload, lista, download, remoção, limites, UI, cascata/audit
   await fileInput.setInputFiles({ name: 'ui-nota.txt', mimeType: 'text/plain', buffer: Buffer.from('ui conteudo') });
   await expect(page.locator('.attachment-item', { hasText: 'ui-nota.txt' })).toBeVisible();
   await expect(page.locator('.attachment-item', { hasText: 'ui-nota.txt' })).toContainText('11 B');
-  // Remoção pede confirmação nativa.
-  page.once('dialog', async (dialog) => { await dialog.accept(); });
   await page.getByRole('button', { name: 'Remover ui-nota.txt' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apagar anexo' }).click();
   await expect(page.locator('.attachment-item', { hasText: 'ui-nota.txt' })).toHaveCount(0);
 
   // MT-07 (cascata/auditoria/restore): pessoa nova com anexo via API.
@@ -2296,7 +2296,7 @@ test('24. importação: contatos e endereços sem pessoa aparecem como aviso, se
   await expect(inContacts.getByText('e mais 3', { exact: true })).toBeVisible();
   await expect(group('Arquivo de endereços').getByRole('listitem')).toHaveText([`Linha 3 — CPF ${formatCpf(solto)}`]);
   await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
-  await expect(page.getByText('1 pessoas importadas, pendentes de conferência.')).toBeVisible();
+  await expect(page.getByText('1 pessoa importada, pendente de conferência.')).toBeVisible();
   await expect(notice).toBeVisible();
 
   // Rota: sessão inválida ou inexistente.
@@ -2370,4 +2370,532 @@ test('25. restaurar total: vínculo com pessoa ainda excluída espera por ela e 
   await save(x.id, []);
   await restore(y.id);
   await bothLinked();
+});
+
+/* ================= Front (critique 2026-12-19), onda 1 ================= */
+
+async function inViewport(page: Page, loc: Locator): Promise<boolean> {
+  const b = await loc.boundingBox();
+  const v = page.viewportSize()!;
+  return !!b && b.y >= 0 && b.y + b.height <= v.height;
+}
+
+test('26. importação (tela): foco acompanha cada registro, erro visível, saída confirmada e resumo', async ({ page }) => {
+  const w = watch(page);
+  const cpfs = [nextCpfDigits(), nextCpfDigits(), nextCpfDigits()];
+  const csv = (name: string, head: string, rows: string[]) => ({ name, mimeType: 'text/csv', buffer: Buffer.from([head, ...rows, ''].join('\n'), 'utf8') });
+  const start = async () => {
+    await page.getByRole('button', { name: 'Importar', exact: true }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Importar pessoas' })).toBeFocused();
+    await page.getByLabel(/Arquivo de pessoas/).setInputFiles(csv('pessoas.csv', 'nome,cpf,data_nascimento,informacoes_adicionais', cpfs.map((c, i) => `${uName(`ImpTela${i}`)},${c},1990-05-20,`)));
+    await page.getByLabel(/Arquivo de contatos/).setInputFiles(csv('contatos.csv', 'cpf,tipo,valor', cpfs.map((c) => `${c},celular,(11) 98765-4321`)));
+    await page.getByLabel(/Arquivo de endereços/).setInputFiles(csv('enderecos.csv', 'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf', cpfs.map((c) => `${c},01310100,10,,Avenida Paulista,Bela Vista,São Paulo,SP`)));
+    await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  };
+  const summary = page.locator('.import-summary');
+  const onRecord = async (n: number) => {
+    await expect(summary).toHaveText(`Registro ${n} de 3`);
+    await expect(summary).toBeFocused();
+    await expect.poll(() => inViewport(page, summary)).toBe(true);
+  };
+  const cpf = page.locator('#imp-cpf');
+  const name = page.locator('#imp-name');
+  const confirm = page.getByRole('button', { name: /^Confirmar e próximo/ });
+  await page.goto('/');
+  await start();
+  await onRecord(1);
+
+  // Erro: foco e rolagem vão até a mensagem.
+  await cpf.fill('123');
+  await confirm.click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toBeFocused();
+  await expect.poll(() => inViewport(page, alert)).toBe(true);
+
+  // Ctrl+Enter confirma, e o próximo registro recebe o foco no topo.
+  await cpf.fill(cpfs[0]);
+  await name.press('Control+Enter');
+  await onRecord(2);
+  await page.getByRole('button', { name: 'Pular' }).click();
+  await onRecord(3);
+
+  // Sair pede confirmação e não perde a edição.
+  let confirms = 0;
+  page.on('request', (q) => { if (q.method() === 'POST' && /\/confirm/.test(q.url())) confirms += 1; });
+  await name.fill(uName('ImpTelaEditado'));
+  const back = page.getByRole('button', { name: 'Voltar', exact: true });
+  await back.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Sair da importação?' })).toBeVisible();
+  await expect(dialog).toContainText('1 pessoa já foi gravada');
+  await expect(dialog.getByRole('button', { name: 'Continuar importação' })).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  expect(confirms, 'Ctrl+Enter no modal não grava o registro').toBe(0);
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Continuar importação' }).click();
+  await expect(dialog).toHaveCount(0);
+  await back.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(back).toBeFocused();
+  await expect(name).toHaveValue(uName('ImpTelaEditado'));
+  await confirm.click();
+  await expect(summary).toHaveText('2 pessoas importadas, pendentes de conferência.');
+  await expect(summary).toBeFocused();
+  await expect(page.getByText('1 pessoa pulada: linha 3.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Voltar às Pessoas' }).click();
+  await start();
+  await onRecord(1);
+  await back.click();
+  await expect(dialog).toContainText('Nenhuma pessoa foi gravada');
+  await dialog.getByRole('button', { name: 'Sair da importação' }).click();
+  await expect(page.getByRole('button', { name: 'Nova pessoa' })).toBeVisible();
+  // O 400 é o CPF inválido digitado de propósito.
+  await expectClean(w);
+});
+
+test('27. lista e avisos: aniversários recolhidos, busca livre e aviso sem cobrir Salvar', async ({ page, request }) => {
+  const now = new Date();
+  const md = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  for (let i = 0; i < 5; i++) {
+    const res = await request.post('/api/persons', { data: { ...seedPayload(uName(`Aniv${i}`), nextCpfDigits(), [cellPayload], [addrPayload(`27${i}`)]), birthDate: `1992-${md}` } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/');
+  const section = page.locator('.birthdays');
+  const items = section.getByRole('listitem');
+  await expect(items).toHaveCount(3);
+  const total = Number((await section.getByRole('heading').textContent())!.match(/\((\d+)\)/)![1]);
+  expect(total).toBeGreaterThanOrEqual(5);
+  const more = section.getByRole('button', { name: `Ver todos (${total})` });
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.click();
+  await expect(items).toHaveCount(total);
+  await section.getByRole('button', { name: 'Ver menos' }).click();
+  await expect(items).toHaveCount(3);
+  expect(await items.first().evaluate((e) => getComputedStyle(e.parentElement!).listStyleType)).toBe('none');
+  await page.getByLabel(/^Busca/).fill(uName('Aniv0'));
+  await expect(section).toHaveCount(0);
+  await page.getByLabel(/^Busca/).fill('');
+  await expect(section).toBeVisible();
+
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await openEditByName(page, uName('Aniv1'));
+    await page.locator('.contact-row').first().getByRole('button', { name: 'Remover' }).click();
+    const toast = page.locator('.ef-aviso').filter({ hasText: 'Contato removido.' });
+    await expect(toast).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const save = page.getByRole('button', { name: /^Salvar pessoa/ });
+    await expect.poll(() => save.evaluate((e) => {
+      const b = e.getBoundingClientRect();
+      const t = [...document.querySelectorAll('.ef-aviso')].map((a) => a.getBoundingClientRect());
+      return b.bottom <= innerHeight && t.length > 0 && t.every((a) => a.top >= b.bottom || a.bottom <= b.top || a.left >= b.right || a.right <= b.left);
+    }), { message: `aviso cobre Salvar em ${size.width}px` }).toBe(true);
+    await page.getByRole('button', { name: 'Desfazer' }).click();
+  }
+});
+
+test('28. anexo e fusão (tela): modal avisa que é definitivo e vermelho sólido só no modal', async ({ page, request }) => {
+  const file = `nota28${'x'.repeat(110)}.txt`;
+  const name = uName('AnexoModal');
+  const a = await seedPerson(request, name, nextCpfDigits(), [cellPayload], [addrPayload('2801')]);
+  const other = await seedPerson(request, uName('FusaoModal'), nextCpfDigits(), [cellPayload], [addrPayload('2802')]);
+  const up = await request.post(`/api/persons/${a.id}/attachments`, { data: { fileName: file, contentType: 'text/plain', dataBase64: Buffer.from('x').toString('base64') } });
+  expect(up.ok(), await up.text()).toBeTruthy();
+  let puts = 0;
+  page.on('request', (q) => { if (q.method() === 'PUT') puts += 1; });
+  await page.goto('/');
+  await openEditByName(page, name);
+  const remove = page.getByRole('button', { name: `Remover ${file}` });
+  await expect(remove).toHaveClass(/btn--danger-ghost/);
+  await expect(page.getByRole('button', { name: 'Fundir pessoas' })).toHaveClass(/btn--danger-outline/);
+  const dialog = page.getByRole('dialog');
+  await remove.click();
+  await expect(dialog.getByRole('heading', { name: 'Apagar anexo?' })).toBeVisible();
+  await expect(dialog).toContainText(file);
+  await expect(dialog).toContainText('em definitivo');
+  expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth), 'nome longo não vaza do modal').toBe(0);
+  await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  expect(puts, 'Ctrl+Enter com o modal aberto não salva a pessoa').toBe(0);
+  if (await dialog.isVisible()) await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+
+  await page.route('**/api/attachments/*', (route) => route.fulfill({ status: 500, json: { message: 'Falha simulada.' } }), { times: 1 });
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Apagar anexo' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Falha simulada.');
+  await dialog.getByRole('button', { name: 'Apagar anexo' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.attachment-item')).toHaveCount(0);
+
+  await page.getByLabel('Pessoa duplicada').fill(uName('FusaoModal'));
+  await page.locator('.link-picker-results button').first().click();
+  await page.getByRole('button', { name: 'Fundir pessoas' }).click();
+  await expect(dialog).toContainText('A fusão não pode ser desfeita');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  expect(other.id).toBeTruthy();
+});
+
+/* ================= Front (critique 2026-12-19), onda 2 ================= */
+
+async function startImport(page: Page, rows: Array<{ name: string; cpf: string }>): Promise<void> {
+  const csv = (name: string, head: string, lines: string[]) => ({ name, mimeType: 'text/csv', buffer: Buffer.from([head, ...lines, ''].join('\n'), 'utf8') });
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  await page.getByLabel(/Arquivo de pessoas/).setInputFiles(csv('pessoas.csv', 'nome,cpf,data_nascimento,informacoes_adicionais', rows.map((r) => `${r.name},${r.cpf},1990-05-20,`)));
+  await page.getByLabel(/Arquivo de contatos/).setInputFiles(csv('contatos.csv', 'cpf,tipo,valor', rows.map((r) => `${r.cpf},celular,(11) 98765-4321`)));
+  await page.getByLabel(/Arquivo de endereços/).setInputFiles(csv('enderecos.csv', 'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf', rows.map((r) => `${r.cpf},01310100,10,,Avenida Paulista,Bela Vista,São Paulo,SP`)));
+}
+const sideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+test('29. importação (ficha): obrigatórios, erro no campo, CPF formatado e sem rolagem lateral', async ({ page, request }) => {
+  const w = watch(page);
+  const dup = nextCpfDigits();
+  await seedPerson(request, uName('DonoDoCpf'), dup, [cellPayload], [addrPayload('2901')]);
+  const rows = [{ name: uName('ImpFicha'), cpf: nextCpfDigits() }, { name: uName('ImpRepetido'), cpf: dup }];
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  await startImport(page, rows);
+  expect(await sideScroll(page), 'seleção dos arquivos em 320px').toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await expect(page.locator('.import-summary')).toHaveText('Registro 1 de 2');
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await sideScroll(page), `página em ${width}px`).toBeLessThanOrEqual(0);
+    for (const grid of await page.locator('.import-grid').all())
+      expect(await grid.evaluate((e) => e.scrollWidth - e.clientWidth), `tabela em ${width}px`).toBeLessThanOrEqual(0);
+    const b = (await page.getByRole('button', { name: 'Buscar CEP do endereço 1' }).boundingBox())!;
+    expect(b.x >= 0 && b.x + b.width <= width, `Buscar CEP visível em ${width}px`).toBe(true);
+  }
+  const name = page.getByLabel('Nome *', { exact: true });
+  const cpf = page.getByLabel('CPF *', { exact: true });
+  await expect(page.getByLabel('Data de nascimento *', { exact: true })).toBeVisible();
+  await expect(cpf).toHaveValue(formatCpf(rows[0].cpf));
+
+  const confirms: any[] = [];
+  page.on('request', (q) => { if (q.method() === 'POST' && /\/confirm$/.test(q.url())) confirms.push(q.postDataJSON()); });
+  const confirm = page.getByRole('button', { name: /^Confirmar e próximo/ });
+  const contact = page.getByLabel('Valor do contato 1');
+  await name.fill('');
+  await contact.fill('');
+  await page.getByLabel('Número do endereço 1').fill('');
+  await confirm.click();
+  await expect(page.getByRole('alert')).toBeFocused();
+  expect(confirms.length, 'campo inválido não vai ao servidor').toBe(0);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  const described = await name.getAttribute('aria-describedby');
+  await expect(page.locator(`[id="${described}"]`)).not.toBeEmpty();
+  const number = page.getByLabel('Número do endereço 1');
+  for (const field of [contact, number]) {
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator(`[id="${await field.getAttribute('aria-describedby')}"]`)).not.toBeEmpty();
+  }
+  await expect(cpf).not.toHaveAttribute('aria-invalid', 'true');
+  await name.fill(rows[0].name);
+  await expect(page.getByRole('alert'), 'o resumo não pode listar erro já corrigido').toHaveCount(0);
+  await expect(contact).toHaveAttribute('aria-invalid', 'true');
+  await contact.fill('(11) 98765-4321');
+  await number.fill('10');
+  await confirm.click();
+  await expect(page.locator('.import-summary')).toHaveText('Registro 2 de 2');
+  expect(confirms[0].person.cpf.replace(/\D/g, '')).toBe(rows[0].cpf);
+
+  await confirm.click();
+  await expect(page.getByRole('alert')).toContainText('CPF já cadastrado');
+  await expect(page.getByRole('alert')).toContainText('pule este registro');
+  await expect(cpf).toHaveAttribute('aria-invalid', 'true');
+  await expectClean(w);
+});
+
+test('30. auditoria (tela): foco depois de restaurar, sem códigos internos, botões alinhados e títulos em ordem', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('AudTela');
+  const a = await seedPerson(request, name, nextCpfDigits(), [cellPayload, { type: 'Email', value: `aud${RUN}@exemplo.com`, digitsValue: null }], [addrPayload('3001')]);
+  const b = await seedPerson(request, uName('AudTela Nome Bem Mais Comprido Para Variar a Largura da Linha'), nextCpfDigits(), [cellPayload], [addrPayload('3002')]);
+  const d = await getPersonApi(request, a.id);
+  const put = await request.put(`/api/persons/${a.id}`, { data: { name: d.name, cpf: d.cpf, birthDate: d.birthDate, additionalInfo: d.additionalInfo, contacts: d.contacts.filter((c: any) => c.type !== 'Email'), addresses: d.addresses, links: [] } });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  expect((await request.delete(`/api/persons/${b.id}`)).ok()).toBeTruthy();
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  const panel = page.locator('.audit-panel');
+  await expect(panel.getByRole('heading', { level: 2, name: 'Auditoria' })).toBeAttached();
+  for (const p of (await panel.locator('.audit-help').allTextContents())) expect(p.length, p).toBeLessThanOrEqual(260);
+
+  const person = panel.getByRole('button', { name: new RegExp(name) }).first();
+  await person.click();
+  await expect(panel.locator('.audit-record__label').first()).toBeVisible();
+  for (const t of await panel.locator('.audit-record__label, .accordion__title').allTextContents()) expect(t).not.toMatch(/#\s*\d/);
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rights = await panel.locator('#audit-restore-items-panel .restore-row, #audit-restore-total-panel .restore-row').evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().right - e.querySelector('button')!.getBoundingClientRect().right)));
+    expect(rights.length).toBeGreaterThan(1);
+    expect(new Set(rights).size, `botões alinhados em ${width}px: ${rights}`).toBe(1);
+    expect(await sideScroll(page)).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const item = panel.locator('.restore-row').filter({ hasText: `aud${RUN}@exemplo.com` });
+  const restoreItem = item.getByRole('button', { name: 'Restaurar item' });
+  await page.route('**/api/restores/items/**', (route) => route.fulfill({ status: 500, json: { message: 'Falha simulada.' } }), { times: 1 });
+  await restoreItem.press('Enter');
+  await expect(page.getByText('Falha simulada.')).toBeVisible();
+  await expect(restoreItem).toBeFocused();
+  await restoreItem.press('Enter');
+  await expect(item).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Restaurar individual/ })).toBeFocused();
+  const total = panel.locator('.restore-row').filter({ hasText: b.name ?? 'Nome Bem Mais Comprido' });
+  await total.getByRole('button', { name: 'Restaurar', exact: true }).press('Enter');
+  await expect(total).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Restaurar total/ })).toBeFocused();
+  await expectClean(w);
+});
+
+test('31. ficha (tela): foco ao remover e desfazer, Ctrl+Enter segue valendo e erro de CPF diz de quem é', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('FocoFicha');
+  const a = await seedPerson(request, name, nextCpfDigits(), [cellPayload, { type: 'Email', value: `foco${RUN}@exemplo.com`, digitsValue: null }], [addrPayload('3101'), addrPayload('3102')]);
+  const owner = uName('DonoFicha');
+  const taken = nextCpfDigits();
+  await seedPerson(request, owner, taken, [cellPayload], [addrPayload('3103')]);
+  await page.goto('/');
+  await openEditByName(page, name);
+  await page.locator('.contact-row').nth(1).getByRole('button', { name: 'Remover' }).press('Enter');
+  await expect(page.locator('.contact-row')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Adicionar contato' })).toBeFocused();
+  await page.getByRole('button', { name: 'Desfazer' }).press('Enter');
+  await expect(page.locator('.contact-row')).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.contact-row')].findIndex((r) => r.contains(document.activeElement)))).toBe(1);
+  await expect(page.locator('.ef-aviso')).toHaveCount(0);
+  // Com uma linha nova em aberto, "Adicionar contato" fica desabilitado: o foco vai para ela.
+  await page.getByRole('button', { name: 'Adicionar contato' }).click();
+  await page.locator('.contact-row').nth(1).getByRole('button', { name: 'Remover' }).press('Enter');
+  await expect(page.locator('.contact-row')).toHaveCount(2);
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.contact-row')].findIndex((r) => r.contains(document.activeElement)))).toBe(1);
+  await page.locator('.contact-row').nth(1).getByRole('button', { name: 'Remover' }).press('Enter');
+  await page.getByRole('button', { name: 'Desfazer' }).press('Enter');
+  await expect(page.locator('.contact-row')).toHaveCount(2);
+  await expect(page.locator('.ef-aviso')).toHaveCount(0);
+  await page.locator('.address-row').nth(1).getByRole('button', { name: 'Remover' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Adicionar endereço' })).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  expect((await getPersonApi(request, a.id)).addresses).toHaveLength(1);
+
+  await openEditByName(page, name);
+  await cpfInput(page).fill(formatCpf(taken));
+  await page.getByRole('button', { name: /^Salvar pessoa/ }).click();
+  const summaryLink = page.locator('.form-errors a').first();
+  await expect(summaryLink).toBeVisible();
+  expect((await summaryLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.field__error').filter({ hasText: `CPF já cadastrado para ${owner}` })).toBeVisible();
+  await expectClean(w);
+});
+
+test('32. servidor: hora local na importação e CPF repetido diz de quem é', async ({ page, request }) => {
+  const ativo = uName('CpfAtivo');
+  const cpfAtivo = nextCpfDigits();
+  await seedPerson(request, ativo, cpfAtivo, [cellPayload], [addrPayload('3201')]);
+  const excluida = uName('CpfExcluida');
+  const cpfExcluida = nextCpfDigits();
+  const e = await seedPerson(request, excluida, cpfExcluida, [cellPayload], [addrPayload('3202')]);
+  expect((await request.delete(`/api/persons/${e.id}`)).ok()).toBeTruthy();
+  const post = async (cpf: string) => {
+    const res = await request.post('/api/persons', { data: seedPayload(uName('CpfNovo'), cpf, [cellPayload], [addrPayload('3203')]) });
+    expect(res.status()).toBe(409);
+    return (await res.json()).message;
+  };
+  expect(await post(cpfAtivo)).toBe(`CPF já cadastrado para ${ativo}.`);
+  expect(await post(cpfExcluida)).toBe(`CPF já cadastrado para ${excluida}, que está excluída. Para usar este CPF, restaure a pessoa na Auditoria.`);
+
+  const name = uName('ImpHora');
+  await page.goto('/');
+  await startImport(page, [{ name, cpf: nextCpfDigits() }]);
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await page.getByRole('button', { name: /^Confirmar e próximo/ }).click();
+  await expect(page.locator('.import-summary')).toHaveText(/1 pessoa importada/);
+  const reply = page.waitForResponse((r) => /pending/.test(r.url()) && r.request().method() === 'GET');
+  await page.reload();
+  const body = await (await reply).json();
+  const item = (body.items ?? body).find((p: any) => p.name === name);
+  const diff = Math.abs(Date.now() - new Date(String(item.importedAt).replace(' ', 'T')).getTime());
+  expect(diff, `importedAt ${item.importedAt} na hora local`).toBeLessThan(120_000);
+});
+
+/* ================= Front (critique 2026-12-19), onda 3 ================= */
+
+test('33. conferência: possível duplicata abre a fusão com a pessoa já escolhida', async ({ page, request }) => {
+  const w = watch(page);
+  await seedPerson(request, uName('DupBase'), nextCpfDigits(), [cellPayload], [addrPayload('3301')]);
+  const name = uName('DupImportada');
+  await page.goto('/');
+  await startImport(page, [{ name, cpf: nextCpfDigits() }]);
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await page.getByRole('button', { name: /^Confirmar e próximo/ }).click();
+  await page.getByRole('button', { name: 'Ir para a Conferência' }).click();
+  const pending = await (await request.get('/api/import/pending')).json();
+  const dup = pending.find((p: any) => p.name === name).duplicateOf;
+  expect(dup).toMatchObject({ id: expect.any(Number), name: expect.any(String), cpf: expect.any(String) });
+  const row = page.locator('.conference-row').filter({ has: page.getByRole('checkbox', { name: `Selecionar ${name}`, exact: true }) });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await sideScroll(page), `conferência em ${width}px`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await row.getByRole('button', { name: `Fundir ${name} com ${dup.name}`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
+  await expect(nomeInput(page)).toHaveValue(name);
+  const merge = page.locator('section.merge');
+  await expect(merge.locator('.field__read-only')).toContainText(dup.name);
+  await expect(merge.getByRole('heading')).toBeInViewport();
+  await expect.poll(() => merge.evaluate((e) => e.contains(document.activeElement))).toBe(true);
+  await page.waitForTimeout(200);
+  expect(await merge.evaluate((e) => e.contains(document.activeElement)), 'o foco inicial no Nome não pode tomar o lugar').toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(merge.getByRole('button', { name: 'Fundir pessoas' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Conferência de importação' })).toBeVisible();
+
+  // Pelo caminho comum, a ficha abre sem ninguém escolhido e com o foco no Nome.
+  await row.getByRole('button', { name: 'Abrir ficha' }).click();
+  await expect(nomeInput(page)).toBeFocused();
+  await expect(page.locator('#person-merge-search')).toBeVisible();
+  await expectClean(w);
+});
+
+test('34. acabamento: trilho contínuo, CPF numa linha, fechar aviso com 44px e chip "Salvo"', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('Acabamento');
+  const cpfs: string[] = [];
+  for (const n of [name, uName('AcabamentoB'), uName('AcabamentoC')]) {
+    cpfs.push(nextCpfDigits());
+    await seedPerson(request, n, cpfs[cpfs.length - 1], [cellPayload], [addrPayload('3401')]);
+  }
+  await page.goto('/');
+  await searchInput(page).fill(name.toLowerCase());
+  await expect(page.locator('.people-table tbody tr')).toHaveCount(3);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const segs = await page.locator('.people-table tbody .station-cell').evaluateAll((els) => els.map((e) => {
+      const cs = getComputedStyle(e, '::before');
+      const top = e.getBoundingClientRect().top + parseFloat(cs.top);
+      const node = e.querySelector('.station-node')!.getBoundingClientRect();
+      return { top, bottom: top + parseFloat(cs.height), nodeTop: node.top, nodeBottom: node.bottom };
+    }));
+    for (let i = 0; i < segs.length - 1; i += 1) expect(segs[i + 1].top - segs[i].bottom, `trilho entre ${i + 1} e ${i + 2} em ${width}px`).toBeLessThanOrEqual(1);
+    expect(segs[0].top, `início em ${width}px`).toBeGreaterThanOrEqual(segs[0].nodeTop - 1);
+    expect(segs[2].bottom, `fim em ${width}px`).toBeLessThanOrEqual(segs[2].nodeBottom + 1);
+    expect(await sideScroll(page)).toBeLessThanOrEqual(0);
+  }
+  const row = rowByName(page, name);
+  const lines = await row.getByRole('cell', { name: formatCpf(cpfs[0]), exact: true }).evaluate((e) => {
+    const range = document.createRange(); range.selectNodeContents(e);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(lines, 'CPF numa linha só').toBe(1);
+  const edit = (await row.getByRole('button', { name: 'Editar', exact: true }).boundingBox())!;
+  const del = (await row.getByRole('button', { name: 'Excluir' }).boundingBox())!;
+  expect(Math.abs(edit.y - del.y), 'Editar e Excluir lado a lado').toBeLessThanOrEqual(1);
+
+  await row.getByRole('button', { name: 'Editar', exact: true }).click();
+  const chip = page.locator('.contact-row .row-chip').first();
+  await expect(chip).toHaveText('Salvo');
+  await expect(page.locator('.address-row .row-chip').first()).toHaveText('Salvo');
+  await contactRow(page).getByRole('button', { name: 'Editar' }).click();
+  await expect(chip).toHaveText('Falta confirmar');
+  await contactRow(page).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(chip).toHaveText('Confirmado nesta tela');
+  await contactRow(page).getByRole('button', { name: 'Remover' }).click();
+  const close = page.getByRole('button', { name: 'Fechar aviso' });
+  await expect(close).toBeVisible();
+  const size = await close.evaluate((e) => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight]);
+  expect(Math.min(...size), `fechar ${size}`).toBeGreaterThanOrEqual(44);
+  await expectClean(w);
+});
+
+/* ================= Importação (critique 2, 2026-12-19) ================= */
+
+const csvFile = (name: string, lines: string[]) => ({ name, mimeType: 'text/csv', buffer: Buffer.from([...lines, ''].join('\n'), 'utf8') });
+
+test('35. importação: a data do arquivo aparece no campo e data ilegível não é gravada calada', async ({ page, request }) => {
+  const w = watch(page);
+  const [br, ruim, branco] = [0, 1, 2].map(() => nextCpfDigits());
+  const nomes = [uName('DataBr'), uName('DataRuim'), uName('DataBranca')];
+  await page.goto('/');
+  await startImport(page, [{ name: 'x', cpf: br }]);
+  await page.getByLabel(/Arquivo de pessoas/).setInputFiles(csvFile('pessoas.csv', [
+    'nome,cpf,data_nascimento,informacoes_adicionais',
+    `${nomes[0]},${br},04/03/1982,`, `${nomes[1]},${ruim},31/02/1982,`, `${nomes[2]},${branco},,`,
+  ]));
+  await page.getByLabel(/Arquivo de contatos/).setInputFiles(csvFile('contatos.csv', ['cpf,tipo,valor', ...[br, ruim, branco].map((c) => `${c},celular,(11) 98765-4321`)]));
+  await page.getByLabel(/Arquivo de endereços/).setInputFiles(csvFile('enderecos.csv', [
+    'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf', ...[br, ruim, branco].map((c) => `${c},01310100,10,,Avenida Paulista,Bela Vista,São Paulo,SP`),
+  ]));
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  const birth = page.locator('#imp-birth');
+  const confirm = page.getByRole('button', { name: /^Confirmar e próximo/ });
+  const summary = page.locator('.import-summary');
+
+  await expect(birth).toHaveValue('1982-03-04');
+  await expect(birth).not.toHaveAttribute('aria-invalid', 'true');
+  await confirm.click();
+  await expect(summary).toHaveText('Registro 2 de 3');
+
+  const msg = 'A data do arquivo ("31/02/1982") não é válida. Informe a data correta.';
+  await expect(birth).toHaveValue('');
+  await expect(birth).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#imp-birth-error')).toHaveText(msg);
+  await expect(page.locator('.import-wizard .inline-error')).toHaveCount(0);
+  await confirm.click();
+  await expect(page.getByRole('alert')).toContainText(msg);
+  await expect(page.locator('#imp-birth-error')).toHaveText(msg);
+  await expect(summary).toHaveText('Registro 2 de 3');
+  await birth.fill('1982-02-28');
+  await expect(page.locator('#imp-birth-error')).toHaveCount(0);
+  await confirm.click();
+  await expect(summary).toHaveText('Registro 3 de 3');
+
+  await expect(birth).toHaveValue('');
+  await expect(birth).not.toHaveAttribute('aria-invalid', 'true');
+  await confirm.click();
+  await expect(page.locator('#imp-birth-error')).toHaveText('Informe a data de nascimento.');
+
+  const saved = async (cpf: string) => (await (await request.get(`/api/persons?search=${cpf}`)).json()).items[0].birthDate;
+  expect(await saved(br)).toBe('1982-03-04');
+  expect(await saved(ruim)).toBe('1982-02-28');
+  await expectClean(w);
+});
+
+test('36. importação: arquivo trocado é recusado com as colunas que faltam', async ({ page, request }) => {
+  const cpf = nextCpfDigits();
+  const pessoas = csvFile('pessoas.csv', ['nome,cpf,data_nascimento', `${uName('Colunas')},${cpf},1990-05-20`]);
+  const contatos = csvFile('contatos.csv', ['cpf,tipo,valor', `${cpf},celular,(11) 98765-4321`]);
+  await page.goto('/');
+  await startImport(page, [{ name: 'x', cpf }]);
+  await page.getByLabel(/Arquivo de pessoas/).setInputFiles(contatos);
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await expect(page.getByRole('alert')).toHaveText('O arquivo de pessoas não tem as colunas esperadas. Faltam: nome, data_nascimento. Confira se não trocou os arquivos.');
+  await page.getByLabel(/Arquivo de pessoas/).setInputFiles(pessoas);
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await expect(page.locator('.import-summary')).toHaveText('Registro 1 de 1');
+
+  const { sessionId } = await (await request.post('/api/import/sessions')).json();
+  const put = async (kind: string, body: string) => {
+    const res = await request.put(`/api/import/sessions/${sessionId}/files/${kind}`, { headers: { 'Content-Type': 'text/csv' }, data: Buffer.from(body, 'utf8') });
+    return { status: res.status(), message: res.status() === 204 ? '' : (await res.json()).message };
+  };
+  expect((await put('pessoas', `\uFEFF"CPF"; Data_Nascimento ;extra;Nome\n${cpf};1990-05-20;z;${uName('Ordem')}\n`)).status, 'BOM, ponto e vírgula, outra ordem e coluna a mais').toBe(204);
+  expect(await put('contatos', `cpf,tipo\n${cpf},celular\n`)).toEqual({ status: 400, message: 'O arquivo de contatos não tem as colunas esperadas. Falta: valor. Confira se não trocou os arquivos.' });
+  expect(await put('enderecos', '')).toEqual({ status: 400, message: 'O arquivo de endereços não tem as colunas esperadas. Faltam: cpf, cep. Confira se não trocou os arquivos.' });
+  expect((await put('pessoas', 'cpf,tipo,valor\n1,2,3\n')).status).toBe(400);
+  const next = await (await request.get(`/api/import/sessions/${sessionId}/next`)).json();
+  expect(next.record.person.nome, 'o arquivo certo, enviado antes, continua valendo').toBe(uName('Ordem'));
 });
