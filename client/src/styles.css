@@ -510,6 +510,7 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .contact-row.link-row > .link-field--obs { grid-area: obs; }
 .link-picker-results { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .link-picker-results .btn { text-align: left; }
+.merge .row-actions { margin-top: 10px; }
 @media (max-width: 900px) {
   .contact-row.link-row {
     grid-template-columns: minmax(0, 1fr) 200px;
@@ -865,6 +866,8 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .import-warnings-list { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-ink); }
 .import-errors-list ul, .import-warnings-list ul { margin: 0; padding-left: 18px; }
 .import-errors-list li, .import-warnings-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.import-orphans summary { min-height: 44px; align-content: center; font-weight: 600; cursor: pointer; }
+.import-orphans h3 { margin: 10px 0 4px; font-size: 13.5px; }
 .import-pending-banner { background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning-ink); border-radius: var(--radius-panel); padding: 10px 14px; }
 .import-pending-banner p { margin: 0; }
 .conference-select-all { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 12px; min-height: 44px; }

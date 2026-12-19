@@ -176,6 +176,13 @@ export function confirmImportOne(person: { name: string; cpf: string; birthDate:
   });
 }
 
+export function mergePersons(survivorId: number, loserId: number): Promise<{ message: string; survivorId: number; loserId: number }> {
+  return request<{ message: string; survivorId: number; loserId: number }>('/merge', {
+    method: 'POST',
+    body: JSON.stringify({ survivorId, loserId }),
+  });
+}
+
 export function fetchPendingImport(): Promise<PendingImportPerson[]> {
   return request<PendingImportPerson[]>('/import/pending');
 }
@@ -265,6 +272,10 @@ export interface ImportRecord {
 }
 export type ImportNext = { done: false; record: ImportRecord } | { done: true };
 
+/** Registros cujo CPF não está em pessoas.csv: o total e uma amostra das primeiras linhas. */
+export interface ImportOrphanGroup { total: number; sample: Array<{ lineNumber: number; cpf: string }> }
+export interface ImportOrphans { contacts: ImportOrphanGroup; addresses: ImportOrphanGroup }
+
 export interface ImportConfirmPerson {
   name: string;
   cpf: string;
@@ -299,6 +310,10 @@ export async function uploadImportFile(sessionId: string, kind: ImportKind, file
 
 export function nextImportRecord(sessionId: string): Promise<ImportNext> {
   return request<ImportNext>(`/import/sessions/${idSegment(sessionId)}/next`);
+}
+
+export function fetchImportOrphans(sessionId: string): Promise<ImportOrphans> {
+  return request<ImportOrphans>(`/import/sessions/${idSegment(sessionId)}/orphans`);
 }
 
 export function confirmImportRecord(sessionId: string, lineNumber: number, person: ImportConfirmPerson): Promise<{ personId: number }> {

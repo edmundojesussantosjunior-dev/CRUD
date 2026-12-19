@@ -89,6 +89,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **D1:** Ledger restaurado do commit `045593b`; bloco sobrescrito renumerado como IMP-042 (IDENTIFIED, entrega não verificada).
 - **D3:** completar o código sem commit da onda 2 (decisão do dono, 2026-12-18), em vez de voltar ao commit.
 - **D2:** coordenadora = Claude; subagente executor = Haiku via `Agent` (esforço baixo), timebox de 15 min.
+- **D7 (usuário, 2026-12-19):** desenvolvimento pelo claude-omni e pelo opencode, em terminal; revisão de código pelo Codex; testes de tela pelo Haiku em esforço médio (`Agent`), com o Playwright. Vale no lugar da D2 para esses casos.
 
 ## 4. Etapas (micro-tarefas)
 
@@ -193,3 +194,12 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - REV-S01i (haiku): requisito confirmado na prática; achado médio corrigido (campos que a busca preenche ficam travados enquanto ela roda).
 - Verificado: teste 18 falha com a busca automática reintroduzida e passa com a correção; typecheck 0; suíte 62 passed; banco real intacto.
 - Não verificado: ViaCEP real; a correção não teve segunda revisão.
+
+### 2026-12-19 15:32 — S02 (teste de modelo gratuito como subagente)
+- Início: última sessão conferida no git (6c9a0ed, árvore limpa); nada órfão.
+- Decidido (premissa, pode ser revista pelo usuário): na fusão, os vínculos passam para a pessoa mantida; par repetido ou vínculo entre as duas é excluído com origem Merge; os anexos passam com o arquivo.
+- Delegado ao openrouter/free (opencode, esforço médio), em cópias sem dados pessoais: G1 (IMP-060, servidor) e G2 (IMP-061, tela). Testes de aceitação 22 e 23 escritos pela coordenadora, sem mostrar ao executor.
+- **2026-12-19 16:02 · S02 (continuação):** fusão de pessoas (IMP-060/061, openrouter/free) e importação (IMP-062, 063 e 065, claude-omni) integradas; rota e tela dos órfãos feitas pela coordenadora; suíte 65 passed; SHA do banco real OK. Decisão da coordenadora: na fusão, se as duas pessoas têm vínculo com a mesma terceira, vale o da mantida. Pendente: revisão independente de IMP-061 e IMP-065, IMP-064 (baixa) e commit.
+- **2026-12-19 16:18 · S02 (revisão):** REV-S02a (claude-omni, código) sem achado válido; REV-S02b (Haiku com Playwright) achou o foco perdido na fusão, corrigido; IMP-061 e IMP-065 VERIFIED; suíte 65 passed; SHA do banco real OK. Falta o commit.
+- **2026-12-19 16:59 · S02 (revisão do Codex):** REV-S02c achou 2 defeitos reais em IMP-065 (fila da sessão e CPF vazio); O4 e O5 (claude-omni) falharam sem editar nada, G3 (opencode) resolveu; suíte 65 passed; SHA OK. Falta o commit.
+- **2026-12-19 17:00 · S02:** commit autorizado pelo usuário; `dados-exemplo/` e `scripts/` ficam fora de propósito; sem push.

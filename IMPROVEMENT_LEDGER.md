@@ -2,15 +2,16 @@
 
 ## Resumo (reescrito a cada checkpoint)
 
-- **Atualizado em:** 2026-12-19 15:19
+- **Atualizado em:** 2026-12-19 15:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-060
+- **Próximo ID de finding livre:** IMP-066
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
-| VERIFIED | IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| IDENTIFIED | IMP-064 |
+| VERIFIED | IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -750,7 +751,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01
+- **Sessões que trabalharam nesta execução:** S01, S02
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -761,6 +762,10 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | Sessão | Ferramenta | Tipos de agente | Isolamento (worktree)? | Observações |
 |---|---|---|---|---|
 | S01 | `Agent` (Claude Code) | general-purpose, modelo haiku | não (um executor por arquivo) | esforço baixo, pedido do usuário |
+| S02 | `opencode run --standalone` (bash, segundo plano) | openrouter/openrouter/free, variante `medium` declarada no `opencode.json` da cópia | sim (cópia de `git archive`, sem banco nem `dados-exemplo/`) | pedido do usuário; `nvidia/nvidia/nemotron-3-ultra-550b-a55b` indisponível em 2026-12-19 15:30 ("DEGRADED function") |
+| S02 | `claude-omni -p` no terminal do app (uma instância por subtarefa) | o que o OmniRoute escolher; effort xhigh, "ultracode ultrathink" no prompt | sim (cópia de `git archive`, sem dados pessoais) | pedido do usuário: segunda frente, sem escolher modelo |
+| S02 | `Agent` (instância nova) com Playwright | Haiku, esforço médio | sim | pedido do usuário: Haiku usa o Playwright nos testes de tela |
+| S02 | `codex exec --sandbox read-only --ephemeral` | o padrão do Codex CLI | sim (cópia de `git archive`, sem dados pessoais) | pedido do usuário: revisão de código pelo Codex; desenvolvimento por claude-omni e opencode |
 
 ### Atribuições
 
@@ -803,6 +808,17 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | REV-S01g | Revisão independente IMP-057 + IMP-058 com tela renderizada (só leitura) | Revisor (haiku, esforço baixo) | a93cdc67b2c52c576 | S01 | — (somente leitura) | PARCIAL | 2026-12-18 19:15; timebox 15 min |
 | REV-S01h | Revisão visual do refino com screenshots no sandbox de teste (só leitura) | Revisor (haiku, esforço baixo) | afd68e9288a677cd2 | S01 | — (somente leitura) | PARCIAL | 2026-12-18 19:16; timebox 15 min |
 | REV-S01i | Revisão prática da busca de CEP por clique na importação (commit 218c714) | Revisor (haiku, esforço baixo) | ac0e03889c68f2b0b | S01 | somente leitura; screenshots em `.revisao/` | ENTREGUE | 2026-12-19 15:14; timebox 15 min |
+| G1 | IMP-060: `server/index.ts`, rota `/api/merge` | Executor (opencode, openrouter/openrouter/free, esforço médio) | opencode "G1 fusao servidor" | S02 | cópia isolada no scratchpad | CONCLUÍDA | 2026-12-19 15:32; timebox 15 min |
+| G2 | IMP-061: `client/src/App.tsx`, `client/src/lib/api.ts` | Executor (opencode, openrouter/openrouter/free, esforço médio) | opencode "G2 fusao tela" | S02 | cópia isolada no scratchpad | CONCLUÍDA | 2026-12-19 15:32; timebox 15 min |
+| O1 | IMP-062: `server/import-stream.ts`, campo com quebra de linha | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar.ps1 o1` | S02 | cópia isolada no scratchpad | CONCLUÍDA | 2026-12-19 15:34; timebox 15 min |
+| O2 | IMP-063: índice por CPF em `server/import-stream.ts` | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar.ps1 o2` | S02 | cópia isolada no scratchpad (com a O1) | CONCLUÍDA | 2026-12-19 15:43; timebox 15 min |
+| O3 | IMP-065: `listOrphans` em `server/import-stream.ts` | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar.ps1 o3` | S02 | cópia isolada no scratchpad (com O1 e O2) | CONCLUÍDA | 2026-12-19 15:55; timebox 15 min |
+| REV-S02a | IMP-061 e IMP-065: telas de fusão e de órfãos, e rota | Revisor (claude-omni, ultracode/xhigh) | terminal do usuário, `revisar.ps1 r1` | S02 | cópia isolada, sem permissão de editar o código | CONCLUÍDA | 2026-12-19 16:03; timebox 15 min |
+| REV-S02b | IMP-061 e IMP-065: conferência das duas telas no navegador | Revisor (Haiku, esforço médio) | `Agent` | S02 | servidor de teste na porta 3940, banco vazio, pessoas fictícias | CONCLUÍDA | 2026-12-19 16:05; timebox 15 min |
+| REV-S02c | IMP-060 a IMP-063 e IMP-065: diff completo da S02 | Revisor (Codex CLI) | `codex exec --sandbox read-only --ephemeral` | S02 | cópia isolada, sem dados pessoais | CONCLUÍDA | 2026-12-19 16:19; timebox 15 min |
+| O4 | IMP-065: fila da sessão e CPF vazio na verificação de órfãos | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar4.ps1 o4` | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 16:22; timebox 15 min |
+| O5 | IMP-065: mesma correção da O4, 2ª tentativa | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar4.ps1 o5` | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 16:43; timebox 15 min |
+| G3 | IMP-065: mesma correção da O4/O5 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 16:46; timebox 15 min |
 
 ### Log de iterações
 
@@ -1205,3 +1221,107 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 |---|---|---|---|
 | 2026-12-19 15:14 | → REVIEW_PENDING | coordenadora (S01) | entregue no commit 218c714 antes do registro; revisão REV-S01i atribuída a pedido do usuário |
 | 2026-12-19 15:19 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01i: requisito, falhas, linha certa, 44px, sem rolagem da página e typecheck PASS; achado médio (edição no endereço durante a busca era sobrescrita) corrigido travando logradouro, bairro, cidade e UF enquanto busca; teste 18 ampliado e provado por mutação (com a busca ao sair do campo, falha: esperado 0, recebido 1); smoke 62 passed; SHA OK. A correção foi conferida pela coordenadora, sem segunda revisão. Aceitos (baixa): Voltar liberado durante a busca, sem erro; grade em 320/375 px rola sem indicação visual |
+
+#### IMP-060 - Fusão de pessoas não leva vínculos nem anexos
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `server/index.ts`, rota `POST /api/merge`
+- **Autor:** coordenadora (S02); tarefa evolutiva pedida pelo usuário para testar modelo gratuito
+- **Problema:** vínculos ficam apontando para a pessoa excluída e os anexos ficam inacessíveis.
+- **Critérios de aceitação:** teste 22 (vínculos, espelhos, par duplicado, anexo com arquivo, auditoria, restauração); typecheck, build e suíte verdes.
+- **Executor:** openrouter/free via opencode, esforço médio (G1, S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:32 | → IN_PROGRESS | coordenadora (S02) | pedido do usuário; delegado ao modelo gratuito |
+| 2026-12-19 15:45 | IN_PROGRESS (sem mudança) | coordenadora (S02) | G1 (openrouter/free, médio) entregue em 13 min; só `server/index.ts`; diff lido e conforme o contrato; ainda não integrado nem testado no projeto |
+| 2026-12-19 15:47 | IN_PROGRESS (sem mudança) | coordenadora (S02) | G1 integrada sem ajuste; typecheck 0, build 0, testes 17, 20, 21, 21a e 22 passaram; suíte completa em execução |
+| 2026-12-19 15:50 | IN_PROGRESS → VERIFIED | coordenadora (S02), revisora independente do executor | suíte completa 64 passed com G1, G2 e O1; typecheck 0; build 0; SHA do banco real OK |
+| 2026-12-19 16:22 | VERIFIED (sem mudança) | coordenadora (S02) | REV-S02c (Codex): colisão de nome de anexo descartada, `StoredName` é UUID v4; sem outro achado em A |
+
+#### IMP-061 - Fusão de pessoas não tem tela
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/App.tsx`, `client/src/lib/api.ts`
+- **Autor:** coordenadora (S02); tarefa evolutiva pedida pelo usuário para testar modelo gratuito
+- **Problema:** o servidor funde, mas nenhuma tela usa; o usuário confirmou que terá tela (2026-12-19).
+- **Critérios de aceitação:** teste 23 (busca, bloqueio com alterações, modal, erro, clique duplo, sucesso); typecheck, build e suíte verdes.
+- **Executor:** openrouter/free via opencode, esforço médio (G2, S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:32 | → IN_PROGRESS | coordenadora (S02) | pedido do usuário; delegado ao modelo gratuito |
+| 2026-12-19 15:47 | IN_PROGRESS (sem mudança) | coordenadora (S02) | G2 (openrouter/free, médio) entregue em 14 min; só os 2 arquivos permitidos; declarou COMPLETADO, mas a chamada ia para `/api/api/merge` (404) e a fusão nunca funcionaria; a coordenadora corrigiu isso, escondeu a busca depois da escolha, descartou resposta atrasada e arrumou a linha de botões (`styles.css`, 1 regra); teste 23 passou e telas conferidas em `.revisao/fusao-*.png`; suíte completa em execução |
+| 2026-12-19 15:50 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | suíte completa 64 passed com G1, G2 e O1; typecheck 0; build 0; SHA do banco real OK; falta segunda revisão porque a coordenadora alterou a entrega |
+| 2026-12-19 16:13 | REVIEW_PENDING (sem mudança) | coordenadora (S02) | REV-S02a (claude-omni, ~10 min): 6 achados, nenhum confirmado por ela; conferidos no código e descartados (o contador da busca compara só a própria sequência; `PUT` grava vínculos novos na linha 958; `PairKey` é direcional e único entre ativos; anexos da seção não dependem dos contatos); falta a REV-S02b no navegador |
+| 2026-12-19 16:18 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | REV-S02b (Haiku, Playwright): fluxo completo PASS; achado real: foco caía em BODY ao escolher e em "Escolher outra", corrigido e coberto no teste 23; suspeita de corte em 390 px não se confirmou (medição e capturas, modal incluído); suíte 65 passed; a correção do foco foi conferida só pela coordenadora |
+
+#### IMP-062 - Importação por CPF não aceita campo com quebra de linha
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `server/import-stream.ts`
+- **Autor:** coordenadora (S02); segunda frente pedida pelo usuário (limitação registrada no `PRODUCT.md`)
+- **Problema:** o leitor trata cada linha física como registro; um campo entre aspas com quebra parte o registro em dois.
+- **Critérios de aceitação:** registro lógico em leitura e regravação, por stream; aspa sem fim não engole o arquivo; arquivo sem quebra dá resultado idêntico ao anterior; typecheck, build e suíte verdes.
+- **Executor:** claude-omni (O1, S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:34 | → IN_PROGRESS | coordenadora (S02) | delegado ao claude-omni no terminal |
+| 2026-12-19 15:43 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O1 entregue em ~8 min; diff só no arquivo permitido; aceite oculto 25/25; 40 mil casos aleatórios contra o parser original sem divergência; integrada no projeto, typecheck 0, build 0; suíte em execução |
+| 2026-12-19 15:47 | IN_PROGRESS (sem mudança) | coordenadora (S02) | suíte com a O1: 62 passed (sem os testes 22/23); SHA do banco real OK |
+| 2026-12-19 15:50 | IN_PROGRESS → VERIFIED | coordenadora (S02), revisora independente do executor | suíte completa 64 passed com G1, G2 e O1; typecheck 0; build 0; SHA do banco real OK |
+
+#### IMP-063 - Importação relê contatos e endereços inteiros a cada CPF
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `server/import-stream.ts`
+- **Autor:** coordenadora (S02); limitação registrada no `PRODUCT.md`
+- **Problema:** `nextPending` varre os dois arquivos do começo ao fim para cada pessoa; o tempo cresce com a base.
+- **Critérios de aceitação:** resultado idêntico ao anterior em 300 casos aleatórios; com 300 mil contatos, menos de 1/5 do tempo a partir da segunda chamada; só posições em memória; typecheck, build e suíte verdes.
+- **Executor:** claude-omni (O2, S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:43 | → IN_PROGRESS | coordenadora (S02) | delegado ao claude-omni no mesmo terminal |
+| 2026-12-19 15:55 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O2 entregue em ~10,5 min; só o arquivo permitido; 300 casos aleatórios idênticos à versão anterior; aceite da O1 25/25; 300 mil contatos: ~535 ms → ~1 ms por pessoa, com ~1,6 s na primeira; custo aceito: ~25 linhas do agrupador de registros duplicadas; integrada, typecheck 0, build 0; suíte em execução |
+| 2026-12-19 15:59 | IN_PROGRESS → VERIFIED | coordenadora (S02), revisora independente do executor | suíte completa 64 passed com a O2; SHA do banco real OK |
+
+#### IMP-064 - Restaurar uma pessoa reativa vínculo com outra que continua excluída
+
+- **Status:** IDENTIFIED
+- **Priority:** LOW
+- **Local:** `server/index.ts`, `POST /api/persons/:id/restore-total`
+- **Autor:** coordenadora (S02), na leitura da G1
+- **Problema:** a restauração total reativa todos os vínculos da cascata sem conferir se a outra pessoa está ativa. Se X e Y são vinculadas, X é excluída e depois Y é excluída ou fundida, restaurar X deixa um vínculo ativo com uma pessoa excluída. Já existia antes da fusão; visto por leitura, não reproduzido.
+- **Critérios de aceitação:** restaurar X não deixa vínculo ativo com pessoa excluída.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:45 | → IDENTIFIED | coordenadora (S02) | leitura do código |
+
+#### IMP-065 - Importação ignora em silêncio contatos e endereços sem pessoa
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `server/import-stream.ts` (nova função `listOrphans`)
+- **Autor:** coordenadora (S02); limitação registrada no `PRODUCT.md`
+- **Problema:** registros cujo CPF não está em `pessoas.csv` são ignorados sem aviso.
+- **Critérios de aceitação:** total e amostra de até 50, com linha física e CPF; leitura por stream; não altera arquivos; typecheck, build e suíte verdes. A rota e a tela ficam para uma tarefa seguinte.
+- **Executor:** claude-omni (O3, S02)
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:55 | → IN_PROGRESS | coordenadora (S02) | delegado ao claude-omni no mesmo terminal |
+| 2026-12-19 15:59 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O3 entregue em ~2,5 min; só o arquivo permitido; aceite oculto passou; integrada. Rota `GET /api/import/sessions/:id/orphans`, aviso na tela e teste 24 feitos pela coordenadora a pedido do usuário; typecheck 0, build 0; telas em `.revisao/orfaos-*.png`; suíte em execução |
+| 2026-12-19 16:02 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | suíte completa 65 passed; SHA do banco real OK; falta revisão independente da rota e da tela, escritas pela coordenadora |
+| 2026-12-19 16:13 | REVIEW_PENDING (sem mudança) | coordenadora (S02) | REV-S02a (claude-omni): nenhum achado procede (50 linhas é o contrato e a tela diz "e mais N"; 404 de sessão inexistente é igual às outras rotas; `updatePeopleCsvIsimported` é do fluxo antigo, fora deste caminho); falta a REV-S02b no navegador |
+| 2026-12-19 16:18 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | REV-S02b (Haiku, Playwright): passos 1 a 3 PASS; em 390 px o aviso aberto rola por dentro e corta o título seguinte, aceito como está (baixa); suíte 65 passed |
+| 2026-12-19 16:22 | VERIFIED → IN_PROGRESS | coordenadora (S02) | REV-S02c (Codex): reaberto por 2 achados confirmados: a verificação segura a fila da sessão (~2 s com 100 mil linhas por arquivo, ~20 s com 1 milhão) e trata CPF vazio como órfão mesmo quando `nextPending` o associa; correção delegada ao claude-omni (O4) |
+| 2026-12-19 16:43 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O4 abortada: passou de 20 min, sem atividade nos últimos 8 e sem nenhuma edição; reatribuída como O5 |
+| 2026-12-19 16:46 | IN_PROGRESS (sem mudança) | coordenadora (S02) | O5 terminou em 2 min 46 s sem editar nada (a saída foi uma chamada de ferramenta escrita como texto); reatribuída ao opencode como G3 |
+| 2026-12-19 16:59 | IN_PROGRESS → VERIFIED | coordenadora (S02) | G3 (opencode, 9 min) integrada com uma simplificação da coordenadora; aceite com rota concorrente: dois "pular" em 514 ms durante verificação de 5,8 s (antes esperavam até o fim), CPF vazio coerente com `nextPending`, nenhuma cópia temporária sobra; suíte 65 passed; SHA do banco real OK. Sem teste permanente na suíte para esses dois casos; sem nova revisão independente |

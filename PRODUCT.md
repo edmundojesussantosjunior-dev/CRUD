@@ -129,7 +129,7 @@ Login/permissões, acesso em rede/internet, modo escuro, instalador/serviço Win
 
 ## V2 — evolução decidida (grill-me, 2026-12-15)
 
-Emenda ao escopo da v1 acima ("exportar/importar, backup automático" saem do fora-de-escopo). Centro da V2: **aprofundar o cadastro de pessoas + vínculos entre pessoas**; sem atendimentos/protocolos, sem multiusuário/permissões (premissa mono-usuário local permanece). Ordem de entrega em **ondas**: **Onda 1** = os três blocos abaixo, nesta ordem — backup → vínculos → importação; **Onda 2** (emenda 2026-12-19): anexos e aniversários entregues; fusão de duplicatas pronta só no servidor, com a tela pendente (veja "Onda 2" abaixo). V2 concluída = onda 1 entregue e provada (testes/restauração real), com suíte verde.
+Emenda ao escopo da v1 acima ("exportar/importar, backup automático" saem do fora-de-escopo). Centro da V2: **aprofundar o cadastro de pessoas + vínculos entre pessoas**; sem atendimentos/protocolos, sem multiusuário/permissões (premissa mono-usuário local permanece). Ordem de entrega em **ondas**: **Onda 1** = os três blocos abaixo, nesta ordem — backup → vínculos → importação; **Onda 2** (emenda 2026-12-19): anexos, aniversários e fusão de duplicatas entregues (veja "Onda 2" abaixo). V2 concluída = onda 1 entregue e provada (testes/restauração real), com suíte verde.
 
 ### Backup (onda 1, primeiro)
 
@@ -159,13 +159,13 @@ Substitui o lote atômico "tudo ou nada", que carregava os arquivos inteiros e e
 - Os CSVs de cada sessão ficam em `importacoes/<sessão>/` e **não são apagados** (decisão do usuário, 2026-12-18). A marca `isimported` é feita nessa cópia, não no arquivo original do usuário.
 - Todo importado nasce **pendente de conferência**. A tela **Conferência de importação** permite abrir a ficha ou marcar como conferidos em lote, com auditoria.
 - Duplicatas prováveis são **sinalizadas na conferência, sem bloquear e sem fundir**; CPF já existente no banco impede a gravação do registro.
-- **Limitações conhecidas:** um registro por linha física (campo com quebra de linha entre aspas não é suportado); o tempo por CPF cresce com o tamanho dos arquivos; contatos e endereços sem pessoa correspondente são ignorados sem aviso; a tela não retoma uma sessão interrompida.
+- **Limitações conhecidas:** campo com quebra de linha entre aspas é aceito até 200 linhas, mas uma aspa aberta por engano pode juntar linhas sem aviso; a primeira pessoa de cada sessão demora mais, porque monta o índice por CPF; contatos e endereços sem pessoa correspondente não são importados, e a tela mostra quantos são e as 50 primeiras linhas de cada arquivo; a tela não retoma uma sessão interrompida.
 
 ### Onda 2 (emenda 2026-12-19)
 
 - **Anexos por pessoa** (entregue): até 2 MB por arquivo, guardados em `anexos/` ao lado do banco. Excluir a pessoa preserva os arquivos; remover um anexo individualmente apaga o arquivo **em definitivo**, com registro na auditoria.
 - **Aniversários próximos** (entregue): na tela Pessoas, os próximos 30 dias, com atalho para a ficha. 29/02 vale 28/02 em ano não bissexto.
-- **Fusão de pessoas** (servidor pronto, **tela pendente**): contatos e endereços passam para a pessoa mantida, sem repetir os iguais; a outra é excluída com origem `Merge`, e o CPF dela continua reservado.
+- **Fusão de pessoas** (na ficha da pessoa que fica, em "Fundir com outra pessoa"): contatos e endereços passam para a pessoa mantida, sem repetir os iguais; vínculos e anexos também passam, e se as duas já tinham vínculo com a mesma pessoa vale o da mantida; dados pessoais e informações adicionais não são copiados; a outra é excluída com origem `Merge`, e o CPF dela continua reservado.
 
 ## Contrato de API (para os executores)
 

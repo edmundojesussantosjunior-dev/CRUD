@@ -2091,3 +2091,222 @@ test('21. fusão base (servidor): endpoint /api/merge com dedup de contatos/ende
 
   console.log('MT-09 done');
 });
+
+/* IMP-060: a fusão leva vínculos (sem duplicar par) e anexos (registro + arquivo). */
+test('22. fusão (servidor): vínculos e anexos passam para a pessoa mantida', async ({ request }) => {
+  const mk = (tag: string, n: string) => seedPerson(request, uName(tag), nextCpfDigits(), [cellPayload], [addrPayload(n)]);
+  const a = await mk('FusVincA', '2201');
+  const b = await mk('FusVincB', '2202');
+  const x = await mk('FusVincX', '2203');
+  const y = await mk('FusVincY', '2204');
+  const setLinks = async (p: any, links: any[]) => {
+    const d = await getPersonApi(request, p.id);
+    const res = await request.put(`/api/persons/${p.id}`, { data: {
+      name: d.name, cpf: d.cpf, birthDate: d.birthDate, additionalInfo: d.additionalInfo, contacts: d.contacts, addresses: d.addresses, links,
+    } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  await setLinks(a, [{ otherPersonId: x.id, type: 'spouse', observation: 'de A' }]);
+  await setLinks(b, [
+    { otherPersonId: a.id, type: 'parent', observation: '' },
+    { otherPersonId: x.id, type: 'parent', observation: 'de B' },
+    { otherPersonId: y.id, type: 'parent', observation: 'so de B' },
+  ]);
+  const up = await request.post(`/api/persons/${b.id}/attachments`, {
+    data: { fileName: 'fusao.txt', contentType: 'text/plain', dataBase64: Buffer.from('conteudo da fusao').toString('base64') },
+  });
+  expect(up.status()).toBe(201);
+  const att = await up.json();
+
+  const merged = await request.post('/api/merge', { data: { survivorId: a.id, loserId: b.id } });
+  expect(merged.status(), await merged.text()).toBe(201);
+
+  const links = (await getPersonApi(request, a.id)).links;
+  expect(links.map((l: any) => [l.otherPersonId, l.type, l.observation]).sort()).toEqual(
+    [[x.id, 'spouse', 'de A'], [y.id, 'parent', 'so de B']].sort());
+  const ofX = (await getPersonApi(request, x.id)).links;
+  expect(ofX).toHaveLength(1);
+  expect(ofX[0]).toMatchObject({ otherPersonId: a.id, type: 'spouse' });
+  const ofY = (await getPersonApi(request, y.id)).links;
+  expect(ofY).toHaveLength(1);
+  expect(ofY[0]).toMatchObject({ otherPersonId: a.id, type: 'child', observation: 'so de B' });
+  // PairKey recalculada: novo vínculo A–Y é recusado como duplicado.
+  const d = await getPersonApi(request, a.id);
+  const dup = await request.put(`/api/persons/${a.id}`, { data: {
+    name: d.name, cpf: d.cpf, birthDate: d.birthDate, additionalInfo: d.additionalInfo, contacts: d.contacts, addresses: d.addresses,
+    links: [...d.links, { otherPersonId: y.id, type: 'spouse', observation: '' }],
+  } });
+  expect(dup.status()).toBe(400);
+
+  const list = await (await request.get(`/api/persons/${a.id}/attachments`)).json();
+  expect(list.items.map((i: any) => i.id)).toEqual([att.id]);
+  const dl = await request.get(`/api/attachments/${att.id}/download`);
+  expect(dl.ok(), `download -> ${dl.status()}`).toBeTruthy();
+  expect(await dl.text()).toBe('conteudo da fusao');
+
+  const audit = await (await request.get('/api/audit')).json();
+  const ofB = audit.filter((r: any) => r.personId === b.id);
+  expect(ofB.filter((r: any) => r.tableName === 'PersonLinks' && r.operation === 'Delete' && r.origin === 'Merge')).toHaveLength(2);
+  expect(ofB.some((r: any) => r.tableName === 'PersonLinks' && r.operation === 'Update' && r.fieldName === 'Pessoa')).toBe(true);
+  expect(ofB.some((r: any) => r.tableName === 'PersonAttachments' && r.operation === 'Update' && r.fieldName === 'Pessoa')).toBe(true);
+  // A excluída continua restaurável, sem quebrar os vínculos atuais.
+  expect((await request.post(`/api/persons/${b.id}/restore-total`)).ok()).toBeTruthy();
+  expect((await getPersonApi(request, a.id)).links).toHaveLength(2);
+});
+
+/* IMP-061: tela de fusão na ficha. */
+test('23. fusão (tela): busca, bloqueio com alterações, modal, erro, clique duplo e sucesso', async ({ page, request }) => {
+  const w = watch(page);
+  const nameA = uName('FusTelaManter');
+  const nameB = uName('FusTelaExcluir');
+  const cpfB = nextCpfDigits();
+  const a = await seedPerson(request, nameA, nextCpfDigits(), [cellPayload], [addrPayload('2301')]);
+  const b = await seedPerson(request, nameB, cpfB, [{ type: 'Email', value: 'fusao23@exemplo.com' }], [addrPayload('2302')]);
+  let puts = 0;
+  let merges = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PUT') puts += 1;
+    if (r.url().endsWith('/api/merge')) merges += 1;
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Cadastro de Pessoas' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nova pessoa' }).click();
+  await expect(page.getByRole('heading', { name: 'Fundir com outra pessoa' })).toHaveCount(0);
+  await page.goto('/');
+  await searchInput(page).fill('FusTelaManter');
+  await rowByName(page, nameA).getByRole('button', { name: 'Editar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Fundir com outra pessoa' })).toBeVisible();
+
+  const merge = page.getByRole('button', { name: 'Fundir pessoas', exact: true });
+  const search = page.getByLabel('Pessoa duplicada');
+  await expect(merge).toBeDisabled();
+  await expect(search).not.toBeFocused();
+  await search.fill('FusTela');
+  const results = page.locator('.link-picker-results button');
+  await expect(results.filter({ hasText: nameB })).toBeVisible();
+  await expect(results.filter({ hasText: nameA })).toHaveCount(0);
+  await search.press('Enter');
+  await page.waitForTimeout(300);
+  expect(puts, 'Enter na busca não salva a pessoa').toBe(0);
+  await results.filter({ hasText: nameB }).click();
+  // O foco acompanha a troca entre a busca e a pessoa escolhida.
+  const another = page.getByRole('button', { name: 'Escolher outra' });
+  await expect(another).toBeFocused();
+  await another.press('Enter');
+  await expect(search).toBeFocused();
+  await search.fill('FusTela');
+  await results.filter({ hasText: nameB }).click();
+  await expect(another).toBeFocused();
+  await expect(merge).toBeEnabled();
+
+  // Alterações não salvas bloqueiam a fusão.
+  await nomeInput(page).fill(`${nameA} x`);
+  await expect(merge).toBeDisabled();
+  await expect(page.getByText('Salve ou descarte as alterações antes de fundir.')).toBeVisible();
+  await nomeInput(page).fill(nameA);
+  await expect(merge).toBeEnabled();
+
+  // Cancelar não funde; Ctrl+Enter com o modal aberto não salva.
+  const dialog = page.getByRole('dialog');
+  await merge.click();
+  await expect(dialog.getByRole('heading', { name: 'Fundir pessoas?' })).toBeVisible();
+  await expect(dialog).toContainText(nameA);
+  await expect(dialog).toContainText(nameB);
+  await expect(dialog).toContainText(formatCpf(cpfB));
+  await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  expect(puts, 'Ctrl+Enter com o modal aberto não salva').toBe(0);
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(merges).toBe(0);
+
+  // Erro do servidor fica no modal.
+  await page.route('**/api/merge', (route) => route.fulfill({ status: 500, json: { message: 'Falha simulada.' } }), { times: 1 });
+  await merge.click();
+  await dialog.getByRole('button', { name: 'Fundir', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Falha simulada.');
+
+  // Resposta lenta: um clique duplo dispara uma fusão; Esc não fecha.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/merge', async (route) => { await gate; await route.continue(); });
+  merges = 0;
+  await dialog.getByRole('button', { name: 'Fundir', exact: true }).dblclick();
+  await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(page.getByText('Pessoas fundidas com sucesso.')).toBeVisible();
+  expect(merges).toBe(1);
+  await expect(page.getByText('Alterações salvas com sucesso.')).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+
+  // Volta à lista, sem a pessoa excluída.
+  await expect(searchInput(page)).toBeVisible();
+  await searchInput(page).fill('FusTela');
+  await expect(rowByName(page, nameA)).toBeVisible();
+  await expect(rowByName(page, nameB)).toHaveCount(0);
+  expect((await request.get(`/api/persons/${b.id}`)).status()).toBe(404);
+  expect((await getPersonApi(request, a.id)).contacts).toHaveLength(2);
+  await expectClean(w);
+});
+
+test('24. importação: contatos e endereços sem pessoa aparecem como aviso, sem travar', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('Orfaos');
+  const cpf = nextCpfDigits();
+  const solto = nextCpfDigits();
+  const pessoas = `nome,cpf,data_nascimento,informacoes_adicionais\n${name},${cpf},1990-05-20,\n`;
+  const contatos = ['cpf,tipo,valor', `${cpf},celular,(11) 98765-4321`, `${formatCpf(solto)},celular,(11) 98765-4321`, ',outro,"sem\ncpf"',
+    ...Array.from({ length: 51 }, () => `${solto},outro,x`), ''].join('\n');
+  const enderecos = `cpf,cep,numero,complemento,logradouro,bairro,cidade,uf\n${cpf},01310100,10,,Avenida Paulista,Bela Vista,São Paulo,SP\n${solto},01310100,1,,Rua A,Centro,São Paulo,SP\n`;
+  const soPessoa = (csv: string) => csv.split('\n').slice(0, 2).join('\n') + '\n';
+  const file = (n: string, content: string) => ({ name: n, mimeType: 'text/csv', buffer: Buffer.from(content, 'utf8') });
+  const start = async (c: string, e: string) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Importar', exact: true }).click();
+    await page.getByLabel(/Arquivo de pessoas/).setInputFiles(file('pessoas.csv', pessoas));
+    await page.getByLabel(/Arquivo de contatos/).setInputFiles(file('contatos.csv', c));
+    await page.getByLabel(/Arquivo de endereços/).setInputFiles(file('enderecos.csv', e));
+    const reply = page.waitForResponse('**/orphans');
+    await page.getByRole('button', { name: 'Iniciar importação' }).click();
+    await expect(page.getByText('Registro 1 de 1')).toBeVisible();
+    return (await reply).url();
+  };
+  const notice = page.locator('.import-orphans');
+  const group = (title: string) => notice.locator('div').filter({ has: page.getByRole('heading', { name: title, includeHidden: true }) });
+  const inContacts = group('Arquivo de contatos');
+
+  // Sem órfãos: nenhum aviso.
+  await start(soPessoa(contatos), soPessoa(enderecos));
+  await page.waitForTimeout(200);
+  await expect(notice).toHaveCount(0);
+
+  // Com órfãos: totais, linhas físicas e CPF; a pessoa segue importável.
+  const url = await start(contatos, enderecos);
+  await expect(notice.locator('summary')).toContainText('53 contatos e 1 endereço sem pessoa correspondente não serão importados.');
+  await expect(inContacts.getByText('Linha 3 —')).toBeHidden();
+  await notice.locator('summary').click();
+  await expect(inContacts.getByText(`Linha 3 — CPF ${formatCpf(solto)}`, { exact: true })).toBeVisible();
+  await expect(inContacts.getByText('Linha 4 — sem CPF', { exact: true })).toBeVisible();
+  await expect(inContacts.getByText('Linha 6 —')).toBeVisible();
+  await expect(inContacts.getByText('Linha 5 —')).toHaveCount(0);
+  await expect(inContacts.getByText('e mais 3', { exact: true })).toBeVisible();
+  await expect(group('Arquivo de endereços').getByRole('listitem')).toHaveText([`Linha 3 — CPF ${formatCpf(solto)}`]);
+  await page.getByRole('button', { name: 'Confirmar e próximo' }).click();
+  await expect(page.getByText('1 pessoas importadas, pendentes de conferência.')).toBeVisible();
+  await expect(notice).toBeVisible();
+
+  // Rota: sessão inválida ou inexistente.
+  expect((await request.get(url.replace(/sessions\/[^/]+/, 'sessions/xx'))).status()).toBe(400);
+  expect((await request.get(url.replace(/sessions\/[^/]+/, 'sessions/20200101-000000-abcd'))).status()).toBe(404);
+  await expectClean(w);
+
+  // Falha na verificação avisa, mas não impede a importação.
+  await page.route('**/orphans', (route) => route.fulfill({ status: 500, json: { message: 'x' } }));
+  await start(soPessoa(contatos), enderecos);
+  await expect(page.getByRole('alert')).toContainText('Não foi possível verificar');
+  await expect(page.getByRole('button', { name: 'Confirmar e próximo' })).toBeEnabled();
+});

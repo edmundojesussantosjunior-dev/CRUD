@@ -49,7 +49,7 @@ import {
   spawnRestart,
   shouldAutoRestart,
 } from "./backup.js";
-import { nextPending, markImported } from "./import-stream.js";
+import { listOrphans, nextPending, markImported } from "./import-stream.js";
 
 const app = express();
 /* MT-05: 4mb p/ upload de anexo em base64 (teto de 2 MiB binário) e p/ os
@@ -744,49 +744,127 @@ app.post("/api/merge", (req, res) => {
     const addressKey = (a: AddressRow): string =>
       [a.ZipCode, a.Street, a.Number, a.Complement ?? "", a.Neighborhood, a.City, a.State].join("|");
 
-    withTransaction(() => {
-      // 1. Contatos ativos do perdedor (B) movem para o sobrevivente (A), com dedup exato.
-      for (const c of activeContacts(loserId)) {
-        const dup = activeContacts(survivorId).find((cc) => contactKey(cc) === contactKey(c));
-        if (dup) {
-          // Duplicata em A: item de B é soft-delete no grupo Merge.
-          softDeleteContact(c, "Merge", mergeGroupId, operationId, createdAt);
-        } else {
-          db.prepare(`UPDATE Contacts SET PersonId = ? WHERE Id = ?`).run(survivorId, c.Id);
-          logAudit({
-            operationId, operation: "Update", origin: null, personId: c.PersonId,
-            tableName: "Contacts", recordId: c.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
-          });
+    // O sobrevivente já tem vínculo ativo com X? (chave direcional do par, nos dois sentidos)
+    const survivorHasLinkWith = (otherId: number): boolean =>
+      !!db.prepare(`SELECT Id FROM PersonLinks WHERE IsDeleted = 0 AND PairKey IN (?, ?)`)
+        .get(pairKeyFor(survivorId, otherId), pairKeyFor(otherId, survivorId));
+
+    const loserAttachments = activeAttachmentRows(loserId);
+    const attachmentCopies: string[] = [];
+    try {
+      // 0. Anexos ativos do perdedor: cópia física ANTES de confirmar a transação.
+      //    Origem ausente no disco não impede a fusão; se a transação falhar,
+      //    só as cópias feitas são apagadas (originais ficam).
+      for (const att of loserAttachments) {
+        const src = resolveAttachmentPath(loserId, att.StoredName);
+        if (fs.existsSync(src)) {
+          const dest = resolveAttachmentPath(survivorId, att.StoredName);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.copyFileSync(src, dest);
+          attachmentCopies.push(dest);
         }
       }
-      // 2. Endereços ativos do perdedor (B) movem para o sobrevivente (A), com dedup exato.
-      for (const a of activeAddresses(loserId)) {
-        const dup = activeAddresses(survivorId).find((aa) => addressKey(aa) === addressKey(a));
-        if (dup) {
-          softDeleteAddress(a, "Merge", mergeGroupId, operationId, createdAt);
-        } else {
-          db.prepare(`UPDATE Addresses SET PersonId = ? WHERE Id = ?`).run(survivorId, a.Id);
+      withTransaction(() => {
+        // 1. Contatos ativos do perdedor (B) movem para o sobrevivente (A), com dedup exato.
+        for (const c of activeContacts(loserId)) {
+          const dup = activeContacts(survivorId).find((cc) => contactKey(cc) === contactKey(c));
+          if (dup) {
+            // Duplicata em A: item de B é soft-delete no grupo Merge.
+            softDeleteContact(c, "Merge", mergeGroupId, operationId, createdAt);
+          } else {
+            db.prepare(`UPDATE Contacts SET PersonId = ? WHERE Id = ?`).run(survivorId, c.Id);
+            logAudit({
+              operationId, operation: "Update", origin: null, personId: c.PersonId,
+              tableName: "Contacts", recordId: c.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
+            });
+          }
+        }
+        // 2. Endereços ativos do perdedor (B) movem para o sobrevivente (A), com dedup exato.
+        for (const a of activeAddresses(loserId)) {
+          const dup = activeAddresses(survivorId).find((aa) => addressKey(aa) === addressKey(a));
+          if (dup) {
+            softDeleteAddress(a, "Merge", mergeGroupId, operationId, createdAt);
+          } else {
+            db.prepare(`UPDATE Addresses SET PersonId = ? WHERE Id = ?`).run(survivorId, a.Id);
+            logAudit({
+              operationId, operation: "Update", origin: null, personId: a.PersonId,
+              tableName: "Addresses", recordId: a.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
+            });
+          }
+        }
+        // 3. Vínculos ativos do perdedor (pares de linhas por PairId): nenhum pode
+        //    ficar apontando para o perdedor depois da fusão.
+        const loserPairRows = db
+          .prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 0 AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`)
+          .all(loserId, loserId) as unknown as PersonLinkRow[];
+        const loserPairs = new Map<string, PersonLinkRow[]>();
+        for (const r of loserPairRows) {
+          const arr = loserPairs.get(r.PairId) ?? [];
+          arr.push(r);
+          loserPairs.set(r.PairId, arr);
+        }
+        for (const rows of loserPairs.values()) {
+          const loserRow = rows.find((r) => r.PersonId === loserId);
+          const mirrorRow = rows.find((r) => r.PersonId !== loserId);
+          const otherId = loserRow ? loserRow.OtherPersonId : mirrorRow!.PersonId;
+          if (otherId === survivorId || survivorHasLinkWith(otherId)) {
+            // (a) X é o sobrevivente, ou (b) o sobrevivente já tem vínculo ativo
+            // com X: as linhas ativas do par do perdedor recebem soft delete
+            // "Merge"; o vínculo existente do sobrevivente fica intacto.
+            for (const r of rows) softDeleteLinkRow(r, "Merge", mergeGroupId, operationId, createdAt);
+          } else {
+            // (c) Par transferido: linha do perdedor passa a ser do sobrevivente
+            // e a espelho passa a apontar para o sobrevivente. Tipo, observação
+            // e PairId não mudam; PairKey é recalculada nas duas linhas.
+            for (const r of rows) {
+              const isLoserRow = r.PersonId === loserId;
+              const newPersonId = isLoserRow ? survivorId : r.PersonId;
+              const newOtherId = isLoserRow ? r.OtherPersonId : survivorId;
+              db.prepare(`UPDATE PersonLinks SET PersonId = ?, OtherPersonId = ?, PairKey = ? WHERE Id = ?`)
+                .run(newPersonId, newOtherId, pairKeyFor(newPersonId, newOtherId), r.Id);
+              logAudit({
+                operationId, operation: "Update", origin: null, personId: r.PersonId,
+                tableName: "PersonLinks", recordId: r.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
+              });
+            }
+          }
+        }
+        // 4. Anexos ativos do perdedor movem para o sobrevivente (cópia física
+        //    já feita; auditoria igual à dos contatos).
+        for (const att of loserAttachments) {
+          db.prepare(`UPDATE PersonAttachments SET PersonId = ? WHERE Id = ?`).run(survivorId, att.Id);
           logAudit({
-            operationId, operation: "Update", origin: null, personId: a.PersonId,
-            tableName: "Addresses", recordId: a.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
+            operationId, operation: "Update", origin: null, personId: att.PersonId,
+            tableName: "PersonAttachments", recordId: att.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
           });
         }
+        // 5. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
+        const loserRow = getPerson(loserId)!;
+        db.prepare(`UPDATE Persons SET IsDeleted = 1, DeleteOrigin = 'Merge', CascadeGroupId = ? WHERE Id = ?`)
+          .run(mergeGroupId, loserId);
+        logAudit({
+          operationId, operation: "Delete", origin: "Merge", personId: loserId,
+          tableName: "Persons", recordId: loserId, fieldName: "IsDeleted", oldValue: 0, newValue: 1, createdAt,
+        });
+        logAudit({
+          operationId, operation: "Update", origin: "Merge", personId: loserId,
+          tableName: "Persons", recordId: loserId, fieldName: "Fusão",
+          oldValue: `${loserRow.Name} (${loserRow.Cpf})`,
+          newValue: `${survivor.Name} (${survivor.Cpf})`, createdAt,
+        });
+      });
+    } catch (err) {
+      // Transação falhou: apaga apenas as cópias feitas; originais intactos.
+      for (const p of attachmentCopies) {
+        try { fs.unlinkSync(p); } catch { /* cópia já não existe */ }
       }
-      // 3. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
-      const loserRow = getPerson(loserId)!;
-      db.prepare(`UPDATE Persons SET IsDeleted = 1, DeleteOrigin = 'Merge', CascadeGroupId = ? WHERE Id = ?`)
-        .run(mergeGroupId, loserId);
-      logAudit({
-        operationId, operation: "Delete", origin: "Merge", personId: loserId,
-        tableName: "Persons", recordId: loserId, fieldName: "IsDeleted", oldValue: 0, newValue: 1, createdAt,
-      });
-      logAudit({
-        operationId, operation: "Update", origin: "Merge", personId: loserId,
-        tableName: "Persons", recordId: loserId, fieldName: "Fusão",
-        oldValue: `${loserRow.Name} (${loserRow.Cpf})`,
-        newValue: `${survivor.Name} (${survivor.Cpf})`, createdAt,
-      });
-    });
+      throw err;
+    }
+    // Commit concluído: remove os originais do perdedor (falha é só console.error).
+    for (const att of loserAttachments) {
+      try { fs.unlinkSync(resolveAttachmentPath(loserId, att.StoredName)); }
+      catch (err) { console.error("[anexos] remoção do original após fusão falhou:", err); }
+    }
     res.status(201).json({ message: "Fusão concluída com sucesso.", survivorId, loserId });
   } catch (err) {
     sendError(res, err);
@@ -1570,6 +1648,27 @@ app.get("/api/import/sessions/:id/next", (req, res) => {
     } catch (err) {
       sendError(res, err);
     }
+  });
+});
+
+// GET /api/import/sessions/:id/orphans -> contatos e endereços cujo CPF não está em pessoas.csv
+// Na fila fica só a cópia de pessoas.csv; a varredura lê a cópia fora dela, para não segurar a importação.
+app.get("/api/import/sessions/:id/orphans", (req, res) => {
+  void withImportLock(req.params.id, async () => {
+    const dir = importSessionDir(req.params.id);
+    const peopleSrc = path.join(dir, "pessoas.csv");
+    if (!fs.existsSync(peopleSrc)) throw new HttpError(400, "Envie o arquivo de pessoas antes.");
+    const peopleCopy = path.join(dir, `pessoas.${randomUUID()}.tmp`);
+    await fs.promises.copyFile(peopleSrc, peopleCopy);
+    return { dir, peopleCopy };
+  }).then(async ({ dir, peopleCopy }) => {
+    try {
+      res.json(await listOrphans(dir, peopleCopy));
+    } finally {
+      await fs.promises.rm(peopleCopy, { force: true }).catch(() => {});
+    }
+  }).catch((err) => {
+    sendError(res, err);
   });
 });
 

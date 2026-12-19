@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-19 15:19
-- **Sessão:** S01
+- **Atualizado em:** 2026-12-19 15:32
+- **Sessão:** S02
 - **Modo:** MULTIAGENTE
-- **Estado:** CONCLUÍDO
+- **Estado:** EXECUTANDO
 
 ## Objetivo
 
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S01 concluída; `PRODUCT.md` revisado em 2026-12-19 (`impeccable init`)
+- **Etapa ou fase atual:** S02: teste de modelo gratuito como subagente, com a fusão de pessoas (IMP-060 servidor, IMP-061 tela)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** busca de CEP só por clique na importação (typecheck 0, suíte 62 passed em 2026-12-19); antes, importação por CPF (IMP-042/056) e refino visual (IMP-057/058); typecheck 0 e suíte 62 passed em 2026-12-18; conferir o último commit com `git log`.
+- **Última coisa concluída *e verificada*:** S02: fusão com vínculos e anexos, tela de fusão, CSV com quebra de linha, índice por CPF e aviso de contatos e endereços sem pessoa (IMP-060 a 063 e 065); typecheck 0, build 0 e suíte 65 passed em 2026-12-19 17:00; conferir o último commit com `git log`.
 
 ## Próxima ação
 
-Iniciar a S02 pela rotina de início e repetir o teste de subagente com modelo gratuito.
+IMP-064 (baixa), se o usuário quiser; o trabalho da S02 está commitado (confira com `git log`), sem push.
 
 ## Em andamento (pode estar incompleto)
 
@@ -32,7 +32,7 @@ Iniciar a S02 pela rotina de início e repetir o teste de subagente com modelo g
 
 ## Aguardando o usuário
 
-- Nada.
+- Autorização para o push da branch.
 
 ## Bloqueios e riscos ativos
 
@@ -41,6 +41,8 @@ Iniciar a S02 pela rotina de início e repetir o teste de subagente com modelo g
 
 ## Não confiar sem checar
 
+- IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
+- IMP-061: a correção do foco, posterior à revisão, foi conferida só pela coordenadora (teste 23 e suíte 65 passed).
 - A correção pós-revisão do IMP-059 foi conferida só pela coordenadora (mutação do teste 18 e suíte 62 passed).
 - `dados-exemplo/` (dados pessoais) e `scripts/` ficam fora do git de propósito: não commitar nem apagar sem pedido.
 - IMP-057/058: a conferência visual foi feita só pela coordenadora; os revisores não viram a tela.
@@ -49,6 +51,6 @@ Iniciar a S02 pela rotina de início e repetir o teste de subagente com modelo g
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…059
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…065
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

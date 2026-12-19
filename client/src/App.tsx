@@ -42,6 +42,7 @@ import {
   fetchAttachments,
   uploadAttachment,
   type ImportNext,
+  type ImportOrphans,
   type ImportRecord,
   createPerson,
   deletePerson,
@@ -53,8 +54,10 @@ import {
   nextImportRecord,
   fetchRestoreItems,
   fetchRestorePersons,
+  fetchImportOrphans,
   getPerson,
   listPersons,
+  mergePersons,
   restoreBackup,
   restoreItem,
   restoreTotal,
@@ -861,6 +864,218 @@ function AttachmentsSection({ personId }: { personId: number }) {
   );
 }
 
+/* Fusão de pessoas: a pessoa da ficha é mantida e a escolhida é excluída. */
+function MergeSection({
+  initialId,
+  initialName,
+  initialCpf,
+  isDirty,
+  pushToast,
+  onMerged,
+  onModalOpenChange,
+}: {
+  initialId: number;
+  initialName: string;
+  initialCpf: string;
+  isDirty: boolean;
+  pushToast: PushToast;
+  onMerged: () => void;
+  onModalOpenChange: (open: boolean) => void;
+}) {
+  const [searchText, setSearchText] = useState('');
+  const [results, setResults] = useState<PersonListItem[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [chosenId, setChosenId] = useState<number | undefined>(undefined);
+  const [chosenName, setChosenName] = useState('');
+  const [chosenCpf, setChosenCpf] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const mergeSearchSeqRef = useRef<number>(0);
+  const mergingRef = useRef(false);
+  const refocusSearchRef = useRef(false); // "Escolher outra" devolve o foco à busca; ao abrir a ficha, não
+
+  const closeMergeModal = () => {
+    setShowModal(false);
+    setMergeError(null);
+    onModalOpenChange(false);
+  };
+
+  const { dialogRef: mergeDialogRef, captureTrigger: captureMergeTrigger } = useModalFocusTrap(
+    showModal,
+    () => {
+      if (!mergingRef.current) closeMergeModal();
+    },
+  );
+
+  const handleMergeSearch = async (text: string) => {
+    setSearchText(text);
+    setResults([]);
+    setSearchError(null);
+    const token = ++mergeSearchSeqRef.current;
+    if (!text.trim()) return;
+    try {
+      const data = await listPersons(text.trim(), 1);
+      if (mergeSearchSeqRef.current !== token) return;
+      const filtered = data.items.filter((p) => p.id !== initialId);
+      setResults(filtered);
+    } catch {
+      if (mergeSearchSeqRef.current !== token) return;
+      setSearchError('Não foi possível buscar pessoas.');
+      setResults([]);
+    }
+  };
+
+  const selectPerson = (p: PersonListItem) => {
+    mergeSearchSeqRef.current += 1; // descarta busca ainda em andamento
+    setChosenId(p.id);
+    setChosenName(p.name);
+    setChosenCpf(p.cpf);
+    setSearchText('');
+    setResults([]);
+    setSearchError(null);
+  };
+
+  const chooseAnother = () => {
+    refocusSearchRef.current = true;
+    setChosenId(undefined);
+    setChosenName('');
+    setChosenCpf('');
+    setSearchText('');
+    setResults([]);
+    setSearchError(null);
+  };
+
+  const openMergeModal = () => {
+    if (!chosenId) return;
+    captureMergeTrigger();
+    setShowModal(true);
+    setMergeError(null);
+    onModalOpenChange(true);
+  };
+
+  const handleMerge = async () => {
+    if (mergingRef.current || !chosenId) return;
+    mergingRef.current = true;
+    setMergeBusy(true);
+    setMergeError(null);
+    try {
+      await mergePersons(initialId, chosenId);
+      pushToast('success', 'Pessoas fundidas com sucesso.');
+      onMerged();
+      setShowModal(false);
+      onModalOpenChange(false);
+    } catch (err) {
+      const message = errorMessage(err, 'Não foi possível fundir as pessoas.');
+      setMergeError(message);
+    } finally {
+      setMergeBusy(false);
+      mergingRef.current = false;
+    }
+  };
+
+  return (
+    <section className="merge" aria-labelledby="person-merge-heading">
+      <h3 id="person-merge-heading">Fundir com outra pessoa</h3>
+      {chosenId !== undefined ? (
+        <p className="field__read-only">{chosenName} — CPF {formatCpf(chosenCpf)}</p>
+      ) : (
+        <div className="field">
+          <label htmlFor="person-merge-search">Pessoa duplicada</label>
+          <input
+            id="person-merge-search"
+            type="text"
+            autoFocus={refocusSearchRef.current}
+            placeholder="Busque pelo nome ou CPF"
+            value={searchText}
+            onChange={(e) => void handleMergeSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            }}
+          />
+          {searchError ? (
+            <div className="inline-error" role="alert">
+              <p>{searchError}</p>
+            </div>
+          ) : null}
+          {results.length > 0 ? (
+            <ul className="link-picker-results">
+              {results.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="btn btn--secondary btn--small" onClick={() => selectPerson(p)}>
+                    {p.name} — CPF {formatCpf(p.cpf)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      )}
+      <div className="row-actions">
+        {chosenId !== undefined ? (
+          <button type="button" className="btn btn--secondary" autoFocus onClick={chooseAnother}>
+            Escolher outra
+          </button>
+        ) : null}
+        <button type="button" className="btn btn--danger" disabled={!chosenId || isDirty} onClick={openMergeModal}>
+          Fundir pessoas
+        </button>
+      </div>
+      {isDirty ? (
+        <p className="field__error">Salve ou descarte as alterações antes de fundir.</p>
+      ) : null}
+
+      {showModal ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !mergeBusy) closeMergeModal();
+          }}
+        >
+          <div
+            ref={mergeDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="merge-dialog-title"
+            aria-describedby="merge-dialog-desc"
+            className="modal"
+          >
+            <h2 id="merge-dialog-title">Fundir pessoas?</h2>
+            <p id="merge-dialog-desc">
+              Fica: {initialName} — CPF {formatCpf(initialCpf)} (a pessoa aberta nesta ficha).<br />
+              Será excluída: {chosenName} — CPF {formatCpf(chosenCpf)}.
+            </p>
+            <ul className="merge-details">
+              <li>Contatos, endereços, vínculos e anexos passam para a pessoa mantida.</li>
+              <li>Os dados pessoais e as informações adicionais da pessoa excluída não são copiados.</li>
+              <li>O CPF da pessoa excluída continua reservado.</li>
+            </ul>
+            {mergeError ? (
+              <div className="inline-error" role="alert">
+                <p>{mergeError}</p>
+              </div>
+            ) : null}
+            <div className="modal__actions">
+              <button
+                type="button"
+                className="btn btn--secondary"
+                autoFocus
+                disabled={mergeBusy}
+                onClick={closeMergeModal}
+              >
+                Cancelar
+              </button>
+              <button type="button" className="btn btn--danger" disabled={mergeBusy} onClick={() => void handleMerge()}>
+                Fundir
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 interface PersonFormProps {
   initial: PersonDetail | null;
   pushToast: PushToast;
@@ -945,6 +1160,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
     additional: isEdit,
   });
   const [showDiscard, setShowDiscard] = useState(false);
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
   /* IMP-023(2): foco inicial consistente no 1º campo (Nome) ao abrir o formulário. */
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
@@ -1534,11 +1750,12 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       onKeyDown={(e) => {
         /* IMP-013/F10: Enter em input/select NÃO submete (evita salvar no meio do
            cadastro); textarea mantém Enter como quebra de linha e botões mantêm a
-           ativação nativa. Ctrl+Enter (ou Cmd+Enter) submete de qualquer campo. */
+           ativação nativa. Ctrl+Enter (ou Cmd+Enter) submete de qualquer campo,
+           mas não quando o modal de fundir está aberto. */
         if (e.key !== 'Enter') return;
         const target = e.target as HTMLElement;
         if (target.tagName === 'TEXTAREA') return;
-        if ((e.ctrlKey || e.metaKey) && !saving) {
+        if ((e.ctrlKey || e.metaKey) && !saving && !mergeModalOpen) {
           e.preventDefault();
           void handleSave();
           return;
@@ -2124,6 +2341,17 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       </Accordion>
 
       {isEdit && initial ? <AttachmentsSection personId={initial.id} /> : null}
+      {isEdit && initial ? (
+        <MergeSection
+          initialId={initial.id}
+          initialName={initial.name}
+          initialCpf={initial.cpf}
+          isDirty={isDirty}
+          pushToast={pushToast}
+          onMerged={() => onSaved('edit')}
+          onModalOpenChange={setMergeModalOpen}
+        />
+      ) : null}
 
       <div className="form-footer">
         <button type="button" className="btn btn--secondary" onClick={handleCancel}>
@@ -2235,6 +2463,42 @@ function toImportDraft(r: ImportRecord): ImportDraft {
   };
 }
 
+/** Aviso da importação: contatos e endereços que ficam de fora por não terem pessoa em pessoas.csv. */
+function OrphansNotice({ orphans }: { orphans: ImportOrphans }) {
+  const { contacts, addresses } = orphans;
+  const total = contacts.total + addresses.total;
+  if (total === 0) return null;
+  const parts = [
+    contacts.total > 0 ? `${contacts.total} ${contacts.total === 1 ? 'contato' : 'contatos'}` : '',
+    addresses.total > 0 ? `${addresses.total} ${addresses.total === 1 ? 'endereço' : 'endereços'}` : '',
+  ].filter(Boolean);
+  const groups = [
+    { title: 'Arquivo de contatos', group: contacts },
+    { title: 'Arquivo de endereços', group: addresses },
+  ].filter((g) => g.group.total > 0);
+  return (
+    <details className="import-warnings-list import-orphans">
+      <summary>
+        {parts.join(' e ')} sem pessoa correspondente {total === 1 ? 'não será importado' : 'não serão importados'}. Ver linhas
+      </summary>
+      <p>O CPF destas linhas não está no arquivo de pessoas.</p>
+      {groups.map(({ title, group }) => (
+        <div key={title}>
+          <h3>{title}</h3>
+          <ul>
+            {group.sample.map((s) => (
+              <li key={s.lineNumber}>
+                Linha {s.lineNumber} — {s.cpf === '' ? 'sem CPF' : `CPF ${s.cpf.length === 11 ? formatCpf(s.cpf) : s.cpf}`}
+              </li>
+            ))}
+            {group.total > group.sample.length ? <li>e mais {group.total - group.sample.length}</li> : null}
+          </ul>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 interface ImportWizardProps {
   pushToast: PushToast;
   onBackToPeople: () => void;
@@ -2248,6 +2512,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const [record, setRecord] = useState<ImportRecord | null>(null);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
+  const [orphans, setOrphans] = useState<ImportOrphans | 'error' | null>(null);
   const [cepSearching, setCepSearching] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2285,6 +2550,8 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
         await uploadImportFile(created.sessionId, k, files[k] as File);
       }
       applyNext(await nextImportRecord(created.sessionId));
+      // Só um aviso: roda em paralelo e não impede a importação se falhar.
+      fetchImportOrphans(created.sessionId).then(setOrphans, () => setOrphans('error'));
     } catch (err) {
       setError(errorMessage(err, 'Não foi possível iniciar a importação.'));
       setPhase('select');
@@ -2399,6 +2666,9 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           </div>
         </>
       ) : null}
+      {orphans === 'error' ? (
+        <div className="inline-error" role="alert"><p>Não foi possível verificar se há contatos ou endereços sem pessoa correspondente.</p></div>
+      ) : orphans ? <OrphansNotice orphans={orphans} /> : null}
       {phase === 'review' && record && draft ? (
         <>
           <div className="import-card">
