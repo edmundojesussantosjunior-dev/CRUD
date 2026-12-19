@@ -1507,6 +1507,21 @@ test('18. importação: wizard 3 CSVs atômico com conferência e duplicata sina
   await page.getByRole('button', { name: 'Iniciar importação' }).click();
   await expect(page.getByText('Registro 1 de 2')).toBeVisible();
   await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name1);
+  // CEP na grade: só o clique consulta o ViaCEP; sair do campo preserva o que foi digitado.
+  let cepHits = 0;
+  await page.route('**/viacep.com.br/**', async (route) => {
+    cepHits += 1;
+    await route.fulfill({ json: { cep: '01310-100', logradouro: 'Avenida Paulista', bairro: 'Bela Vista', localidade: 'São Paulo', uf: 'SP' } });
+  });
+  const street = page.getByLabel('Logradouro do endereço 1');
+  await street.fill('Rua Corrigida');
+  await page.getByLabel('CEP do endereço 1', { exact: true }).focus();
+  await page.getByLabel('Número do endereço 1').focus();
+  await expect(street).toHaveValue('Rua Corrigida');
+  expect(cepHits, 'sair do campo CEP não pode consultar').toBe(0);
+  await page.getByRole('button', { name: 'Buscar CEP do endereço 1' }).click();
+  await expect(street).toHaveValue('Avenida Paulista');
+  expect(cepHits).toBe(1);
   // Erro: telefone incompleto é recusado no Confirmar, na própria grade, sem avançar.
   const contactPhone = page.getByLabel('Valor do contato 1');
   await contactPhone.fill('(11) 98');

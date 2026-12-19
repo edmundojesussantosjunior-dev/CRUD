@@ -10,7 +10,7 @@ web
 
 ## Users
 
-Usuário principal: **você mesmo, em uso pessoal** (confirmado no `impeccable init`, 2026-12-14). Situação: na sua própria máquina, quando precisa registrar ou consultar pessoas do seu círculo. Job: manter um cadastro pessoal confiável — encontrar rápido, editar sem perder histórico e recuperar o que foi excluído por engano. Sem públicos secundários confirmados.
+Usuário principal: **você mesmo, em uso pessoal** (confirmado no `impeccable init`, 2026-12-14). Situação: na sua própria máquina, com **bases grandes vindas de CSV**, que vão além do círculo próximo (emenda 2026-12-19). Job: manter um cadastro pessoal confiável — importar e corrigir registro a registro, encontrar rápido, editar sem perder histórico e recuperar o que foi excluído por engano. Sem públicos secundários confirmados.
 
 ## Product Purpose
 
@@ -22,7 +22,7 @@ Registro local de pessoas em um único arquivo SQLite, sem conta, nuvem ou login
 
 ## Operating Context
 
-Uso em máquina única, iniciado por comando no terminal em `C:\CRUD` (sem instalador/serviço na v1). Fluxo nas abas **Pessoas** e **Auditoria**; trocar de aba preserva formulário não salvo. Busca de CEP via ViaCEP (serviço externo gratuito) somente por clique, com preenchimento manual como fallback obrigatório. Banco `C:\CRUD\database.sqlite` nasce vazio, sem dados de exemplo.
+Uso em máquina única, iniciado por comando no terminal em `C:\CRUD` (sem instalador/serviço na v1). Fluxo nas abas **Pessoas** (que abre também Importar e Conferência) e **Auditoria**; trocar de aba preserva formulário não salvo. Busca de CEP via ViaCEP (serviço externo gratuito) somente por clique, com preenchimento manual como fallback obrigatório. Banco `C:\CRUD\database.sqlite` nasce vazio, sem dados de exemplo.
 
 ## Product Principles
 
@@ -109,6 +109,7 @@ Três accordions **abertos por padrão** (emenda 2026-12-15 — IMP-027): Histó
 - `Persons`: `Id, Name, Cpf, BirthDate, AdditionalInfo, IsDeleted, DeleteOrigin, CascadeGroupId`.
 - `Contacts`: `Id, PersonId, Type, FormattedValue, DigitsValue, IsDeleted, DeleteOrigin, CascadeGroupId`.
 - `Addresses`: `Id, PersonId, ZipCode, Street, Number, Complement, Neighborhood, City, State, IsDeleted, DeleteOrigin, CascadeGroupId`.
+- V2: `PersonLinks` (vínculos), `PersonAttachments` (anexos) e, em `Persons`, `ImportedPending` e `ImportedAt` (conferência).
 - `AuditLogs`: `Id, OperationId, Operation, Origin, PersonId, TableName, RecordId, FieldName, OldValue, NewValue, CreatedAt` — `Operation`: `Insert|Update|Delete|Restore`.
 - Banco nasce vazio, sem dados de exemplo.
 
@@ -118,15 +119,17 @@ Todos os alertas do sistema são toasts no canto **inferior direito**, empilhand
 
 ## Visual e acessibilidade
 
-Administrativo sóbrio “anti-cara de IA”: fundo claro neutro, texto escuro, um único acento sóbrio, bordas finas, sombra mínima, cantos pouco arredondados, tipografia legível, tabelas densas; sem gradiente roxo, glassmorphism, emojis ou cards decorativos. Tema claro único. Responsivo até 320px (grids empilham). Accordions operáveis por teclado com `aria-expanded`, rótulos em todos os campos, foco visível, contraste AA, alvos tocáveis adequados.
+Administrativo sóbrio “anti-cara de IA”. O sistema visual (cores, tipografia, cantos, sombras e componentes) está no `DESIGN.md`, que é a fonte vigente. Tema claro único. Responsivo até 320px (grids empilham). Accordions operáveis por teclado com `aria-expanded`, rótulos em todos os campos, foco visível, contraste AA, alvos tocáveis adequados.
 
 ## Fora de escopo da v1
+
+Lista original da v1. Saíram dela, na V2: exportar/importar, backup automático e anexos (emendas abaixo).
 
 Login/permissões, acesso em rede/internet, modo escuro, instalador/serviço Windows, exportar/importar, backup automático, impressão/relatórios, anexos/fotos, reordenação de itens, contato/endereço “principal”, dados de exemplo em produção.
 
 ## V2 — evolução decidida (grill-me, 2026-12-15)
 
-Emenda ao escopo da v1 acima ("exportar/importar, backup automático" saem do fora-de-escopo). Centro da V2: **aprofundar o cadastro de pessoas + vínculos entre pessoas**; sem atendimentos/protocolos, sem multiusuário/permissões (premissa mono-usuário local permanece). Ordem de entrega em **ondas**: **Onda 1** = os três blocos abaixo, nesta ordem — backup → vínculos → importação; **Onda 2** (candidatos, só com evidência de uso real da onda 1): anexos/documentos, lembretes de aniversário, fusão de duplicatas. V2 concluída = onda 1 entregue e provada (testes/restauração real), com suíte verde.
+Emenda ao escopo da v1 acima ("exportar/importar, backup automático" saem do fora-de-escopo). Centro da V2: **aprofundar o cadastro de pessoas + vínculos entre pessoas**; sem atendimentos/protocolos, sem multiusuário/permissões (premissa mono-usuário local permanece). Ordem de entrega em **ondas**: **Onda 1** = os três blocos abaixo, nesta ordem — backup → vínculos → importação; **Onda 2** (emenda 2026-12-19): anexos e aniversários entregues; fusão de duplicatas pronta só no servidor, com a tela pendente (veja "Onda 2" abaixo). V2 concluída = onda 1 entregue e provada (testes/restauração real), com suíte verde.
 
 ### Backup (onda 1, primeiro)
 
@@ -144,15 +147,25 @@ Emenda ao escopo da v1 acima ("exportar/importar, backup automático" saem do fo
 - Superfície: **quinto accordion "Vínculos"** no formulário (cadastro novo — grava junto no Salvar — e edição), seletor com busca **só de pessoas ativas**; sem tela de rede/grafo na onda 1.
 - Auditoria **espelhada nas duas Histórias**, marcando em qual ficha o vínculo foi lançado/removido.
 
-### Importação em lote + conferência (onda 1, terceiro)
+### Importação por CPF + conferência (onda 1, terceiro — emenda 2026-12-19)
 
-- **Tela nova em fases**: selecionar → visualizar (validação) → confirmar → concluir. Nada grava antes da confirmação; gravação **atômica tudo-ou-nada**; linhas-problema identificadas em tela (linha, campo, motivo).
-- Entrada: **três CSVs em sequência** na fase selecionar — pessoas → contatos → endereços (gate por arquivo: presente e ≥1 linha de dados) — ligados pelo **CPF**. Modelos baixáveis com cabeçalho exato; conferência **por nome de coluna** (ordem livre; faltante bloqueia nomeando; extra avisa e ignora).
-- Leitura tolerante, significado estrito: CPF/CEP por dígitos (máscara ok); data ISO ou `dd/mm/aaaa`; UF em duas letras; `tipo` de contato lê os rótulos da tela com caixa/acento indiferentes. Validações de significado = as do formulário (checksum de CPF, e-mail, nascimento não futuro, teto de 115 anos etc.).
-- Cobertura mínima **por pessoa** cobrada na validação (≥1 contato e ≥1 endereço válidos); contato/endereço **órfão** (CPF fora da lista de pessoas) e **CPF duplicado** (banco ativo/excluído ou repetido no arquivo) são erros de linha nomeados que bloqueiam o confirmar. **Sem ViaCEP** em nenhuma fase.
-- Todo importado nasce **pendente de conferência** (alerta de incompletude por ser importado). Tela **Conferência de Importação**, acessível por botão com contagem no cabeçalho de Pessoas **só quando há pendentes**: triagem na lista (suspeito abre a ficha) + conferência em lote explícita e auditada; abrir-e-salvar ou marcar conferido quita o registro, com rastro.
-- Duplicatas prováveis **sinalizadas, sem bloquear e sem fundir**: nome normalizado igual ou telefone/e-mail igual (CPF diferente), com o motivo do par — texto "possível cadastro duplicado pelos registros:". Só na importação/conferência (cadastro manual segue com a busca como proteção). **Fusão de pessoas fica para a onda 2.**
-- Os 3 CSVs originais são **arquivados por operação** datada em `importacoes/<data-hora>/` ao lado do banco.
+Substitui o lote atômico "tudo ou nada", que carregava os arquivos inteiros e esgotava a memória em bases grandes.
+
+- **Fases**: Selecionar → Conferir → Concluir. Entrada: três CSVs em sequência (pessoas → contatos → endereços), ligados pelo **CPF**, com modelos baixáveis.
+- **Um CPF por vez**: o servidor lê os arquivos linha a linha, traz o próximo registro pendente e busca os contatos e endereços dele. Os arquivos nunca são carregados inteiros na memória.
+- **Correção na tela**, como em planilha: pessoa, contatos e endereços são editáveis, com adicionar e remover linhas. **Buscar CEP** consulta o ViaCEP somente por clique (decisão do usuário, 2026-12-19); sair do campo não altera o endereço.
+- **Confirmar e próximo** grava a pessoa com as validações do formulário (inclusive ao menos 1 contato e 1 endereço) e marca `isimported=1` no CSV de pessoas. **Pular** marca `isimported=2`. Erro mantém o registro na tela para correção.
+- A gravação é atômica **por pessoa**: o que já foi confirmado permanece se a importação for interrompida.
+- Os CSVs de cada sessão ficam em `importacoes/<sessão>/` e **não são apagados** (decisão do usuário, 2026-12-18). A marca `isimported` é feita nessa cópia, não no arquivo original do usuário.
+- Todo importado nasce **pendente de conferência**. A tela **Conferência de importação** permite abrir a ficha ou marcar como conferidos em lote, com auditoria.
+- Duplicatas prováveis são **sinalizadas na conferência, sem bloquear e sem fundir**; CPF já existente no banco impede a gravação do registro.
+- **Limitações conhecidas:** um registro por linha física (campo com quebra de linha entre aspas não é suportado); o tempo por CPF cresce com o tamanho dos arquivos; contatos e endereços sem pessoa correspondente são ignorados sem aviso; a tela não retoma uma sessão interrompida.
+
+### Onda 2 (emenda 2026-12-19)
+
+- **Anexos por pessoa** (entregue): até 2 MB por arquivo, guardados em `anexos/` ao lado do banco. Excluir a pessoa preserva os arquivos; remover um anexo individualmente apaga o arquivo **em definitivo**, com registro na auditoria.
+- **Aniversários próximos** (entregue): na tela Pessoas, os próximos 30 dias, com atalho para a ficha. 29/02 vale 28/02 em ano não bissexto.
+- **Fusão de pessoas** (servidor pronto, **tela pendente**): contatos e endereços passam para a pessoa mantida, sem repetir os iguais; a outra é excluída com origem `Merge`, e o CPF dela continua reservado.
 
 ## Contrato de API (para os executores)
 
@@ -169,6 +182,11 @@ Base `/api`. Erros: `{ "message": "..." }` com 400 validação, 404 não encontr
 - `GET /api/restores/items` → contatos/endereços `IsDeleted=1` com `DeleteOrigin=Individual` e pessoa ativa, com dados da pessoa dona.
 - `POST /api/persons/:id/restore-total` → restaura pessoa + filhos do seu `CascadeGroupId`.
 - `POST /api/restores/items/:kind/:id` (`kind`: `contacts`|`addresses`) → restauração individual.
+- V2 (emenda 2026-12-19):
+  - `POST /api/import/sessions`; `PUT /api/import/sessions/:id/files/:kind`; `GET /api/import/sessions/:id/next`; `POST /api/import/sessions/:id/confirm` e `/skip`.
+  - `GET /api/import/pending`; `POST /api/import/confirm-pending`.
+  - `GET` e `POST /api/persons/:id/attachments`; `GET /api/attachments/:id/download`; `DELETE /api/attachments/:id`.
+  - `GET /api/birthdays?days=30`; `POST /api/merge` (`survivorId`, `loserId`).
 
 Layout de arquivos autorizado:
 

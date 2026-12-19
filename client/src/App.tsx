@@ -2248,6 +2248,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const [record, setRecord] = useState<ImportRecord | null>(null);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
+  const [cepSearching, setCepSearching] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -2334,18 +2335,30 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const patchAddress = (i: number, patch: Partial<ImportAddressDraft>) =>
     setDraft((d) => (d ? { ...d, addresses: d.addresses.map((a, j) => (j === i ? { ...a, ...patch } : a)) } : d));
 
+  // Só por clique (decisão do usuário, 2026-12-19): sair do campo não pode substituir o que foi corrigido.
   const lookupCep = async (i: number, rawCep: string) => {
+    if (busy || cepSearching !== null) return;
     const cep = rawCep.replace(/\D/g, '');
-    if (cep.length !== 8) return;
+    if (cep.length !== 8) {
+      setError(`Endereço ${i + 1}: informe um CEP com 8 dígitos para buscar.`);
+      return;
+    }
+    setError(null);
+    setCepSearching(i);
     try {
       const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
-      const data = await res.json();
-      if (!data.erro) {
-        patchAddress(i, { logradouro: data.logradouro || '', bairro: data.bairro || '', cidade: data.localidade || '', uf: data.uf || '' });
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as ViaCepResponse;
+      if (data.erro) throw new Error('CEP não encontrado');
+      patchAddress(i, {
+        logradouro: data.logradouro ?? '',
+        bairro: data.bairro ?? '',
+        cidade: data.localidade ?? '',
+        uf: (data.uf ?? '').trim().toUpperCase(),
+      });
     } catch {
-      // ViaCEP indisponível: o usuário preenche manualmente
-    }
+      pushToast('error', 'Não foi possível buscar o CEP. Preencha logradouro, bairro, cidade e UF manualmente.');
+    } finally { setCepSearching(null); }
   };
 
   return (
@@ -2438,14 +2451,17 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
               <tbody>
                 {draft.addresses.map((a, i) => (
                   <tr key={i}>
-                    <td><input type="text" aria-label={`CEP do endereço ${i + 1}`} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} onBlur={(e) => void lookupCep(i, e.target.value)} /></td>
+                    <td><input type="text" aria-label={`CEP do endereço ${i + 1}`} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} disabled={cepSearching === i} /></td>
                     <td><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} /></td>
                     <td><input type="text" aria-label={`Número do endereço ${i + 1}`} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} /></td>
                     <td><input type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
                     <td><input type="text" aria-label={`Bairro do endereço ${i + 1}`} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} /></td>
                     <td><input type="text" aria-label={`Cidade do endereço ${i + 1}`} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} /></td>
                     <td><input type="text" aria-label={`UF do endereço ${i + 1}`} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} /></td>
-                    <td><button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover</button></td>
+                    <td>
+                      <button type="button" className="btn btn--secondary" aria-label={`Buscar CEP do endereço ${i + 1}`} disabled={busy || cepSearching !== null} onClick={() => void lookupCep(i, a.cep)}>{cepSearching === i ? 'Buscando…' : 'Buscar CEP'}</button>
+                      <button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} disabled={cepSearching !== null} onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -2455,8 +2471,8 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
 
           <div className="form-footer">
             <button type="button" className="btn btn--secondary" onClick={onBackToPeople} disabled={busy}>Voltar</button>
-            <button type="button" className="btn btn--secondary" onClick={() => void handleSkip()} disabled={busy}>Pular</button>
-            <button type="button" className="btn btn--primary" onClick={() => void handleConfirm()} disabled={busy}>
+            <button type="button" className="btn btn--secondary" onClick={() => void handleSkip()} disabled={busy || cepSearching !== null}>Pular</button>
+            <button type="button" className="btn btn--primary" onClick={() => void handleConfirm()} disabled={busy || cepSearching !== null}>
               {busy ? 'Salvando…' : 'Confirmar e próximo'}
             </button>
           </div>

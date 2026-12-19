@@ -4,25 +4,25 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-18 18:25
+- **Atualizado em:** 2026-12-19 15:06
 - **Sessão:** S01
 - **Modo:** MULTIAGENTE
 - **Estado:** CONCLUÍDO
 
 ## Objetivo
 
-Recuperar um estado confiável do cadastro de pessoas (Ledger completo, typecheck e suíte verdes) e depois retomar o IMP-042. Detalhe em `PLAN.md` → "Plano atual — S01".
+Recuperar um estado confiável do cadastro de pessoas e entregar a importação por CPF. Detalhe em `PLAN.md` → "Plano atual — S01".
 
 ## Onde parei
 
-- **Etapa ou fase atual:** etapa 1 de PLAN.md (corrigir typecheck)
+- **Etapa ou fase atual:** S01 concluída; `PRODUCT.md` revisado em 2026-12-19 (`impeccable init`)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-050/052/053 entregues; build 0; suíte 62 passed (2026-12-18 16:55); banco real intacto.
+- **Última coisa concluída *e verificada*:** busca de CEP só por clique na importação (typecheck 0, suíte 62 passed em 2026-12-19); antes, importação por CPF (IMP-042/056) e refino visual (IMP-057/058); typecheck 0 e suíte 62 passed em 2026-12-18; último commit 56038b8 na `master`.
 
 ## Próxima ação
 
-Sessão S01 encerrada. Próxima sessão (S02): rotina de início e depois o teste de subagente com modelo gratuito. Para revisão visual por subagente, salvar screenshots dentro do projeto (pasta ignorada pelo git) para o revisor conseguir abrir.
+Iniciar a S02 pela rotina de início e repetir o teste de subagente com modelo gratuito.
 
 ## Em andamento (pode estar incompleto)
 
@@ -36,19 +36,19 @@ Sessão S01 encerrada. Próxima sessão (S02): rotina de início e depois o test
 
 ## Bloqueios e riscos ativos
 
-- Dependência circular `server/db.ts` ↔ `server/validation.ts` criada pela F3 (só usada dentro de funções); a suíte confirma ou não em execução.
-- Arquivos do projeto alterados às 14:35 de 2026-12-18 por sessão desconhecida; o usuário confirmou seguir.
+- Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
+- Teste 12 da suíte oscilou uma vez em 2026-12-18 e passou 3 de 3 na repetição.
 
 ## Não confiar sem checar
 
-- ~1.860 linhas sem commit em 9 arquivos (`App.tsx`, `api.ts`, `types.ts`, `styles.css`, `server/db.ts`, `server/import.ts`, `server/index.ts`, `tests/smoke/adversarial.spec.ts`), origem não auditada.
-- IMP-044: edições da prévia (cpfEdits/contactEdits/addressEdits) não são aplicadas na importação em lote.
-- IMP-042: entrega declarada (M1–M7, "tsc sem erros") é falsa; o código citado não existe.
-- 64 arquivos não rastreados (logs, CSVs de stress, scripts avulsos, `App.tsx.restored`): não apagar sem pedido.
-- Suíte Playwright em execução; teste 21 duplicado no spec; `adversarial.spec.ts` passou de CRLF para LF (efeito do sed do subagente).
+- A busca de CEP por clique na importação não teve revisão independente; suíte 62 passed.
+- `dados-exemplo/` (dados pessoais) e `scripts/` ficam fora do git de propósito: não commitar nem apagar sem pedido.
+- IMP-057/058: a conferência visual foi feita só pela coordenadora; os revisores não viram a tela.
+- `DESIGN.md` diz que o toast fica no canto superior direito; o código usa o inferior direito.
 
 ## Arquivos do projeto
 
-- `PLAN.md` — objetivo, critérios, decisões, etapas e diário (o plano vigente está no fim, "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…042
+- `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…058
+- `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

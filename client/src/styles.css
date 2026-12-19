@@ -903,6 +903,15 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .import-grid td input, .import-grid td select { width: 100%; }
 .import-grid td:last-child { width: 1%; white-space: nowrap; }
 .import-grid + .btn { margin-top: 8px; }
+/* Endereços (8 colunas): botões empilhados e CEP sempre legível. */
+.import-grid td:last-child:nth-child(8) .btn { display: flex; width: 100%; justify-content: center; }
+.import-grid td:last-child:nth-child(8) .btn + .btn { margin-top: 4px; }
+.import-grid td:first-child:nth-last-child(8) input { min-width: 12ch; }
+/* Tela estreita: rola a grade, não a página. */
+@media (max-width: 720px) {
+  .import-grid { display: block; overflow-x: auto; }
+  .import-grid td input, .import-grid td select { min-width: 12ch; }
+}
 
 /* Refino 2026-12-18: botão nativo do campo de arquivo no mesmo desenho do .btn secundário. */
 input[type="file"]::file-selector-button {

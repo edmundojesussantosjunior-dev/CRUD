@@ -177,3 +177,14 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - Sessão encerrada; tudo na `master` (último commit da trilha front: 4ba21db). Kit: verificar-e-entregar orienta screenshots dentro do projeto (`.revisao/`, ignorada pelo git) para revisão visual por subagente.
 - Próxima sessão (S02): rotina de início; depois o teste de subagente com modelo gratuito. Sem findings abertos além de IMP-002/017 (adiados).
 
+### 2026-12-19 15:00 — S01 (revisão do PRODUCT.md, `impeccable init`)
+- Feito: `PRODUCT.md` emendado com o uso confirmado (pessoal, bases grandes de CSV), a importação por CPF no lugar do lote, anexos e aniversários entregues, fusão com tela futura, e o visual apontando para o `DESIGN.md`.
+- Corrigido: o `STATE.md` fechado em 2026-12-18 tinha seções antigas (typecheck, 1.860 linhas sem commit); reescrito por inteiro.
+- Pendente com o usuário: ViaCEP automático ao sair do campo CEP na importação × regra "somente por clique".
+- Não verificado: nenhum teste rodado (só documentação mudou).
+
+### 2026-12-19 15:06 — S01 (CEP só por clique na importação)
+- Decidido pelo usuário: na importação, o ViaCEP só é consultado por clique, como no formulário.
+- Feito: botão "Buscar CEP" por endereço no lugar da busca ao sair do campo; CEP inválido e falha da busca avisam; Confirmar e Pular esperam a busca terminar. Grade de endereços ajustada (botões empilhados; em tela estreita rola a grade, não a página).
+- Verificado: typecheck 0, build 0, suíte 62 passed (teste 18 ampliado: sair do campo não consulta, clicar consulta uma vez), banco real intacto, capturas em 1024 e 375 px.
+- Não verificado: sem revisão independente; ViaCEP real não consultado (resposta simulada no teste).
