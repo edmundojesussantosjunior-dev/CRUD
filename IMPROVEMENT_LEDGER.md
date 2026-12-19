@@ -2,15 +2,15 @@
 
 ## Resumo (reescrito a cada checkpoint)
 
-- **Atualizado em:** 2026-12-18 15:36
+- **Atualizado em:** 2026-12-19 15:19
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-059
+- **Próximo ID de finding livre:** IMP-060
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
-| VERIFIED | IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| VERIFIED | IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -802,6 +802,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | IMP-057 | Botões e grade da tela de importação contra o DESIGN.md (`App.tsx` ImportWizard, `styles.css`) | Executor (haiku, esforço baixo) | acc3d4b85683cdd39 | S01 | — (arquivos exclusivos) | ENTREGUE | 2026-12-18 19:04; timebox 15 min |
 | REV-S01g | Revisão independente IMP-057 + IMP-058 com tela renderizada (só leitura) | Revisor (haiku, esforço baixo) | a93cdc67b2c52c576 | S01 | — (somente leitura) | PARCIAL | 2026-12-18 19:15; timebox 15 min |
 | REV-S01h | Revisão visual do refino com screenshots no sandbox de teste (só leitura) | Revisor (haiku, esforço baixo) | afd68e9288a677cd2 | S01 | — (somente leitura) | PARCIAL | 2026-12-18 19:16; timebox 15 min |
+| REV-S01i | Revisão prática da busca de CEP por clique na importação (commit 218c714) | Revisor (haiku, esforço baixo) | ac0e03889c68f2b0b | S01 | somente leitura; screenshots em `.revisao/` | ENTREGUE | 2026-12-19 15:14; timebox 15 min |
 
 ### Log de iterações
 
@@ -1188,3 +1189,19 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-18 19:15 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S01) | revisão REV-S01g atribuída |
 | 2026-12-18 19:16 | REVIEW_PENDING (sem mudança) | coordenadora (S01) | REV-S01g PARCIAL: A (importação), pisos e typecheck PASS; DESIGN.md divergente do CSS (padding dos botões, raio 4px, trilho do acordeão, raio do toast) → corrigido; token órfão removido; tela não vista (prompt proibia copiar o banco) → REV-S01h com o sandbox de teste |
 | 2026-12-18 19:22 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01g/h: código, pisos (44px, foco 3px), escala de raios/sombras e DESIGN.md×CSS PASS após correções (DESIGN.md: botões, raio 4px, trilho do acordeão, raio do toast; token órfão removido); typecheck 0; smoke 62 passed; SHA OK. Limitação: os revisores não viram a tela (1ª: prompt proibia copiar o banco; 2ª: leitura de PNG fora do projeto bloqueada pelo app — não contornada); conferência visual feita pela coordenadora no sandbox (lista, formulário, modal, toast, importação), que acrescentou o estilo do botão do campo de arquivo |
+
+#### IMP-059 - Importação consultava o ViaCEP ao sair do campo CEP
+
+- **Status:** VERIFIED
+- **Priority:** MEDIUM
+- **Local:** `client/src/App.tsx` (`ImportWizard`, `lookupCep`), `client/src/styles.css` (`.import-grid`), `tests/smoke/adversarial.spec.ts` (teste 18)
+- **Autor:** coordenadora (S01), na revisão do `PRODUCT.md`; decisão do usuário: "Só por clique"
+- **Problema:** sair do campo CEP consultava o serviço e substituía o endereço já corrigido; falhas passavam em silêncio.
+- **Executor:** coordenadora (S01); revisão por instância nova
+- **Mudança:** botão "Buscar CEP" por endereço, avisos de CEP inválido e de falha, Confirmar/Pular aguardam a busca; grade com botões empilhados e rolagem própria em tela estreita. Commit 218c714.
+- **Verificação da coordenadora:** typecheck 0, build 0, smoke 62 passed, SHA do banco OK, capturas em 1024 e 375 px.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 15:14 | → REVIEW_PENDING | coordenadora (S01) | entregue no commit 218c714 antes do registro; revisão REV-S01i atribuída a pedido do usuário |
+| 2026-12-19 15:19 | REVIEW_PENDING → VERIFIED | coordenadora (S01) | REV-S01i: requisito, falhas, linha certa, 44px, sem rolagem da página e typecheck PASS; achado médio (edição no endereço durante a busca era sobrescrita) corrigido travando logradouro, bairro, cidade e UF enquanto busca; teste 18 ampliado e provado por mutação (com a busca ao sair do campo, falha: esperado 0, recebido 1); smoke 62 passed; SHA OK. A correção foi conferida pela coordenadora, sem segunda revisão. Aceitos (baixa): Voltar liberado durante a busca, sem erro; grade em 320/375 px rola sem indicação visual |

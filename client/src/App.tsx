@@ -2452,12 +2452,12 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                 {draft.addresses.map((a, i) => (
                   <tr key={i}>
                     <td><input type="text" aria-label={`CEP do endereço ${i + 1}`} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} disabled={cepSearching === i} /></td>
-                    <td><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} disabled={cepSearching === i} /></td>
                     <td><input type="text" aria-label={`Número do endereço ${i + 1}`} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} /></td>
                     <td><input type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
-                    <td><input type="text" aria-label={`Bairro do endereço ${i + 1}`} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} /></td>
-                    <td><input type="text" aria-label={`Cidade do endereço ${i + 1}`} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} /></td>
-                    <td><input type="text" aria-label={`UF do endereço ${i + 1}`} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} /></td>
+                    <td><input type="text" aria-label={`Bairro do endereço ${i + 1}`} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} disabled={cepSearching === i} /></td>
+                    <td><input type="text" aria-label={`Cidade do endereço ${i + 1}`} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} disabled={cepSearching === i} /></td>
+                    <td><input type="text" aria-label={`UF do endereço ${i + 1}`} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} disabled={cepSearching === i} /></td>
                     <td>
                       <button type="button" className="btn btn--secondary" aria-label={`Buscar CEP do endereço ${i + 1}`} disabled={busy || cepSearching !== null} onClick={() => void lookupCep(i, a.cep)}>{cepSearching === i ? 'Buscando…' : 'Buscar CEP'}</button>
                       <button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} disabled={cepSearching !== null} onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover</button>

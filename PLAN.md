@@ -188,3 +188,8 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - Feito: botão "Buscar CEP" por endereço no lugar da busca ao sair do campo; CEP inválido e falha da busca avisam; Confirmar e Pular esperam a busca terminar. Grade de endereços ajustada (botões empilhados; em tela estreita rola a grade, não a página).
 - Verificado: typecheck 0, build 0, suíte 62 passed (teste 18 ampliado: sair do campo não consulta, clicar consulta uma vez), banco real intacto, capturas em 1024 e 375 px.
 - Não verificado: sem revisão independente; ViaCEP real não consultado (resposta simulada no teste).
+
+### 2026-12-19 15:19 — S01 (revisão do IMP-059)
+- REV-S01i (haiku): requisito confirmado na prática; achado médio corrigido (campos que a busca preenche ficam travados enquanto ela roda).
+- Verificado: teste 18 falha com a busca automática reintroduzida e passa com a correção; typecheck 0; suíte 62 passed; banco real intacto.
+- Não verificado: ViaCEP real; a correção não teve segunda revisão.
