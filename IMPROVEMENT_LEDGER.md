@@ -10,8 +10,7 @@
 
 | Status | Findings |
 |---|---|
-| IDENTIFIED | IMP-064 |
-| VERIFIED | IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
+| VERIFIED | IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -819,6 +818,8 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | O4 | IMP-065: fila da sessão e CPF vazio na verificação de órfãos | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar4.ps1 o4` | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 16:22; timebox 15 min |
 | O5 | IMP-065: mesma correção da O4, 2ª tentativa | Executor (claude-omni, ultracode/xhigh) | terminal do usuário, `rodar4.ps1 o5` | S02 | cópia isolada no scratchpad | ABORTADA | 2026-12-19 16:43; timebox 15 min |
 | G3 | IMP-065: mesma correção da O4/O5 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 16:46; timebox 15 min |
+| G4 | IMP-064 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 17:02; timebox 15 min |
+| REV-S02d | IMP-064: diff e teste 25 | Revisor (Codex CLI) | `codex exec --sandbox read-only --ephemeral` | S02 | cópia isolada, sem dados pessoais | CONCLUÍDA | 2026-12-19 17:16; timebox 10 min |
 
 ### Log de iterações
 
@@ -1293,16 +1294,19 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 #### IMP-064 - Restaurar uma pessoa reativa vínculo com outra que continua excluída
 
-- **Status:** IDENTIFIED
+- **Status:** VERIFIED
 - **Priority:** LOW
 - **Local:** `server/index.ts`, `POST /api/persons/:id/restore-total`
 - **Autor:** coordenadora (S02), na leitura da G1
 - **Problema:** a restauração total reativa todos os vínculos da cascata sem conferir se a outra pessoa está ativa. Se X e Y são vinculadas, X é excluída e depois Y é excluída ou fundida, restaurar X deixa um vínculo ativo com uma pessoa excluída. Já existia antes da fusão; visto por leitura, não reproduzido.
 - **Critérios de aceitação:** restaurar X não deixa vínculo ativo com pessoa excluída.
+- **Executor:** opencode, openrouter/free (G4, sessão S02)
 - **Historico:**
 | Data/hora | Transição | Quem | Motivo/evidência |
 |---|---|---|---|
 | 2026-12-19 15:45 | → IDENTIFIED | coordenadora (S02) | leitura do código |
+| 2026-12-19 17:02 | IDENTIFIED → IN_PROGRESS | coordenadora (S02) | aprovado pelo usuário; reproduzido no teste 25 (prévia promete o vínculo, e ele fica ativo com pessoa excluída). O contrato passa o vínculo para o grupo de exclusão da outra pessoa, senão ele não voltaria; delegado ao opencode (G4) |
+| 2026-12-19 17:16 | IN_PROGRESS → VERIFIED | coordenadora (S02) | G4 (opencode, 11 min) correta; integrada a mesma regra em forma menor. Teste 25 falhava antes e passa agora; suíte 66 passed; SHA do banco real OK. REV-S02d (Codex) deu REVISAR com 1 achado, descartado: a linha Y→X é comparada com a pessoa que não é X, e o teste 25 prova que ela continua excluída (a prévia de Y ainda a lista depois de X voltar) |
 
 #### IMP-065 - Importação ignora em silêncio contatos e endereços sem pessoa
 

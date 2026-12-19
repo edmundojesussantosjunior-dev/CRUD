@@ -263,8 +263,8 @@ function cascadeRestoreLabels(p: PersonRow): Array<{ label: string }> {
   ) as unknown as AddressRow[];
   const links = (
     groupId
-      ? db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' AND l.CascadeGroupId = ? ORDER BY l.Id ASC`).all(p.Id, groupId)
-      : db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' ORDER BY l.Id ASC`).all(p.Id)
+      ? db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' AND l.CascadeGroupId = ? AND o.IsDeleted = 0 ORDER BY l.Id ASC`).all(p.Id, groupId)
+      : db.prepare(`SELECT l.*, o.Name AS OtherName FROM PersonLinks l JOIN Persons o ON o.Id = l.OtherPersonId WHERE l.PersonId = ? AND l.IsDeleted = 1 AND l.DeleteOrigin = 'Cascade' AND o.IsDeleted = 0 ORDER BY l.Id ASC`).all(p.Id)
   ) as unknown as Array<PersonLinkRow & { OtherName: string }>;
   const attachments = (
     groupId
@@ -1282,9 +1282,16 @@ app.post("/api/persons/:id/restore-total", (req, res) => {
           fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
         });
       }
-      const links = (groupId
+      const cascadeLinks = (groupId
         ? db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND CascadeGroupId = ? ORDER BY Id ASC`).all(groupId)
         : db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`).all(id, id)) as unknown as PersonLinkRow[];
+      /* IMP-064: vínculo com pessoa ainda excluída não volta agora; passa para a cascata dela e volta com ela. */
+      const links = cascadeLinks.filter((l) => {
+        const other = getPerson(l.PersonId === id ? l.OtherPersonId : l.PersonId)!;
+        if (other.IsDeleted === 0) return true;
+        db.prepare(`UPDATE PersonLinks SET CascadeGroupId = ? WHERE Id = ?`).run(other.CascadeGroupId, l.Id);
+        return false;
+      });
       for (const pk of new Set(links.map((l) => l.PairKey))) {
         const conflict = db.prepare(`SELECT Id FROM PersonLinks WHERE PairKey = ? AND IsDeleted = 0`).get(pk) as unknown as { Id: number } | undefined;
         if (conflict) {

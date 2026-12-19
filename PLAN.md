@@ -203,3 +203,5 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **2026-12-19 16:18 · S02 (revisão):** REV-S02a (claude-omni, código) sem achado válido; REV-S02b (Haiku com Playwright) achou o foco perdido na fusão, corrigido; IMP-061 e IMP-065 VERIFIED; suíte 65 passed; SHA do banco real OK. Falta o commit.
 - **2026-12-19 16:59 · S02 (revisão do Codex):** REV-S02c achou 2 defeitos reais em IMP-065 (fila da sessão e CPF vazio); O4 e O5 (claude-omni) falharam sem editar nada, G3 (opencode) resolveu; suíte 65 passed; SHA OK. Falta o commit.
 - **2026-12-19 17:00 · S02:** commit autorizado pelo usuário; `dados-exemplo/` e `scripts/` ficam fora de propósito; sem push.
+- **2026-12-19 17:16 · S02 (IMP-064):** vínculo com pessoa ainda excluída passa para a cascata dela e volta com ela; G4 (opencode) e teste 25; Codex sem achado válido; suíte 66 passed; SHA OK. Falta o commit.
+- **2026-12-19 17:17 · S02:** commit e push do IMP-064 autorizados pelo usuário.

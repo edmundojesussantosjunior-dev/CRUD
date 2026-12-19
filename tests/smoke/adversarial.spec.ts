@@ -2310,3 +2310,64 @@ test('24. importação: contatos e endereços sem pessoa aparecem como aviso, se
   await expect(page.getByRole('alert')).toContainText('Não foi possível verificar');
   await expect(page.getByRole('button', { name: 'Confirmar e próximo' })).toBeEnabled();
 });
+
+/* IMP-064: vínculo só fica ativo com as duas pessoas ativas; a última a ser restaurada o traz de volta. */
+test('25. restaurar total: vínculo com pessoa ainda excluída espera por ela e não se perde', async ({ request }) => {
+  const mk = (tag: string, n: string) => seedPerson(request, uName(tag), nextCpfDigits(), [cellPayload], [addrPayload(n)]);
+  const x = await mk('RestVincX', '2501');
+  const y = await mk('RestVincY', '2502');
+  const z = await mk('RestVincZ', '2503');
+  const save = async (id: number, links: any[]) => {
+    const d = await getPersonApi(request, id);
+    const res = await request.put(`/api/persons/${id}`, { data: {
+      name: d.name, cpf: d.cpf, birthDate: d.birthDate, additionalInfo: d.additionalInfo, contacts: d.contacts, addresses: d.addresses, links,
+    } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const del = async (id: number) => expect((await request.delete(`/api/persons/${id}`)).ok()).toBeTruthy();
+  const restore = async (id: number) => {
+    const res = await request.post(`/api/persons/${id}/restore-total`);
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const linksOf = async (id: number) => (await getPersonApi(request, id)).links;
+  const previewLinks = async (id: number) => {
+    const p = (await (await request.get('/api/restores/persons')).json()).find((r: any) => r.id === id);
+    return p.cascadeItems.filter((i: any) => i.label.startsWith('Vínculo:')).length;
+  };
+  const bothLinked = async () => {
+    expect(await linksOf(x.id)).toMatchObject([{ otherPersonId: y.id, type: 'parent', observation: 'obs 25' }]);
+    expect(await linksOf(y.id)).toMatchObject([{ otherPersonId: x.id, type: 'child', observation: 'obs 25' }]);
+  };
+  await save(x.id, [{ otherPersonId: y.id, type: 'parent', observation: 'obs 25' }]);
+
+  // X sai antes de Y. A prévia de X não promete o vínculo; salvar X não pode apagá-lo.
+  await del(x.id);
+  expect(await previewLinks(x.id)).toBe(1);
+  await del(y.id);
+  expect(await previewLinks(x.id)).toBe(0);
+  await restore(x.id);
+  expect(await linksOf(x.id)).toEqual([]);
+  await save(x.id, []);
+  expect(await previewLinks(y.id)).toBe(1);
+  await restore(y.id);
+  await bothLinked();
+
+  // X volta e sai de novo antes de Y voltar: o vínculo passa de um para o outro.
+  await del(x.id);
+  await del(y.id);
+  await restore(x.id);
+  await del(x.id);
+  await restore(y.id);
+  expect(await linksOf(y.id)).toEqual([]);
+  await restore(x.id);
+  await bothLinked();
+
+  // Y foi fundida em outra pessoa enquanto X estava excluída.
+  await del(x.id);
+  const merge = await request.post('/api/merge', { data: { survivorId: z.id, loserId: y.id } });
+  expect(merge.ok(), await merge.text()).toBeTruthy();
+  await restore(x.id);
+  await save(x.id, []);
+  await restore(y.id);
+  await bothLinked();
+});

@@ -18,11 +18,11 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 - **Etapa ou fase atual:** S02: teste de modelo gratuito como subagente, com a fusão de pessoas (IMP-060 servidor, IMP-061 tela)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** S02: fusão com vínculos e anexos, tela de fusão, CSV com quebra de linha, índice por CPF e aviso de contatos e endereços sem pessoa (IMP-060 a 063 e 065); typecheck 0, build 0 e suíte 65 passed em 2026-12-19 17:00; conferir o último commit com `git log`.
+- **Última coisa concluída *e verificada*:** S02: fusão com vínculos e anexos, tela de fusão, CSV com quebra de linha, índice por CPF e aviso de contatos e endereços sem pessoa e vínculo preservado na restauração (IMP-060 a 065); typecheck 0, build 0 e suíte 66 passed em 2026-12-19 17:00; conferir o último commit com `git log`.
 
 ## Próxima ação
 
-IMP-064 (baixa), se o usuário quiser; o trabalho da S02 está commitado (confira com `git log`), sem push.
+Nenhuma pendente: o trabalho da S02, com o IMP-064, está commitado e no GitHub (confira com `git log` e `git status -sb`). Findings adiados: IMP-002 e IMP-017.
 
 ## Em andamento (pode estar incompleto)
 
@@ -32,7 +32,7 @@ IMP-064 (baixa), se o usuário quiser; o trabalho da S02 está commitado (confir
 
 ## Aguardando o usuário
 
-- Autorização para o push da branch.
+- Nada.
 
 ## Bloqueios e riscos ativos
 
