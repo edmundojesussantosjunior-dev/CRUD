@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-19 20:38
+- **Atualizado em:** 2026-12-19 22:02
 - **Sessão:** S02
 - **Modo:** MULTIAGENTE
 - **Estado:** EXECUTANDO
@@ -18,11 +18,11 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 - **Etapa ou fase atual:** S02: melhorias do front a partir do critique do Impeccable de 2026-12-19 (23/40), em três ondas
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** ondas 1, 2 e 3 do front e importação (IMP-066 a 077 VERIFIED); typecheck 0, build 0 e suíte 77 passed em 2026-12-19 20:32; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-066 a 083 VERIFIED; typecheck 0, build 0 e suíte completa 83 passed em 2026-12-19; banco real intacto.
 
 ## Próxima ação
 
-Tratar os 38 achados restantes do critique 2 (o mais recente em `.impeccable/critique/`), conforme a escolha do usuário.
+Escolher com o usuário os próximos achados da crítica 2 (`.impeccable/critique/`).
 
 ## Em andamento (pode estar incompleto)
 
@@ -32,7 +32,7 @@ Tratar os 38 achados restantes do critique 2 (o mais recente em `.impeccable/cri
 ## Aguardando o usuário
 
 - F14: permitir busca na Auditoria (contraria PRODUCT.md)?
-- Os outros 38 achados do critique 2 (26/40): quais corrigir?
+- Os achados restantes do critique 2 (26/40): quais corrigir?
 
 ## Bloqueios e riscos ativos
 
@@ -41,6 +41,7 @@ Tratar os 38 achados restantes do critique 2 (o mais recente em `.impeccable/cri
 
 ## Não confiar sem checar
 
+- Commit e push de IMP-078 a 083 autorizados em 2026-12-19: conferir com `git status` e `git log origin/master`.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
 - IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
 - IMP-061: a correção do foco, posterior à revisão, foi conferida só pela coordenadora (teste 23 e suíte 65 passed).
@@ -52,6 +53,6 @@ Tratar os 38 achados restantes do critique 2 (o mais recente em `.impeccable/cri
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…077
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…083
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

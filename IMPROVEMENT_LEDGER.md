@@ -5,13 +5,13 @@
 - **Atualizado em:** 2026-12-19 15:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-078
+- **Próximo ID de finding livre:** IMP-084
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077 |
+| VERIFIED | IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -842,6 +842,13 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | REV-W3B | IMP-074, IMP-069 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 19:58; 2 achados, descartados: rascunho anterior a esta versão mostra o texto de antes, uma vez só; o resumo da importação fecha, mas cada campo errado segue com marca e mensagem, e ele volta completo ao confirmar |
 | I1 | IMP-076, IMP-077 | Executor (Qoder) | `qodercli` | S02 | cópia isolada `fusao/i1` | ENTREGUE | 2026-12-19 20:28 |
 | REV-I1 | IMP-076, IMP-077 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 20:29; 1 achado, descartado: data com hora (`1982-03-04T12:00:00`) é lida como 1982-03-04, que é o dia certo e aparece na tela antes de gravar |
+| M1 | IMP-078 a IMP-081 | Executor (Qoder) | `qodercli` | S02 | cópia isolada `fusao/m1` | VERIFICADA | 2026-12-19 20:40 |
+| REV-M1 | IMP-078 a IMP-081 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 20:46; nenhum defeito |
+| N1 | IMP-082 | Executor (opencode, openrouter/free, médio) | `opencode run` em segundo plano | S02 | cópia isolada `fusao/n1` | VERIFICADA | 2026-12-19 20:43 |
+| N2 | IMP-083 | Executor (claude-omni, xhigh) | terminal do usuário, `rodar.ps1 n2` | S02 | cópia isolada `fusao/n2` | ABORTADA | 2026-12-19 20:43 |
+| N3 | IMP-083 | Executor (Qoder) | `qodercli` | S02 | cópia isolada `fusao/n3` | VERIFICADA | 2026-12-19 21:02; refaz N2 |
+| REV-N3 | IMP-083 e ajuste do IMP-082 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 21:04; 1 achado, descartado |
+| REV-N1 | IMP-082 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | VERIFICADA | 2026-12-19 20:54; 2 achados, 1 real e corrigido |
 | REV-W2 | IMP-069, IMP-071, IMP-072 | Revisor (Codex) | `codex exec` só leitura | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:08; 1 achado médio (mensagem junto do campo em contatos e endereços), corrigido |
 | W2C | IMP-071 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:00; timebox 15 min |
 | W2D | IMP-072 | Executor (Qoder) | `qodercli -p` em segundo plano | S02 | cópia isolada no scratchpad | ENTREGUE | 2026-12-19 18:00; timebox 15 min |
@@ -1555,3 +1562,110 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-19 20:27 | APPROVED → IN_PROGRESS | coordenadora (S02) | I1, Qoder em cópia isolada |
 | 2026-12-19 20:29 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | integrado; typecheck 0, build 0, testes 29, 32, 35 e 36 passam |
 | 2026-12-19 20:32 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 77 de 77; REV-I1 sem correção a fazer; banco real intacto |
+
+#### IMP-078 - Busca de CEP apaga o que o usuário digitou
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (M1, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** `searchCep` e `lookupCep`, client/src/App.tsx
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** resposta do ViaCEP sem logradouro ou bairro apaga os valores digitados, na ficha e na importação.
+- **Critérios de aceitação:** valor vazio da resposta não apaga o da tela, e um aviso cita o que foi mantido.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:40 | → IDENTIFIED | coordenadora (S02) | conferido no código |
+| 2026-12-19 20:40 | IDENTIFIED → APPROVED | usuário | "Pode corrigir esses quatro" |
+| 2026-12-19 20:40 | APPROVED → IN_PROGRESS | coordenadora (S02) | M1, Qoder em cópia isolada |
+| 2026-12-19 20:46 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | M1 integrada sem ajuste; typecheck 0, build 0, testes 37 a 40 passam; REV-M1 sem defeitos; falta a suíte completa |
+| 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |
+
+#### IMP-079 - Tipo de contato desconhecido vira "Outro" sem aviso
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (M1, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** `toContactType`, client/src/App.tsx
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** `whatsapp` no CSV é gravado como Outro sem aviso.
+- **Critérios de aceitação:** tipo não reconhecido fica sem escolha, marcado com o texto original, e só grava depois da escolha.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:40 | → IDENTIFIED | coordenadora (S02) | conferido no código |
+| 2026-12-19 20:40 | IDENTIFIED → APPROVED | usuário | "Pode corrigir esses quatro" |
+| 2026-12-19 20:40 | APPROVED → IN_PROGRESS | coordenadora (S02) | M1, Qoder em cópia isolada |
+| 2026-12-19 20:46 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | M1 integrada sem ajuste; typecheck 0, build 0, testes 37 a 40 passam; REV-M1 sem defeitos; falta a suíte completa |
+| 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |
+
+#### IMP-080 - Vínculo não diz quem é pai de quem
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (M1, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** Vínculos em `PersonForm`, client/src/App.tsx
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** o tipo já vem "Pai ou mãe" e a tela não diz o sentido; risco de gravar invertido.
+- **Critérios de aceitação:** tipo começa sem escolha e uma frase diz o sentido ("Bruno é pai ou mãe de Ana.").
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:40 | → IDENTIFIED | coordenadora (S02) | conferido no código |
+| 2026-12-19 20:40 | IDENTIFIED → APPROVED | usuário | "Pode corrigir esses quatro" |
+| 2026-12-19 20:40 | APPROVED → IN_PROGRESS | coordenadora (S02) | M1, Qoder em cópia isolada |
+| 2026-12-19 20:46 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | M1 integrada sem ajuste; typecheck 0, build 0, testes 37 a 40 passam; REV-M1 sem defeitos; falta a suíte completa |
+| 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |
+
+#### IMP-081 - Busca por nome com número traz CPFs
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (M1, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** `GET /api/persons`, server/index.ts
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** "Zélia 320" traz também quem tem 320 no CPF.
+- **Critérios de aceitação:** texto com letra busca só no nome.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:40 | → IDENTIFIED | coordenadora (S02) | conferido no código |
+| 2026-12-19 20:40 | IDENTIFIED → APPROVED | usuário | "Pode corrigir esses quatro" |
+| 2026-12-19 20:40 | APPROVED → IN_PROGRESS | coordenadora (S02) | M1, Qoder em cópia isolada |
+| 2026-12-19 20:46 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | M1 integrada sem ajuste; typecheck 0, build 0, testes 37 a 40 passam; REV-M1 sem defeitos; falta a suíte completa |
+| 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |
+
+#### IMP-082 - "Restaurar em Auditoria" deixa a tela longe do botão
+
+- **Status:** VERIFIED
+- **Executor:** opencode, openrouter/free (N1, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** `AuditPanel`, client/src/App.tsx
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** a rolagem acontece antes de a lista carregar, e o botão fica milhares de pixels abaixo.
+- **Critérios de aceitação:** com a lista carregada, o gatilho de "Restaurar total" fica visível e com o foco.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:43 | → IN_PROGRESS | coordenadora (S02) | o usuário pediu algo para testar no opencode e no claude-omni |
+| 2026-12-19 20:52 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | N1 (opencode, 7 min 39 s) integrada sem mudança; teste 41 passa; faltam a revisão do Codex e a suíte completa |
+| 2026-12-19 20:54 | REVIEW_PENDING (sem mudança) | coordenadora (S02) | REV-N1 (Codex): 2 achados. O 1º é real e foi reproduzido (com resposta rápida, o foco ainda está no aviso clicado e o pedido era descartado): corrigido, e o teste 41 agora cobre resposta rápida e lenta. O 2º foi descartado: ao voltar, o foco está na aba clicada e o pedido cai (coberto no teste 41) |
+| 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |
+
+#### IMP-083 - Busca não diz quantas pessoas encontrou
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (N3, sessão S02)
+- **Priority:** MEDIUM
+- **Local:** lista de pessoas, client/src/App.tsx
+- **Autor:** Impeccable critique 2, avaliação A (S02)
+- **Problema:** o total não aparece nem é anunciado para leitor de tela.
+- **Critérios de aceitação:** total visível em região `status`, coerente com a busca na tela.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-19 20:43 | → IN_PROGRESS | coordenadora (S02) | o usuário pediu algo para testar no opencode e no claude-omni |
+| 2026-12-19 21:02 | IN_PROGRESS → IN_PROGRESS | coordenadora (S02) | claude-omni estourou 18 min com JSX quebrado e sem mostrar o total (N2 abortada); reatribuído ao Qoder (N3) |
+| 2026-12-19 21:04 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | N3 (Qoder, 50 s) integrada sem mudança; typecheck 0, build 0, teste 42 passa; telas conferidas em 1440 e 390; REV-N3 e suíte completa em andamento |
+| 2026-12-19 21:05 | REVIEW_PENDING (sem mudança) | coordenadora (S02) | REV-N3 (Codex): 1 achado, descartado. Manter o total anterior até a resposta chegar é o contrato (número e palavra mudam juntos); limpar a cada tecla faria a linha piscar. Ajuste do IMP-082: sem defeito. Falta a suíte completa |
+| 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |

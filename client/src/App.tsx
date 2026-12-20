@@ -252,6 +252,14 @@ const LINK_TYPE_LABELS: Record<PersonLinkType, string> = {
   sibling: 'Irmão ou irmã',
 };
 
+function isPersonLinkType(value: string): value is PersonLinkType {
+  return value === 'spouse' || value === 'parent' || value === 'child' || value === 'sibling';
+}
+
+function isContactType(value: string): value is ContactType {
+  return value === 'LandlinePhone' || value === 'CellPhone' || value === 'Email' || value === 'Other';
+}
+
 function maskCep(raw: string): string {
   const d = phoneDigits(raw).slice(0, 8);
   if (d.length <= 5) return d;
@@ -415,7 +423,7 @@ interface LinkRow {
   otherCpf: string;
   search: string;
   results: PersonListItem[];
-  type: PersonLinkType;
+  type: PersonLinkType | '';
   observation: string;
   saved: boolean;
   touched: boolean;
@@ -429,7 +437,7 @@ function emptyLinkRow(): LinkRow {
     otherCpf: '',
     search: '',
     results: [],
-    type: 'parent',
+    type: '',
     observation: '',
     saved: false,
     touched: false,
@@ -523,7 +531,9 @@ function sanitizeDraftLinkRow(raw: unknown): LinkRow | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.key !== 'number' || !Number.isFinite(r.key)) return null;
-  if (typeof r.type !== 'string' || !DRAFT_LINK_TYPES.has(r.type)) return null;
+  if (typeof r.type !== 'string') return null;
+  const type = r.type === '' ? '' : DRAFT_LINK_TYPES.has(r.type) ? (r.type as PersonLinkType) : null;
+  if (type === null) return null;
   if (r.observation !== undefined && typeof r.observation !== 'string') return null;
   if (r.otherName !== undefined && typeof r.otherName !== 'string') return null;
   if (r.otherCpf !== undefined && typeof r.otherCpf !== 'string') return null;
@@ -548,9 +558,9 @@ function sanitizeDraftLinkRow(raw: unknown): LinkRow | null {
     otherCpf: (r.otherCpf as string) ?? '',
     search: (r.search as string) ?? '',
     results,
-    type: r.type as PersonLinkType,
+    type,
     observation: (r.observation as string) ?? '',
-    saved: r.saved === true,
+    saved: type !== '' && r.saved === true,
     touched: r.touched === true,
     fromServer: r.fromServer === true,
   };
@@ -674,7 +684,12 @@ function contactHasContent(row: ContactRow): boolean {
 }
 
 function linkHasContent(row: LinkRow): boolean {
-  return row.otherPersonId !== undefined || row.search.trim() !== '' || row.observation.trim() !== '';
+  return (
+    row.otherPersonId !== undefined ||
+    row.search.trim() !== '' ||
+    row.observation.trim() !== '' ||
+    row.type !== ''
+  );
 }
 
 function addressHasContent(row: AddressRow): boolean {
@@ -749,6 +764,44 @@ interface ViaCepResponse {
   bairro?: string;
   localidade?: string;
   uf?: string;
+}
+
+interface CepLookupFields {
+  street: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+}
+
+/* IMP-078: campo vazio na resposta do ViaCEP preserva o valor atual da tela. */
+function cepLookupPatch(
+  data: ViaCepResponse,
+  current: CepLookupFields,
+): { patch: Partial<CepLookupFields>; warning: string | null } {
+  const incoming: CepLookupFields = {
+    street: data.logradouro ?? '',
+    neighborhood: data.bairro ?? '',
+    city: data.localidade ?? '',
+    state: (data.uf ?? '').trim().toUpperCase(),
+  };
+  const fields: Array<{ key: keyof CepLookupFields; label: string }> = [
+    { key: 'street', label: 'logradouro' },
+    { key: 'neighborhood', label: 'bairro' },
+    { key: 'city', label: 'cidade' },
+    { key: 'state', label: 'UF' },
+  ];
+  const patch: Partial<CepLookupFields> = {};
+  const kept: string[] = [];
+  for (const { key, label } of fields) {
+    if (incoming[key].trim() !== '') patch[key] = incoming[key];
+    else if (current[key].trim() !== '') kept.push(label);
+  }
+  if (kept.length === 0) return { patch, warning: null };
+  const listed = kept.length === 1 ? kept[0] : `${kept.slice(0, -1).join(', ')} e ${kept[kept.length - 1]}`;
+  return {
+    patch,
+    warning: `O CEP não informa ${listed}. Confira o que já estava preenchido.`,
+  };
 }
 
 /* IMP-046: tamanho legível (B / KB / MB, 1 casa decimal) para anexos. */
@@ -1210,6 +1263,8 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
     }
     return [emptyAddressRow()];
   });
+  const addressesRef = useRef(addresses);
+  addressesRef.current = addresses;
   const [links, setLinks] = useState<LinkRow[]>(() => {
     if (restoredDraft) return restoredDraft.links;
     if (initial && initial.links && initial.links.length > 0) {
@@ -1473,6 +1528,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
 
   const patchLink = (key: number, patch: Partial<LinkRow>) => {
     if (patch.otherPersonId !== undefined || patch.search !== undefined) clearFieldErrors([`link-person-${key}`]);
+    if (patch.type !== undefined) clearFieldErrors([`link-type-${key}`]);
     if (patch.observation !== undefined) clearFieldErrors([`link-observation-${key}`]);
     const isFieldChange =
       patch.otherPersonId !== undefined || patch.type !== undefined || patch.observation !== undefined || patch.search !== undefined;
@@ -1482,11 +1538,18 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
 
   const linkRowError = (row: LinkRow): string | null => {
     if (row.otherPersonId === undefined) return 'Selecione uma pessoa para o vínculo.';
+    if (row.type === '') return 'Selecione o tipo do vínculo.';
     if (initial && row.otherPersonId === initial.id) return 'A pessoa não pode ser vinculada a si mesma.';
     if (row.observation.trim().length > 255) return 'Observação deve ter no máximo 255 caracteres.';
     const dup = links.some((r) => r.key !== row.key && r.otherPersonId === row.otherPersonId);
     if (dup) return 'Pessoa já vinculada nesta lista.';
     return null;
+  };
+
+  const linkRowErrorFieldId = (row: LinkRow): string => {
+    if (row.otherPersonId === undefined) return `link-person-${row.key}`;
+    if (row.type === '') return `link-type-${row.key}`;
+    return `link-observation-${row.key}`;
   };
 
   const linkSearchSeqRef = useRef<Map<number, number>>(new Map());
@@ -1510,15 +1573,16 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   const saveLinkRow = (row: LinkRow, index: number) => {
     void index;
     const err = linkRowError(row);
+    const fieldIds = [`link-person-${row.key}`, `link-type-${row.key}`, `link-observation-${row.key}`];
     if (err) {
-      const fieldId = row.otherPersonId === undefined ? `link-person-${row.key}` : `link-observation-${row.key}`;
+      const fieldId = linkRowErrorFieldId(row);
       const fieldErr: FormFieldError = { fieldId, section: 'links', message: err };
-      replaceFieldErrors([fieldErr], [`link-person-${row.key}`, `link-observation-${row.key}`]);
+      replaceFieldErrors([fieldErr], fieldIds);
       patchLink(row.key, { touched: true });
       scheduleFocusError(fieldErr);
       return;
     }
-    clearFieldErrors([`link-person-${row.key}`, `link-observation-${row.key}`]);
+    clearFieldErrors(fieldIds);
     patchLink(row.key, { saved: true, touched: true, fromServer: false, observation: row.observation.trim() });
   };
 
@@ -1572,7 +1636,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   };
 
   const removeLinkRow = (row: LinkRow, index: number) => {
-    clearFieldErrors([`link-person-${row.key}`, `link-observation-${row.key}`]);
+    clearFieldErrors([`link-person-${row.key}`, `link-type-${row.key}`, `link-observation-${row.key}`]);
     setLinks((rows) => rows.filter((r) => r.key !== row.key));
     setPendingRowFocus({ target: 'add', kind: 'link' });
     if (row.id === undefined && !linkHasContent(row)) return;
@@ -1694,14 +1758,14 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       const data = (await res.json()) as ViaCepResponse;
       if (data.erro) throw new Error('CEP não encontrado');
       if (cepSearchSeqRef.current.get(row.key) !== token) return;
+      const current = addressesRef.current.find((r) => r.key === row.key) ?? row;
+      const { patch, warning } = cepLookupPatch(data, current);
+      if (warning) pushToast('warning', warning);
       patchAddress(
         row.key,
         {
           zipCode: maskCep(data.cep ?? cep),
-          street: data.logradouro ?? '',
-          neighborhood: data.bairro ?? '',
-          city: data.localidade ?? '',
-          state: (data.uf ?? '').trim().toUpperCase(),
+          ...patch,
           searching: false,
         },
         { fromSearch: true },
@@ -1759,18 +1823,28 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       }
     });
 
+    const linksPayload: Array<{ id?: number; otherPersonId: number; type: PersonLinkType; observation: string }> = [];
     links.forEach((row, i) => {
       const err = linkRowError(row);
       if (err) {
-        const fieldId = row.otherPersonId === undefined ? `link-person-${row.key}` : `link-observation-${row.key}`;
-        errors.push({ fieldId, section: 'links', message: err });
-      } else if (!row.saved) {
+        errors.push({ fieldId: linkRowErrorFieldId(row), section: 'links', message: err });
+        return;
+      }
+      if (row.otherPersonId === undefined || row.type === '') return;
+      if (!row.saved) {
         errors.push({
           fieldId: `link-person-${row.key}`,
           section: 'links',
           message: `Confirme o vínculo ${i + 1} antes de salvar a pessoa.`,
         });
+        return;
       }
+      linksPayload.push({
+        ...(row.id != null ? { id: row.id } : {}),
+        otherPersonId: row.otherPersonId,
+        type: row.type,
+        observation: row.observation.trim(),
+      });
     });
 
     if (errors.length > 0) {
@@ -1803,12 +1877,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         city: r.city.trim(),
         state: r.state.trim().toUpperCase(),
       })),
-      links: links.map((r) => ({
-        ...(r.id != null ? { id: r.id } : {}),
-        otherPersonId: r.otherPersonId!,
-        type: r.type,
-        observation: r.observation.trim(),
-      })),
+      links: linksPayload,
     };
 
     setSaving(true);
@@ -1843,6 +1912,12 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       savingRef.current = false;
       setSaving(false);
     }
+  };
+
+  const linkSentenceText = (row: LinkRow): string | null => {
+    if (row.otherPersonId === undefined || row.type === '') return null;
+    const target = name.trim() ? `de ${name.trim()}` : 'desta pessoa';
+    return `${row.otherName} é ${LINK_TYPE_LABELS[row.type].toLowerCase()} ${target}.`;
   };
 
   const age = birthDate && isBirthDateValid(birthDate) ? calculateAge(birthDate) : null;
@@ -2329,7 +2404,17 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
           </p>
         ))}
         <div className="row-list">
-          {links.map((row, i) => (
+          {links.map((row, i) => {
+            const sentence = linkSentenceText(row);
+            const typeError = fieldErrorFor(`link-type-${row.key}`);
+            const typeDescribedBy =
+              [
+                sentence ? `link-sentence-${row.key}` : null,
+                typeError ? `link-type-${row.key}-error` : null,
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined;
+            return (
             <div className="contact-row link-row" key={row.key} data-row-key={row.key}>
               <div className="field link-field--pessoa">
                 <label htmlFor={`link-person-${row.key}`}>Pessoa *</label>
@@ -2399,14 +2484,25 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                   aria-required="true"
                   value={row.type}
                   disabled={row.saved}
-                  onChange={(e) => patchLink(row.key, { type: e.target.value as PersonLinkType })}
+                  {...fieldProps(`link-type-${row.key}`)}
+                  aria-describedby={typeDescribedBy}
+                  onChange={(e) => {
+                    if (isPersonLinkType(e.target.value)) patchLink(row.key, { type: e.target.value });
+                  }}
                 >
+                  {row.type === '' ? <option value="">Selecione</option> : null}
                   {(Object.keys(LINK_TYPE_LABELS) as PersonLinkType[]).map((t) => (
                     <option key={t} value={t}>
                       {LINK_TYPE_LABELS[t]}
                     </option>
                   ))}
                 </select>
+                {sentence ? (
+                  <p className="field__read-only" id={`link-sentence-${row.key}`}>
+                    {sentence}
+                  </p>
+                ) : null}
+                {fieldErrorText(`link-type-${row.key}`)}
               </div>
               <div className="field link-field--obs">
                 <label htmlFor={`link-observation-${row.key}`}>Observação</label>
@@ -2452,7 +2548,8 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
         <button
           type="button"
@@ -2576,16 +2673,21 @@ function downloadTemplate(kind: CsvKind) {
   URL.revokeObjectURL(url);
 }
 
-/** Converte o tipo de contato do CSV (português ou já o valor do servidor) para os 4 valores aceitos. */
-function toContactType(raw: string): ContactType {
-  const v = raw.trim().toLowerCase();
-  if (['landlinephone', 'fixo', 'telefone', 'telefone fixo'].includes(v)) return 'LandlinePhone';
-  if (['cellphone', 'celular'].includes(v)) return 'CellPhone';
+/** Converte o tipo de contato do CSV (português ou já o valor do servidor) para os 4 valores aceitos; `''` = não reconhecido/vazio. */
+function toContactType(raw: string): ContactType | '' {
+  const v = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, '');
+  if (['landlinephone', 'fixo', 'telefone', 'telefonefixo'].includes(v)) return 'LandlinePhone';
+  if (['cellphone', 'celular', 'telefonecelular'].includes(v)) return 'CellPhone';
   if (['email', 'e-mail'].includes(v)) return 'Email';
-  return 'Other';
+  if (['outro', 'outros', 'other'].includes(v)) return 'Other';
+  return '';
 }
 
-interface ImportContactDraft { key: number; type: ContactType; value: string }
+interface ImportContactDraft { key: number; type: ContactType | ''; rawType: string; value: string }
 interface ImportAddressDraft { key: number; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }
 interface ImportDraft {
   name: string;
@@ -2600,9 +2702,10 @@ interface ImportErrors {
   cpf?: string;
   birthDate?: string;
   contacts: Record<number, string>;
+  contactTypes: Record<number, string>;
   addresses: Record<string, string>;
 }
-const emptyImportErrors = (): ImportErrors => ({ contacts: {}, addresses: {} });
+const emptyImportErrors = (): ImportErrors => ({ contacts: {}, contactTypes: {}, addresses: {} });
 const IMPORT_ADDRESS_FIELDS: Partial<Record<keyof ImportAddressDraft, AddressField>> = {
   cep: 'zipCode',
   logradouro: 'street',
@@ -2616,13 +2719,19 @@ function importBirthDateError(raw: string): string | undefined {
   if (!raw.trim() || toIsoDateOnly(raw)) return undefined;
   return `A data do arquivo ("${raw}") não é válida. Informe a data correta.`;
 }
+function importContactTypeError(c: ImportContactDraft): string | null {
+  if (c.type !== '') return null;
+  return c.rawType.trim() === ''
+    ? 'Escolha o tipo do contato.'
+    : `Tipo "${c.rawType}" não reconhecido. Escolha um tipo.`;
+}
 function toImportDraft(r: ImportRecord): ImportDraft {
   return {
     name: r.person.nome,
     cpf: normalizeCpfDigits(r.person.cpf).length === 11 ? formatCpf(r.person.cpf) : r.person.cpf,
     birthDate: toIsoDateOnly(r.person.data_nascimento),
     additionalInfo: r.person.informacoes_adicionais,
-    contacts: r.contacts.map((c) => ({ key: nextRowKey(), type: toContactType(c.tipo), value: c.valor })),
+    contacts: r.contacts.map((c) => ({ key: nextRowKey(), type: toContactType(c.tipo), rawType: c.tipo, value: c.valor })),
     addresses: r.addresses.map((a) => ({ key: nextRowKey(), cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: a.uf })),
   };
 }
@@ -2675,6 +2784,8 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [record, setRecord] = useState<ImportRecord | null>(null);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [orphans, setOrphans] = useState<ImportOrphans | 'error' | null>(null);
   const [cepSearching, setCepSearching] = useState<number | null>(null);
@@ -2736,10 +2847,17 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       onImported();
       return;
     }
+    const nextDraft = toImportDraft(next.record);
+    const nextErrors = emptyImportErrors();
     const birthErr = importBirthDateError(next.record.person.data_nascimento);
-    setImportErrors(birthErr ? { ...emptyImportErrors(), birthDate: birthErr } : emptyImportErrors());
+    if (birthErr) nextErrors.birthDate = birthErr;
+    for (const c of nextDraft.contacts) {
+      const typeErr = importContactTypeError(c);
+      if (typeErr) nextErrors.contactTypes[c.key] = typeErr;
+    }
+    setImportErrors(nextErrors);
     setRecord(next.record);
-    setDraft(toImportDraft(next.record));
+    setDraft(nextDraft);
     setPhase('review');
   };
 
@@ -2774,7 +2892,15 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       : importBirthDateError(record.person.data_nascimento) ?? validateBirthDate(draft.birthDate);
     if (birthErr) { errors.birthDate = birthErr; messages.push(birthErr); }
     if (draft.contacts.length === 0) messages.push('Cadastre ao menos 1 contato válido.');
+    const typedContacts: Array<{ type: ContactType; value: string }> = [];
     draft.contacts.forEach((c, i) => {
+      if (c.type === '') {
+        const err = importContactTypeError(c) ?? 'Escolha o tipo do contato.';
+        errors.contactTypes[c.key] = err;
+        messages.push(`Contato ${i + 1}: ${err}`);
+        return;
+      }
+      typedContacts.push({ type: c.type, value: c.value });
       const err = validateContact(c.type, c.value, isPhoneType(c.type) ? phoneDigits(c.value) : undefined);
       if (err) { errors.contacts[c.key] = err; messages.push(`Contato ${i + 1}: ${err}`); }
     });
@@ -2802,7 +2928,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
         cpf: normalizeCpfDigits(draft.cpf),
         birthDate: draft.birthDate,
         additionalInfo: draft.additionalInfo.trim() ? draft.additionalInfo : null,
-        contacts: draft.contacts,
+        contacts: typedContacts,
         addresses: draft.addresses.map((a) => ({
           zipCode: a.cep,
           street: a.logradouro,
@@ -2853,6 +2979,15 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       return { ...e, contacts };
     });
   };
+  const clearContactTypeError = (key: number) => {
+    if (importErrors.contactTypes[key]) setError(null);
+    setImportErrors((e) => {
+      if (!(key in e.contactTypes)) return e;
+      const contactTypes = { ...e.contactTypes };
+      delete contactTypes[key];
+      return { ...e, contactTypes };
+    });
+  };
   const clearAddressErrors = (key: number, fields: Array<keyof ImportAddressDraft>) => {
     if (fields.some((f) => importErrors.addresses[`${key}:${IMPORT_ADDRESS_FIELDS[f]}`])) setError(null);
     setImportErrors((e) => {
@@ -2872,7 +3007,10 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   };
   const patchContact = (i: number, patch: Partial<{ type: ContactType; value: string }>) => {
     const key = draft?.contacts[i]?.key;
-    if (key !== undefined) clearContactError(key);
+    if (key !== undefined) {
+      if (patch.type !== undefined) clearContactTypeError(key);
+      if (patch.value !== undefined) clearContactError(key);
+    }
     setDraft((d) => (d ? { ...d, contacts: d.contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)) } : d));
   };
   const patchAddress = (i: number, patch: Partial<ImportAddressDraft>) => {
@@ -2894,6 +3032,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       reportError(`Endereço ${i + 1}: informe um CEP com 8 dígitos para buscar.`);
       return;
     }
+    const rowKey = draftRef.current?.addresses[i]?.key;
     setError(null);
     setCepSearching(i);
     try {
@@ -2901,12 +3040,21 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as ViaCepResponse;
       if (data.erro) throw new Error('CEP não encontrado');
-      patchAddress(i, {
-        logradouro: data.logradouro ?? '',
-        bairro: data.bairro ?? '',
-        cidade: data.localidade ?? '',
-        uf: (data.uf ?? '').trim().toUpperCase(),
+      const current = draftRef.current?.addresses.find((a) => a.key === rowKey);
+      if (!current) return;
+      const { patch, warning } = cepLookupPatch(data, {
+        street: current.logradouro,
+        neighborhood: current.bairro,
+        city: current.cidade,
+        state: current.uf,
       });
+      if (warning) pushToast('warning', warning);
+      const addressPatch: Partial<ImportAddressDraft> = {};
+      if (patch.street !== undefined) addressPatch.logradouro = patch.street;
+      if (patch.neighborhood !== undefined) addressPatch.bairro = patch.neighborhood;
+      if (patch.city !== undefined) addressPatch.cidade = patch.city;
+      if (patch.state !== undefined) addressPatch.uf = patch.state;
+      patchAddress(i, addressPatch);
     } catch {
       pushToast('error', 'Não foi possível buscar o CEP. Preencha logradouro, bairro, cidade e UF manualmente.');
     } finally { setCepSearching(null); }
@@ -3030,11 +3178,19 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                 {draft.contacts.map((c, i) => (
                   <tr key={c.key}>
                     <td data-label="Tipo">
-                      <select aria-label={`Tipo do contato ${i + 1}`} value={c.type} onChange={(e) => patchContact(i, { type: e.target.value as ContactType })}>
+                      <select
+                        aria-label={`Tipo do contato ${i + 1}`}
+                        value={c.type}
+                        aria-invalid={importErrors.contactTypes[c.key] ? true : undefined}
+                        aria-describedby={importErrors.contactTypes[c.key] ? `imp-contact-type-${c.key}-error` : undefined}
+                        onChange={(e) => { if (isContactType(e.target.value)) patchContact(i, { type: e.target.value }); }}
+                      >
+                        {c.type === '' ? <option value="">Selecione</option> : null}
                         {(Object.keys(CONTACT_TYPE_LABELS) as ContactType[]).map((t) => (
                           <option key={t} value={t}>{CONTACT_TYPE_LABELS[t]}</option>
                         ))}
                       </select>
+                      {importErrors.contactTypes[c.key] ? <p id={`imp-contact-type-${c.key}-error`} className="field__error">{importErrors.contactTypes[c.key]}</p> : null}
                     </td>
                     <td data-label="Valor *">
                       <input
@@ -3054,7 +3210,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                 ))}
               </tbody>
             </table>
-            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', value: '' }] })}>Adicionar contato</button>
+            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', rawType: '', value: '' }] })}>Adicionar contato</button>
           </div>
 
           <div className="form-field">
@@ -3824,12 +3980,19 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 
   useEffect(() => {
     if (!active || !pendingRestoreTotalFocus || !restoreTotalOpen) return;
+    if (loading) return;
     const trigger = restoreTotalTriggerRef.current;
     if (!trigger) return;
+    /* O aviso clicado ainda pode ter o foco enquanto sai da tela: isso não é mudança do usuário. */
+    const focused = document.activeElement;
+    if (focused && focused !== trigger && focused !== document.body && !focused.closest('.ef-aviso')) {
+      setPendingRestoreTotalFocus(false);
+      return;
+    }
     setPendingRestoreTotalFocus(false);
     trigger.scrollIntoView({ block: 'start' });
     trigger.focus({ preventScroll: true });
-  }, [active, pendingRestoreTotalFocus, restoreTotalOpen]);
+  }, [active, pendingRestoreTotalFocus, restoreTotalOpen, loading]);
 
   /* W2B: depois de restaurar, devolve o foco ao gatilho da seção (sucesso) ou ao
      botão clicado já reabilitado (falha). Não move se o usuário levou o foco a
@@ -4159,6 +4322,7 @@ export default function App() {
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<PersonListItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [listCount, setListCount] = useState<{ total: number; searched: boolean } | null>(null);
   const [pageSize, setPageSize] = useState(10);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -4332,11 +4496,13 @@ export default function App() {
         if (loadSeq.current !== seq) return;
         setItems(data.items);
         setTotal(data.total);
+        setListCount({ total: data.total, searched: search.trim() !== '' });
         setPageSize(data.pageSize || 10);
         if (data.page !== page) setPage(data.page);
       })
       .catch((err: unknown) => {
         if (loadSeq.current !== seq) return;
+        setListCount(null);
         setListError(errorMessage(err, 'Não foi possível carregar a lista de pessoas.'));
       })
       .finally(() => {
@@ -4345,6 +4511,11 @@ export default function App() {
   }, [search, page, reloadKey]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const peopleCount = listCount && listCount.total > 0
+    ? `${listCount.total} ${listCount.total === 1 ? 'pessoa' : 'pessoas'} ${
+      listCount.searched ? 'encontrada' : 'cadastrada'
+    }${listCount.total === 1 ? '' : 's'}`
+    : '';
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -4640,6 +4811,8 @@ export default function App() {
                   }}
                 />
               ) : null}
+
+              <p role="status" className="people-count">{peopleCount}</p>
 
               <div className="table-wrap">
                 <table className="people-table" aria-busy={openingEditId !== null}>

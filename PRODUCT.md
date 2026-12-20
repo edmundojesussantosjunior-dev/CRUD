@@ -46,7 +46,7 @@ Duas abas: **Pessoas** e **Auditoria**; trocar de aba preserva formulário não 
 ### Pessoas — lista
 
 - Somente `IsDeleted=0`; colunas Nome, CPF (máscara), Nascimento, Idade calculada, Ações (Editar, Excluir).
-- Busca única instantânea: trecho do nome normalizado sem acento/caixa **ou** trecho dos dígitos do CPF.
+- Busca única instantânea: trecho do nome normalizado sem acento/caixa **ou** trecho dos dígitos do CPF. Texto com letra busca só no nome.
 - Ordenação nome A–Z, desempate CPF. Paginação 10/página; Anterior/Próxima + “Página X de Y” visíveis apenas quando há mais de uma página (emenda 2026-12-15 — IMP-024); busca volta à página 1; excluir último item da página recua.
 - Sem botão de visualização separado: Editar abre o formulário completo.
 

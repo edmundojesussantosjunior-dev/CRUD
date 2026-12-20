@@ -38,7 +38,8 @@ let cpfSeq = 0;
 function nextCpfDigits(): string {
   cpfSeq += 1;
   // RUN ao contrário: a busca também casa dígitos do CPF, e os nomes de teste contêm RUN.
-  const base9 = `9${[...String(RUN)].reverse().join('')}${String(cpfSeq).padStart(2, '0')}`.slice(0, 9);
+  // A cada 100 CPFs muda o primeiro dígito: com 3 casas, o contador seria cortado e repetiria.
+  const base9 = `${9 - Math.floor(cpfSeq / 100)}${[...String(RUN)].reverse().join('')}${String(cpfSeq % 100).padStart(2, '0')}`;
   return cpfDigitsFromBase9(base9);
 }
 const uName = (tag: string) => `Aadv${RUN} ${tag}`;
@@ -2898,4 +2899,230 @@ test('36. importação: arquivo trocado é recusado com as colunas que faltam', 
   expect((await put('pessoas', 'cpf,tipo,valor\n1,2,3\n')).status).toBe(400);
   const next = await (await request.get(`/api/import/sessions/${sessionId}/next`)).json();
   expect(next.record.person.nome, 'o arquivo certo, enviado antes, continua valendo').toBe(uName('Ordem'));
+});
+
+test('37. Buscar CEP não apaga o que a resposta não traz e avisa o que manteve', async ({ page }) => {
+  const w = watch(page);
+  let reply = { cep: '18150-000', logradouro: '', bairro: '', localidade: 'Ibiúna', uf: 'SP' };
+  await page.route('**/viacep.com.br/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply) }));
+  const aviso = 'O CEP não informa logradouro e bairro. Confira o que já estava preenchido.';
+  await openNewPerson(page);
+  await expandIfClosed(page, /Endereços \(/);
+  const f = (campo: string) => page.getByLabel(`${campo} do endereço 1 *`);
+  const buscar = addressRow(page, 1).getByRole('button', { name: 'Buscar CEP' });
+  await f('CEP').fill('18150000');
+  await f('Número').fill('10');
+  await buscar.click();
+  await expect(f('Cidade')).toHaveValue('Ibiúna');
+  await expect(f('Logradouro')).toHaveValue('');
+  await expect(page.getByText(/O CEP não informa/), 'nada mantido, nenhum aviso').toHaveCount(0);
+  await f('Logradouro').fill('Rua da Represa');
+  await f('Bairro').fill('Centro');
+  await buscar.click();
+  await expect(page.getByText(aviso)).toBeVisible();
+  await expect(f('Logradouro')).toHaveValue('Rua da Represa');
+  await expect(f('Bairro')).toHaveValue('Centro');
+  reply = { cep: '01310-100', logradouro: 'Avenida Paulista', bairro: 'Bela Vista', localidade: 'São Paulo', uf: 'SP' };
+  await f('CEP').fill('01310100');
+  await buscar.click();
+  await expect(f('Logradouro'), 'valor que veio na resposta substitui').toHaveValue('Avenida Paulista');
+  await expect(f('Bairro')).toHaveValue('Bela Vista');
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByRole('button', { name: /^Descartar/ }).click();
+
+  reply = { cep: '18150-000', logradouro: '', bairro: '', localidade: 'Ibiúna', uf: 'SP' };
+  await startImport(page, [{ name: uName('ImpCep'), cpf: nextCpfDigits() }]);
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  await page.getByRole('button', { name: 'Buscar CEP do endereço 1' }).click();
+  await expect(page.getByLabel('Cidade do endereço 1')).toHaveValue('Ibiúna');
+  await expect(page.getByLabel('Logradouro do endereço 1')).toHaveValue('Avenida Paulista');
+  await expect(page.getByLabel('Bairro do endereço 1')).toHaveValue('Bela Vista');
+  await expect(page.getByText(aviso).last()).toBeVisible();
+  await expectClean(w);
+});
+
+test('38. importação: tipo de contato desconhecido pede escolha e não vira "Outro" calado', async ({ page, request }) => {
+  const w = watch(page);
+  const cpf = nextCpfDigits();
+  await page.goto('/');
+  await startImport(page, [{ name: uName('ImpTipo'), cpf }]);
+  await page.getByLabel(/Arquivo de contatos/).setInputFiles(csvFile('contatos.csv', [
+    'cpf,tipo,valor', `${cpf},whatsapp,(11) 98765-4321`, `${cpf},,a@b.com`, `${cpf},Outros,recado`, `${cpf},Telefone Celular,(11) 98765-4322`,
+  ]));
+  const confirms: any[] = [];
+  page.on('request', (q) => { if (q.method() === 'POST' && /\/confirm$/.test(q.url())) confirms.push(q.postDataJSON()); });
+  await page.getByRole('button', { name: 'Iniciar importação' }).click();
+  const tipo = (n: number) => page.getByLabel(`Tipo do contato ${n}`);
+  const msg = 'Tipo "whatsapp" não reconhecido. Escolha um tipo.';
+  await expect(tipo(1)).toHaveValue('');
+  await expect(tipo(1)).toHaveAttribute('aria-invalid', 'true');
+  const errId = await tipo(1).getAttribute('aria-describedby');
+  await expect(page.locator(`[id="${errId}"]`)).toHaveText(msg);
+  await expect(page.getByText('Escolha o tipo do contato.')).toBeVisible();
+  await expect(tipo(3)).toHaveValue('Other');
+  await expect(tipo(4)).toHaveValue('CellPhone');
+  await expect(tipo(3).locator('option', { hasText: 'Selecione' })).toHaveCount(0);
+  await expect(page.locator('.import-wizard .inline-error')).toHaveCount(0);
+
+  const confirm = page.getByRole('button', { name: /^Confirmar e próximo/ });
+  await confirm.click();
+  await expect(page.getByRole('alert')).toContainText(`Contato 1: ${msg}`);
+  await expect(page.getByRole('alert')).toContainText('Contato 2: Escolha o tipo do contato.');
+  expect(confirms.length, 'sem tipo, nada vai ao servidor').toBe(0);
+  await page.getByLabel('Valor do contato 1').fill('(11) 98765-4329');
+  await expect(tipo(1), 'mexer no valor não limpa o erro do tipo').toHaveAttribute('aria-invalid', 'true');
+  await tipo(1).selectOption('CellPhone');
+  await expect(tipo(1)).not.toHaveAttribute('aria-invalid', 'true');
+  await tipo(2).selectOption('Email');
+  await confirm.click();
+  await expect(page.locator('.import-summary')).toHaveText(/1 pessoa importada/);
+  expect(confirms[0].person.contacts.map((c: any) => c.type)).toEqual(['CellPhone', 'Email', 'Other', 'CellPhone']);
+  const saved = await getPersonApi(request, (await searchPersonsApi(request, cpf)).items[0].id);
+  expect(saved.contacts.map((c: any) => c.type).sort()).toEqual(['CellPhone', 'CellPhone', 'Email', 'Other']);
+  await expectClean(w);
+});
+
+test('39. vínculo: começa sem tipo e a frase diz quem é o quê', async ({ page, request }) => {
+  const w = watch(page);
+  const [ana, bruno] = [uName('VincAna'), uName('VincBruno')];
+  const a = await seedPerson(request, ana, nextCpfDigits(), [cellPayload], [addrPayload('3901')]);
+  const b = await seedPerson(request, bruno, nextCpfDigits(), [cellPayload], [addrPayload('3902')]);
+  await page.goto('/');
+  await openEditByName(page, ana);
+  await expandIfClosed(page, /Vínculos \(/);
+  await page.getByRole('button', { name: 'Adicionar vínculo' }).click();
+  const row = page.locator('.link-row').first();
+  const tipo = page.getByLabel('Tipo do vínculo 1 *');
+  await expect(tipo).toHaveValue('');
+  await page.getByLabel('Pessoa do vínculo 1 *').fill(bruno);
+  await page.locator('.link-picker-results button').filter({ hasText: bruno }).click();
+  await row.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(row.getByText('Selecione o tipo do vínculo.')).toBeVisible();
+  await expect(tipo).toBeFocused();
+  await expect(row.getByText('Confirmado nesta tela')).toHaveCount(0);
+
+  // Recarregar com o tipo em branco não perde a linha.
+  await expect.poll(() => page.evaluate(() => Object.values(localStorage).join(' '))).toContain(bruno);
+  await page.waitForTimeout(700);
+  page.removeAllListeners('dialog'); // o watch recusa a saída; aqui ela é aceita
+  page.on('dialog', (d) => void d.accept());
+  await page.reload();
+  await openEditByName(page, ana);
+  await expandIfClosed(page, /Vínculos \(/);
+  await expect(row).toContainText(bruno);
+  await expect(tipo).toHaveValue('');
+
+  await tipo.selectOption({ label: 'Pai ou mãe' });
+  const frase = row.getByText(`${bruno} é pai ou mãe de ${ana}.`);
+  await expect(frase).toBeVisible();
+  await expect(tipo.locator('option', { hasText: 'Selecione' })).toHaveCount(0);
+  expect(await tipo.getAttribute('aria-describedby')).toContain(await frase.getAttribute('id'));
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await sideScroll(page), `página em ${width}px`).toBeLessThanOrEqual(0);
+  }
+  await row.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(frase).toBeVisible();
+  await page.getByRole('button', { name: /^Salvar pessoa/ }).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  expect((await getPersonApi(request, a.id)).links[0]).toMatchObject({ otherPersonId: b.id, type: 'parent' });
+  expect((await getPersonApi(request, b.id)).links[0]).toMatchObject({ otherPersonId: a.id, type: 'child' });
+  await openEditByName(page, bruno);
+  await expandIfClosed(page, /Vínculos \(/);
+  await expect(row.getByText(`${ana} é filho ou filha de ${bruno}.`), 'do outro lado, a frase inverte').toBeVisible();
+  await expectClean(w);
+});
+
+test('40. busca: texto com letra procura só no nome; só dígitos procura nome ou CPF', async ({ request }) => {
+  const cpf = nextCpfDigits();
+  const trecho = cpf.slice(0, 6);
+  const dono = await seedPerson(request, uName('BuscaCpf'), cpf, [cellPayload], [addrPayload('4001')]);
+  const nomeado = await seedPerson(request, `${uName('BuscaÉlia')} ${trecho}`, nextCpfDigits(), [cellPayload], [addrPayload('4002')]);
+  const ids = async (term: string) => (await searchPersonsApi(request, term)).items.map((p: any) => p.id);
+  expect(await ids(`elia ${trecho}`)).toEqual([nomeado.id]);
+  expect(await ids(`É ${trecho}xyz`), 'letra sem nome igual não traz ninguém').toEqual([]);
+  const porDigitos = await ids(trecho);
+  expect(porDigitos).toEqual(expect.arrayContaining([dono.id, nomeado.id]));
+  expect(await ids(formatCpf(cpf))).toEqual([dono.id]);
+});
+
+test('41. Restaurar em Auditoria: com a lista carregada, o botão fica na tela e com o foco', async ({ page, request }) => {
+  const w = watch(page);
+  const alvos = [uName('AtalhoAud1'), uName('AtalhoAud2'), uName('AtalhoAud4')];
+  let delay = 1200;
+  for (const n of alvos) await seedPerson(request, n, nextCpfDigits(), [cellPayload], [addrPayload('4101')]);
+  await page.route(/\/api\/audit/, async (route) => { await new Promise((r) => setTimeout(r, delay)); await route.continue(); });
+  const trigger = page.getByRole('button', { name: /Restaurar total/ });
+  const excluirEAbrir = async (n: string) => {
+    await page.getByRole('tab', { name: 'Pessoas' }).click();
+    await searchInput(page).fill(n.toLowerCase());
+    await rowByName(page, n).getByRole('button', { name: 'Excluir', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Excluir pessoa', exact: true }).click();
+    const loaded = page.waitForResponse((r) => /\/api\/audit/.test(r.url()));
+    await page.locator('.ef-aviso').filter({ hasText: n }).getByRole('button', { name: 'Restaurar em Auditoria' }).click();
+    await loaded;
+    await page.waitForTimeout(700);
+  };
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto('/');
+  for (const n of alvos) { // a segunda volta já encontra a lista antiga; na terceira a resposta vem antes de o aviso sair
+    if (n === alvos[2]) delay = 0;
+    await excluirEAbrir(n);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY), 'a lista é longa: precisa ter rolado').toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  // Sair da aba antes de a lista chegar descarta o pedido: ele não age na volta.
+  const saida = uName('AtalhoAud3');
+  delay = 1200;
+  await seedPerson(request, saida, nextCpfDigits(), [cellPayload], [addrPayload('4102')]);
+  await page.getByRole('tab', { name: 'Pessoas' }).click();
+  await searchInput(page).fill(saida.toLowerCase());
+  await rowByName(page, saida).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir pessoa', exact: true }).click();
+  const lateReply = page.waitForResponse((r) => /\/api\/audit/.test(r.url()));
+  await page.locator('.ef-aviso').filter({ hasText: saida }).getByRole('button', { name: 'Restaurar em Auditoria' }).click();
+  await page.getByRole('tab', { name: 'Pessoas' }).click();
+  await lateReply;
+  // Pelo caminho comum, nada rola nem muda o foco.
+  await page.getByRole('tab', { name: 'Pessoas' }).click();
+  const tab = page.getByRole('tab', { name: 'Auditoria' });
+  const again = page.waitForResponse((r) => /\/api\/audit/.test(r.url()));
+  await tab.click();
+  await again;
+  await page.waitForTimeout(700);
+  await expect(tab).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expectClean(w);
+});
+
+test('42. lista: total de pessoas visível, anunciado e coerente com a busca', async ({ page, request }) => {
+  const w = watch(page);
+  const tag = uName('Contagem');
+  for (let i = 0; i < 12; i += 1) await seedPerson(request, `${tag} ${String.fromCharCode(65 + i)}`, nextCpfDigits(), [cellPayload], [addrPayload('4201')]);
+  const total = (await searchPersonsApi(request, '')).total;
+  await page.goto('/');
+  const count = page.locator('.people-count');
+  await expect(count).toHaveAttribute('role', 'status');
+  await expect(count).toHaveText(`${total} pessoas cadastradas`);
+  await expect(count).toBeVisible();
+  // Com a resposta atrasada, número e palavra só mudam juntos, quando ela chega.
+  await page.route(/\/api\/persons\?/, async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.continue(); });
+  await searchInput(page).fill(tag.toLowerCase());
+  for (let i = 0; i < 6; i += 1) {
+    expect(['', `${total} pessoas cadastradas`, '12 pessoas encontradas']).toContain((await count.textContent())!.trim());
+    await page.waitForTimeout(100);
+  }
+  await expect(count).toHaveText('12 pessoas encontradas');
+  await page.unroute(/\/api\/persons\?/);
+  await page.getByRole('button', { name: 'Próxima' }).click();
+  await expect(page.locator('.people-table tbody tr')).toHaveCount(2);
+  await expect(count).toHaveText('12 pessoas encontradas');
+  await searchInput(page).fill(`${tag} A`.toLowerCase());
+  await expect(count).toHaveText('1 pessoa encontrada');
+  await searchInput(page).fill('zzzz ninguem');
+  await expect(page.getByText(/Nenhuma pessoa encontrada/)).toBeVisible();
+  await expect(count).toHaveText('');
+  await expectClean(w);
 });

@@ -444,7 +444,8 @@ app.get("/api/persons", (req, res) => {
       Id: number; Name: string; Cpf: string; BirthDate: string;
     }>;
     const needleNorm = normalizeText(searchRaw);
-    const needleDigits = searchRaw.replace(/\D/g, "");
+    const hasLetter = /\p{L}/u.test(needleNorm);
+    const needleDigits = hasLetter ? "" : searchRaw.replace(/\D/g, "");
     const filtered = rows.filter((r) => {
       if (!needleNorm && !needleDigits) return true;
       if (needleNorm && normalizeText(r.Name).includes(needleNorm)) return true;
