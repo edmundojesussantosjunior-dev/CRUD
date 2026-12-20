@@ -40,6 +40,10 @@ O que a revisão deve cobrir, segundo o que a prática mostrou:
 
 - **Teste prático, não só leitura.** Mande o revisor exercitar o caminho real (um servidor no sandbox, requisições de verdade) e também o caminho de erro forçado, como falha de escrita, cliente que desiste no meio ou requisições simultâneas.
 - **Entrega parcial.** Se o executor parou no timebox com o código pronto mas sem testar, passe a verificação que faltou para o prompt do revisor, em vez de dividir a tarefa.
+- **Rápido e lento.** Em código que espera uma resposta, teste com ela imediata e com ela atrasada. Um teste só com atraso esconde o defeito do uso local, e um só imediato esconde a corrida.
+- **Dados de teste que não se repetem.** Gerador de identificador único (CPF, e-mail, nome) precisa aguentar a suíte inteira, não só um teste isolado. Falha que só aparece na suíte completa costuma ser dado repetido ou estado herdado: ache a causa antes de culpar o sistema.
+- **Versão certa no ar.** Antes de olhar a tela, confirme que o servidor de teste usa o build atual. Não recompile nem edite testes enquanto a suíte roda.
+- **Suíte completa no fim da onda.** Em cada item, rode os testes dele e os vizinhos; a suíte completa roda uma vez, com tudo integrado.
 - **Teste que oscila.** Repita o teste isolado algumas vezes antes de concluir que algo regrediu. Se passar nas repetições, registre a oscilação em vez de esconder.
 - **Revisão visual por subagente.** Mande salvar os screenshots dentro do projeto, numa pasta ignorada pelo git (ex.: `.revisao/`), porque o harness pode bloquear leitura fora das pastas da sessão. E não proíba no prompt o próprio ambiente de teste (sandbox, banco descartável) de que o revisor precisa para ver a tela.
 - **Conselheiro na revisão final.** Um segundo modelo opinando sobre a onda inteira acha riscos que as revisões item a item não veem, como concorrência entre requisições.

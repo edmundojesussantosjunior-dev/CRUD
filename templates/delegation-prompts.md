@@ -145,6 +145,7 @@ ITENS A REVISAR:
 O QUE MUDOU: <diff, lista de arquivos ou branch/worktree, SEM o relatório do executor>
 
 Para cada critério, verifique de forma independente: rode o teste, reproduza o cenário, leia o código. "Parece certo" não é evidência.
+Aponte só defeitos reais. Para cada um: arquivo:linha, cenário passo a passo e a menor correção. Se o teste existente não pega o defeito, diga por quê.
 
 ## Relatório de Revisão (etapa 1)
 - IMP-NNN:

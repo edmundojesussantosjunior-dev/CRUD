@@ -766,6 +766,10 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S02 | `claude-omni -p` no terminal do app (uma instância por subtarefa) | o que o OmniRoute escolher; effort xhigh, "ultracode ultrathink" no prompt | sim (cópia de `git archive`, sem dados pessoais) | pedido do usuário: segunda frente, sem escolher modelo |
 | S02 | `Agent` (instância nova) com Playwright | Haiku, esforço médio | sim | pedido do usuário: Haiku usa o Playwright nos testes de tela |
 | S02 | `codex exec --sandbox read-only --ephemeral` | o padrão do Codex CLI | sim (cópia de `git archive`, sem dados pessoais) | pedido do usuário: revisão de código pelo Codex; desenvolvimento por claude-omni e opencode |
+| S02 | `qodercli` (permissões por chamada) | o padrão do Qoder | sim (cópia de `git archive`, sem dados pessoais) | executor preferido pelo usuário; entregas de 50 s a 3 min 22 s, sem ajuste |
+| S02 | `freebuff` (interativo) | DeepSeek | sim, uma tarefa por vez | completo em 4 min 12 s; gasta horas do saldo do usuário: parado até o OK |
+| S02 | `kilo run` | automático, gratuito | sim | completo em 4 min 50 s, usado só no teste comparativo |
+| S02 | `opencode run` e `claude-omni -p` (nova rodada, noite) | os mesmos das linhas acima | sim | opencode: 7 min 39 s, com 1 defeito corrigido; claude-omni: 18 min sem entregar |
 
 ### Atribuições
 

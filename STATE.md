@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-19 22:02
+- **Atualizado em:** 2026-12-19 23:46
 - **Sessão:** S02
 - **Modo:** MULTIAGENTE
-- **Estado:** EXECUTANDO
+- **Estado:** PAUSADO
 
 ## Objetivo
 
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S02: melhorias do front a partir do critique do Impeccable de 2026-12-19 (23/40), em três ondas
+- **Etapa ou fase atual:** S02 fechada: ondas do front, importação e seis achados da crítica 2 concluídos (26/40 na última nota, antes das correções)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-066 a 083 VERIFIED; typecheck 0, build 0 e suíte completa 83 passed em 2026-12-19; banco real intacto.
 
 ## Próxima ação
 
-Escolher com o usuário os próximos achados da crítica 2 (`.impeccable/critique/`).
+Separar por impacto os achados restantes de `.impeccable/critique/2026-12-19T23-20-35Z__client-src-app-tsx.md` (descontar IMP-076 a 083), mostrar ao usuário os que atrapalham o uso diário e corrigir os que ele aprovar.
 
 ## Em andamento (pode estar incompleto)
 
@@ -33,6 +33,7 @@ Escolher com o usuário os próximos achados da crítica 2 (`.impeccable/critiqu
 
 - F14: permitir busca na Auditoria (contraria PRODUCT.md)?
 - Os achados restantes do critique 2 (26/40): quais corrigir?
+- freebuff: pode gastar horas do saldo? Parado até a resposta.
 
 ## Bloqueios e riscos ativos
 
@@ -41,14 +42,13 @@ Escolher com o usuário os próximos achados da crítica 2 (`.impeccable/critiqu
 
 ## Não confiar sem checar
 
-- Commit e push de IMP-078 a 083 autorizados em 2026-12-19: conferir com `git status` e `git log origin/master`.
+- Commit e push do fechamento da S02 autorizados em 2026-12-19: conferir com `git status` e `git log origin/master`.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
 - IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
 - IMP-061: a correção do foco, posterior à revisão, foi conferida só pela coordenadora (teste 23 e suíte 65 passed).
 - A correção pós-revisão do IMP-059 foi conferida só pela coordenadora (mutação do teste 18 e suíte 62 passed).
 - `dados-exemplo/` (dados pessoais) e `scripts/` ficam fora do git de propósito: não commitar nem apagar sem pedido.
 - IMP-057/058: a conferência visual foi feita só pela coordenadora; os revisores não viram a tela.
-- `DESIGN.md` diz que o toast fica no canto superior direito; o código usa o inferior direito.
 
 ## Arquivos do projeto
 

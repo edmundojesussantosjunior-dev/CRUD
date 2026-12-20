@@ -172,6 +172,7 @@ Subagentes podem travar ou rodar por horas sem entregar. Por isso, toda delegaç
    - inspecione o que ficou no disco (diff, worktree) e registre em `STATE.md` → "Não confiar sem checar";
    - **quebre** a micro-tarefa em partes menores em `PLAN.md` §4 (ex.: etapa 3 → 3a e 3b), usando o "O que falta" e a "Divisão sugerida" do relatório. Se for um finding, ele volta a `APPROVED` com uma linha no Histórico;
    - delegue cada parte a uma instância nova, com o aviso de retomada.
+   - exceção: se a tarefa já é pequena e o problema foi o executor (travou sem editar, deixou código quebrado), não a quebre. Reatribua o mesmo contrato a **outro** modelo ou harness dos que o usuário autorizou. Não insista pela terceira vez no mesmo executor;
    - exceção: se o código ficou pronto e só faltou a verificação (teste em sandbox, por exemplo), não quebre a tarefa. Mande o finding para `REVIEW_PENDING` e inclua a verificação que faltou no prompt do revisor.
 4. **Limite de quebras.** Se a mesma tarefa estourar o timebox depois de **duas quebras**, pare e pergunte ao usuário, listando o que foi tentado. Pode haver um bloqueio que não se resolve dividindo.
 
@@ -190,7 +191,12 @@ O kit não prefere modelo nem harness. **O usuário escolhe** qual modelo faz ca
 - **ID da instância:** `<cli>:<modelo>:<hora de início>` (ou o ID que a ferramenta devolver). Registre-o na tabela Atribuições antes de esperar.
 - **O prompt precisa ser autossuficiente.** O subagente não vê a conversa da coordenadora. Inclua objetivo, critério, arquivos permitidos, contexto mínimo (trechos ou caminhos exatos) e o formato do relatório. O prompt começa com "Você é um subagente", o que o faz ignorar a rotina de sessão do `AGENTS.md`.
 - **Snapshot antes de delegar.** Copie os arquivos permitidos **antes** de disparar o subagente (alguns terminam em segundos); só assim o diff mostra o que ele fez.
+- **Cópia isolada.** Modelo externo trabalha numa cópia do projeto só com os arquivos versionados (ex.: `git archive`), sem banco, backups nem dados pessoais. A coordenadora integra o diff depois de conferi-lo.
+- **Teste de aceitação escrito antes e não mostrado.** Escreva o teste a partir do contrato, guarde-o fora da cópia e rode-o depois de integrar. Ele revela o "pronto" que não funciona. O contrato, esse sim, vai completo no prompt.
+- **Sinal de vida.** Na metade do timebox, veja se já há diff na cópia. Sem nenhuma edição, deixe o próximo executor preparado.
 - **Nunca confie no relatório sozinho.** Modelos podem errar o formato, estimar horas, declarar o que não fizeram ou "consertar" um erro de tipo escondendo um bug. Confira o diff (`git diff`, comparação com o snapshot) e rode a checagem da micro-tarefa antes de marcar `ENTREGUE`. Arquivo alterado fora dos permitidos → reverta essa parte e registre.
+- **Permissão e custo.** Libere por chamada só as ferramentas e os comandos necessários; nunca use a opção que pula todas as permissões. Se a CLI gasta saldo ou créditos do usuário, ou pode usar os dados para treino, peça o OK antes.
+- **Compare com a mesma régua.** Ao experimentar executores, registre em "Mecanismos de delegação verificados" o tempo, se a entrega veio completa e quanto ajuste exigiu. Uma tarefa só não define um modelo: o mesmo executor pode ir bem numa rodada e falhar na seguinte.
 - **Modelo indisponível** (cota esgotada, 429, timeouts repetidos): avise o usuário e use o modelo alternativo que ele indicar, ou instâncias do próprio harness. Registre a troca em "Mecanismos de delegação verificados".
 
 O **conselheiro** é opcional e chamado **só para opinar**, em momentos definidos:
@@ -240,6 +246,7 @@ Em etapa de front (trilha F), o revisor confere a tela renderizada contra o `DES
    - `PASS` → `VERIFIED`.
    - `FAIL` ou `INCONCLUSIVE` → `REOPENED`, com motivo preciso. Volta para a Fase D: a correção pode ficar com o mesmo executor (nunca com o autor do finding), e a nova revisão é feita por uma instância diferente desse executor. Para `CRITICAL`, use um segundo revisor quando possível.
 4. O revisor pode devolver até 3 findings novos, que entram na Fase C.
+5. **Parecer não é ordem.** Antes de corrigir, a coordenadora confirma cada achado: reproduza-o com um teste que falha, ou compare-o com o contrato. Achado que contraria o contrato ou não se reproduz é descartado, com o motivo no Histórico. O mesmo vale para os ajustes da própria coordenadora: se o teste já passa sem o ajuste, desfaça-o.
 
 ### Fase F — Próxima iteração ou encerramento
 

@@ -311,7 +311,7 @@ Pill de 999px, 12,5px. **Restaurado** (borda e tinta verdes `#1e7a46`, fundo de 
 
 ### Toasts (×1,2)
 
-Viewport fixa no canto superior direito, empilhando, com todas as dimensões medidas sobre o toast-base (fonte 13px → 15,6px, padding 14×10px → 16,8×12px, gap 8px → 9,6px, ícone 16px → 19,2px; raio 14px, igual ao aviso de `public/efeitos/aviso.js`, que é o toast efetivo quando carregado — cartão esmalte escuro com sombra de overlay). Quatro peles semânticas (sucesso/erro/aviso/informação) com ícone tipográfico (✓/!/i), ação opcional sublinhada e fechar manual sempre disponível — com piso de alvo de 44px no fechar (44×44) e na ação. Tempos: sucesso e informação fecham em 5s; erro e aviso em 8s — todos com fechamento manual imediato. Ações exemplares do sistema: **Desfazer** (remoção de linha de contato/endereço, aviso de 8s) e **Restaurar em Auditoria** (após excluir pessoa). Região viva `aria-live="polite"` com `role="status"` (alerta em erro).
+Viewport fixa no canto inferior direito, empilhando, com todas as dimensões medidas sobre o toast-base (fonte 13px → 15,6px, padding 14×10px → 16,8×12px, gap 8px → 9,6px, ícone 16px → 19,2px; raio 14px, igual ao aviso de `public/efeitos/aviso.js`, que é o toast efetivo quando carregado — cartão esmalte escuro com sombra de overlay). Quatro peles semânticas (sucesso/erro/aviso/informação) com ícone tipográfico (✓/!/i), ação opcional sublinhada e fechar manual sempre disponível — com piso de alvo de 44px no fechar (44×44) e na ação. Tempos: sucesso e informação fecham em 5s; erro e aviso em 8s — todos com fechamento manual imediato. Ações exemplares do sistema: **Desfazer** (remoção de linha de contato/endereço, aviso de 8s) e **Restaurar em Auditoria** (após excluir pessoa). Região viva `aria-live="polite"` com `role="status"` (alerta em erro).
 
 ### Modais
 
@@ -334,7 +334,7 @@ Quase nada se move: apenas `background-color 120ms ease` em abas, botões e gati
 - Do marcar obrigatórios com `required`/`aria-required`, legenda “* obrigatórios” e rótulos acessíveis com `*`; Idade sempre como texto estático (“— · calculada da data”).
 - Do usar danger-outline (2px, transparente) no Excluir de linha e sólido só no modal; ghost só no Remover de linha do formulário.
 - Do preservar teclado e ARIA: `aria-selected`/`aria-controls` nas abas sem `tabIndex` fantasma nos painéis, `aria-expanded` nos acordeões, região viva nos toasts e armadilha de foco nos modais.
-- Do manter toasts em canto superior direito, dimensionados ×1,2 sobre a base, com 5s (sucesso/informação) e 8s (erro/aviso) e fechar manual sempre disponível.
+- Do manter toasts em canto inferior direito, dimensionados ×1,2 sobre a base, com 5s (sucesso/informação) e 8s (erro/aviso) e fechar manual sempre disponível.
 - Do ler a Auditoria como História por pessoa — acordeões por pessoa fechados por padrão, com sumário (nome/CPF · estado · capítulos · período) ordenado por atividade recente e aberto sob demanda; restauração só nos painéis Restaurar total/individual.
 - Do respeitar os cortes em 720px (grids empilham) e 560px (blocos com trilho lateral de 40px), sem rolagem horizontal da lista em telas pequenas; paginação só com mais de uma página.
 
