@@ -52,6 +52,8 @@ import {
 import { initGroups, moveMemberships } from "./groups-db.js";
 import { registerGroupRoutes } from "./groups-routes.js";
 import { initPending } from "./pending-db.js";
+import { initFollowups, moveFollowupsToPerson } from "./followups-db.js";
+import { registerFollowupRoutes } from "./followups-routes.js";
 import { registerPendingRoutes } from "./pending-routes.js";
 import { listOrphans, nextPending, markImported, reopenSkipped, readCsvHeader } from "./import-stream.js";
 
@@ -849,6 +851,7 @@ app.post("/api/merge", (req, res) => {
         }
         // 5. Participações em grupos passam para o sobrevivente, sem repetir.
         moveMemberships(loserId, survivorId, operationId, createdAt);
+        moveFollowupsToPerson(loserId, survivorId, operationId, createdAt);
         // 6. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
         const loserRow = getPerson(loserId)!;
         db.prepare(`UPDATE Persons SET IsDeleted = 1, DeleteOrigin = 'Merge', CascadeGroupId = ? WHERE Id = ?`)
@@ -1079,6 +1082,10 @@ app.get("/api/export", (_req, res) => {
       groups: groups.map((g) => ({
         id: g.Id, name: g.Name, description: g.Description, createdAt: g.CreatedAt, isDeleted: g.IsDeleted === 1,
         members: membersByGroup.get(g.Id) ?? [],
+      })),
+      followups: (db.prepare(`SELECT Id, PersonId, Title, Notes, Status, DueDate, CreatedAt, UpdatedAt, DoneAt, IsDeleted FROM Followups ORDER BY Id`).all() as Array<{ Id: number; PersonId: number; Title: string; Notes: string | null; Status: string; DueDate: string | null; CreatedAt: string; UpdatedAt: string; DoneAt: string | null; IsDeleted: number }>).map((f) => ({
+        id: f.Id, personId: f.PersonId, title: f.Title, notes: f.Notes, status: f.Status, dueDate: f.DueDate,
+        createdAt: f.CreatedAt, updatedAt: f.UpdatedAt, doneAt: f.DoneAt, isDeleted: f.IsDeleted === 1,
       })),
       ignoredPending: ignored.map((i) => ({ kind: i.Kind, personId: i.PersonId, fingerprint: i.Fingerprint, ignoredAt: i.IgnoredAt })),
       persons: persons.map((p) => ({
@@ -1792,7 +1799,9 @@ app.post("/api/import/sessions/:id/reopen", (req, res) => {
 // JSON parse errors -> 400 {message}
 initGroups();
 initPending();
+initFollowups();
 registerGroupRoutes(app, sendError);
+registerFollowupRoutes(app, sendError);
 registerPendingRoutes(app, sendError);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

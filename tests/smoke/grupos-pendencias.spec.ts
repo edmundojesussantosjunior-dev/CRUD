@@ -203,12 +203,12 @@ test('65. pendência resolvida some ao voltar para a aba; ficha aberta não é t
   await expect(botao(page, `Abrir ficha de ${n}`)).toHaveCount(0);
 });
 
-test('66. quatro abas e as duas telas cabem em 320 px, com teclado', async ({ page, request }) => {
+test('66. as abas e as duas telas cabem em 320 px, com teclado', async ({ page, request }) => {
   await request.post('/api/groups', { data: { name: nome('Grupo de nome bem comprido para caber em tela estreita') } });
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto('/');
   await page.getByRole('tab', { name: 'Pessoas' }).focus();
-  for (const aba of ['Grupos', 'Pendências', 'Auditoria', 'Pessoas']) {
+  for (const aba of ['Grupos', 'Acompanhamento', 'Pendências', 'Auditoria', 'Pessoas']) {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: aba })).toBeFocused();
     await expect(page.getByRole('tab', { name: aba })).toHaveAttribute('aria-selected', 'true');

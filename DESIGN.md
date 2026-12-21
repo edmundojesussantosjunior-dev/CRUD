@@ -317,6 +317,10 @@ Viewport fixa no canto inferior direito, empilhando, com todas as dimensões med
 
 Véu esmalte a 45% com card branco de até 440px, borda inteira, raio 14px e sombra de overlay. Dois usos existentes (excluir pessoa; descartar formulário) compartilham o mesmo comportamento: Tab preso dentro do diálogo, Esc fecha, foco inicial no primeiro botão e retorno do foco ao elemento que abriu (`aria-modal="true"`). É também o único lugar do botão de perigo sólido.
 
+### Quadro de acompanhamento
+
+Quatro colunas lado a lado a partir de 900px; abaixo disso empilham na ordem A fazer → Concluído, cada uma com título e contagem. Cartão = superfície `surface-alt`, borda 1px, raio 8px: nome da pessoa (peso 650), título, data de retorno; atrasado leva o chip âmbar "Atrasado" (`row-chip row-chip--pending`), concluído fica em `ink-soft`. Ações do cartão num único botão "Mover para…" (menu com as outras três colunas) e "Editar". Arrastar mostra a coluna de destino com borda azul tracejada; soltar chama a mesma ação do botão. Sem sombras novas, sem cores por coluna.
+
 ### Movimento e foco
 
 Quase nada se move. Há um único momento autoral, **descer na estação** (2026-12-21): ao abrir uma pessoa pela tabela, o nó numerado e o nome viajam até o topo da ficha; ao cancelar ou salvar, voltam para a mesma linha, com a rolagem e o foco de antes (View Transitions, 260ms, `cubic-bezier(0.22, 1, 0.36, 1)`; a folha nova surge em 160ms sobre a antiga opaca). Sem suporte no navegador ou com movimento reduzido, a tela só troca. Não repetir o efeito em outras telas. Fora isso, apenas `background-color 120ms ease` em abas, botões e gatilhos, e somente sob `prefers-reduced-motion: no-preference`. Foco visível único em tudo que é operável: `outline: 3px solid #1e7a46` com deslocamento de 2px; ao abrir o formulário o foco cai no primeiro campo (Nome) e, ao voltar, retorna ao botão que lançou (Nova pessoa ou o Editar da linha) — com “Abrindo…” só no botão clicado e `aria-busy` na tabela durante a abertura. Na tabela, o foco dentro da linha intensifica o nó da estação (preenchimento + anel duplo) em vez de apenas pintar a linha.

@@ -73,6 +73,9 @@ import { formatAuditDateTime, formatAuditValue } from './lib/auditDisplay';
 import { Accordion, InlineReadError, errorMessage, useModalFocusTrap, type PushToast, type ToastAction, type ToastKind } from './ui';
 import { Groups } from './Groups';
 import { Pending } from './Pending';
+import { Followups } from './Followups';
+import { PersonFollowups } from './PersonFollowups';
+import './followups.css';
 
 /* ---------------- Toasts ---------------- */
 
@@ -2461,6 +2464,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       </Accordion>
 
       {isEdit && initial ? <AttachmentsSection personId={initial.id} onModalOpenChange={setSectionModalOpen} /> : null}
+      {isEdit && initial ? <PersonFollowups personId={initial.id} personName={initial.name} pushToast={pushToast} /> : null}
       {isEdit && initial ? (
         <MergeSection
           initialId={initial.id}
@@ -3484,6 +3488,10 @@ const FIELD_LABELS: Record<string, string> = {
   birthdate: 'Data de nascimento',
   additionalinfo: 'Informações adicionais',
   groupname: 'Grupo',
+  title: 'Título',
+  notes: 'Observação',
+  duedate: 'Data de retorno',
+  status: 'Situação',
   description: 'Descrição',
   type: 'Tipo',
   formattedvalue: 'Valor',
@@ -3564,6 +3572,7 @@ const TABLE_LABELS: Record<string, string> = {
   PersonLinks: 'Vínculo',
   Groups: 'Grupo',
   GroupMembers: 'Participação em grupo',
+  Followups: 'Acompanhamento',
   AuditLogs: 'Auditoria',
 };
 
@@ -4389,10 +4398,11 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 }
 /* ---------------- App ---------------- */
 
-type TabId = 'pessoas' | 'grupos' | 'pendencias' | 'auditoria';
+type TabId = 'pessoas' | 'grupos' | 'acompanhamento' | 'pendencias' | 'auditoria';
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'pessoas', label: 'Pessoas' },
   { id: 'grupos', label: 'Grupos' },
+  { id: 'acompanhamento', label: 'Acompanhamento' },
   { id: 'pendencias', label: 'Pendências' },
   { id: 'auditoria', label: 'Auditoria' },
 ];
@@ -5229,6 +5239,10 @@ export default function App() {
 
         <section role="tabpanel" id="panel-grupos" aria-labelledby="tab-grupos" hidden={tab !== 'grupos'}>
           <Groups active={tab === 'grupos'} pushToast={pushToast} onOpenPerson={(id) => void openFromTab(id, 'grupos')} />
+        </section>
+
+        <section role="tabpanel" id="panel-acompanhamento" aria-labelledby="tab-acompanhamento" hidden={tab !== 'acompanhamento'}>
+          <Followups active={tab === 'acompanhamento'} pushToast={pushToast} onOpenPerson={(id) => void openFromTab(id, 'acompanhamento')} />
         </section>
 
         <section role="tabpanel" id="panel-pendencias" aria-labelledby="tab-pendencias" hidden={tab !== 'pendencias'}>

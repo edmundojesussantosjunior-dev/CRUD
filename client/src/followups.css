@@ -1,0 +1,20 @@
+/* Quadro de acompanhamento (DESIGN.md, "Quadro de acompanhamento"). */
+.kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; margin-top: 12px; }
+.kanban-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 10px; min-width: 0; }
+.kanban-col h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 14px; }
+.kanban-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.kanban-col--alvo { outline: 2px dashed var(--primary-blue); outline-offset: 2px; }
+.followup-card { position: relative; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.followup-card strong { font-weight: 650; }
+.followup-card [draggable="true"], .followup-card[draggable="true"] { cursor: grab; }
+.followup-card [role="menu"] { position: absolute; z-index: 5; list-style: none; margin: 4px 0 0; padding: 4px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; display: grid; gap: 2px; }
+.followup-card [role="menuitem"] { width: 100%; text-align: left; min-height: 44px; }
+.person-followups { margin-top: 16px; }
+.person-followups ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+@media (max-width: 900px) { .kanban { grid-template-columns: minmax(0, 1fr); } }
+/* Cartão: textos em linha inteira, ações lado a lado. */
+.followup-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.followup-card > strong, .followup-card > span:not(.row-chip) { flex: 1 0 100%; }
+.followup-card > .row-chip { flex: 0 0 auto; margin-right: auto; }
+.followup-move { position: relative; }
+.kanban-col:last-child .followup-card { color: var(--ink-soft); }

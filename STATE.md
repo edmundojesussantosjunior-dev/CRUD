@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 18:28
-- **Sessão:** S04
+- **Atualizado em:** 2026-12-21 19:40
+- **Sessão:** S05
 - **Modo:** MULTIAGENTE
-- **Estado:** CONCLUÍDO
+- **Estado:** AGUARDANDO_USUÁRIO
 
 ## Objetivo
 
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S04 fechada: Grupos e Pendências entregues (db9a048, c2ee5ea) e kit evoluído
+- **Etapa ou fase atual:** S05: acompanhamento verificado (IMP-100)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-097 VERIFIED; typecheck 0, build 0, suíte 98/99 e o teste 30 corrigido em seguida; Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-Planejar a terceira evolução (acompanhamento de contatos com status, datas de retorno e kanban, D10): começar pela emenda ao PRODUCT.md e pelo contrato, já em micro-tarefas pequenas.
+Pedir ao usuário OK para commit e push do acompanhamento (arquivos explícitos, nunca dados-exemplo).
 
 ## Em andamento (pode estar incompleto)
 
@@ -40,6 +40,8 @@ Planejar a terceira evolução (acompanhamento de contatos com status, datas de 
 
 ## Não confiar sem checar
 
+- Teste 6b falhou 2 vezes em paralelo numa rodada e passou nas seguintes (6/6 em série, 113/113 na última); intermitente, causa não confirmada.
+- Sem commit: K0 do acompanhamento (PRODUCT.md, DESIGN.md, App.tsx, server/index.ts, teste 66, cinco arquivos novos de stub e lib/followupsApi.ts). Os stubs lançam \"não implementado\"; `initFollowups()` ainda não é chamado na subida, então o app real segue funcionando.
 - Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
 - Commit e push do fechamento da S03 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.

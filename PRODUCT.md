@@ -193,3 +193,14 @@ Layout de arquivos autorizado:
 - A1: `package.json`, `tsconfig.json`, `tsconfig.client.json`, `tsconfig.server.json`, `vite.config.ts`, `index.html`, `server/**`, `.gitignore`
 - A2: `client/src/lib/**`
 - A3: `client/src/main.tsx`, `client/src/App.tsx`, `client/src/styles.css`
+
+## Acompanhamento de contatos (emenda 2026-12-21, S05)
+
+Emenda ao "sem atendimentos/protocolos" da V2: entra um **acompanhamento simples** por pessoa, para lembrar de retornar a ela. Não é protocolo nem atendimento com fila, prazo legal ou responsável: um usuário, registros curtos.
+
+- Cada acompanhamento tem título, observação, **data de retorno** opcional e uma de quatro situações fixas: **A fazer, Em andamento, Aguardando retorno, Concluído**.
+- Aparece num **quadro kanban** (aba própria) e numa seção da ficha da pessoa. Muda de situação por botão "Mover para…" (teclado e toque) ou arrastando com o mouse; toda mudança tem Desfazer.
+- **Atrasado** = data de retorno antes de hoje fora de Concluído, sinalizado por texto, não só por cor.
+- Sem ordem manual dentro da coluna, sem colunas editáveis, sem lembrete por e-mail ou notificação, sem responsável.
+- Auditado como o resto do cadastro, incluído na exportação; a fusão de duplicadas leva os acompanhamentos para a pessoa que fica.
+

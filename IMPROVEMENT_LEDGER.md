@@ -5,13 +5,13 @@
 - **Atualizado em:** 2026-12-21 16:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-100
+- **Próximo ID de finding livre:** IMP-101
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
+| VERIFIED | IMP-100, IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -751,7 +751,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04
+- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -773,6 +773,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S03 | codex exec, só leitura | verificado em 2026-12-21 10:40: revisão do IMP-085, 4 achados | - | - |
 | S03 | `qodercli` e `claude-omni -p` | os mesmos da S02 | sim | 2026-12-21 15:39: pedido do usuário de incluir o claude-omni nesta rodada |
 | S04 | `qodercli`, `opencode run` (openrouter/free e freellmapi/auto), `kilo run`, `qwen -p`, `freebuff` por terminal virtual e `claude-omni -p` | os que cada terminal escolher | sim (cópia de `git archive`, sem banco nem dados pessoais) | 2026-12-21: os sete testados com a mesma tarefa mínima antes do uso; todos editaram certo; no claude-omni a saída dos comandos vem vazia |
+| S05 | os mesmos da S04 | os que cada terminal escolher | sim (cópia de `git archive`) | 2026-12-21: só planejamento até aqui; nenhuma delegação nova |
 
 ### Atribuições
 
@@ -875,6 +876,16 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | b-back | IMP-099 | Executor (Kilo) | `kilo run`, kilo-auto/free | S04 | cópia isolada `arena/b-back` | CONCLUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; 209 s; 22/22 ocultos |
 | b-front-q | IMP-099 | Executor (qwen) | `qwen -p` | S04 | cópia isolada `arena/b-front-q` | SUBSTITUÍDA | 2026-12-21 17:14; reserva, no lugar do b-front; estourou 1080 s e não compila (nav sem fechar) |
 | b-front-k | IMP-099 | Executor (Qoder) | `qodercli` | S04 | cópia isolada `arena/b-front-k` | CONCLUÍDA | 2026-12-21 17:32; terceiro executor da tela de Pendências; 99 s, 3/3 testes de tela |
+| k1 | IMP-100 | Executor (freebuff) | `freebuff` por terminal virtual | S05 | cópia isolada `arena/k1` | ABORTADA | 2026-12-21 19:06; banco: criar e editar; timebox 10 min ; estourou 690 s sem editar; refeita pelo Qoder (k1q) |
+| k4 | IMP-100 | Executor (Kilo) | `kilo run` | S05 | cópia isolada `arena/k4` | VERIFICADA | 2026-12-21 19:06; rotas; timebox 10 min ; 21/24 na 1ª; devolvida uma vez; 24/24 na 2ª (88 s) |
+| k5 | IMP-100 | Executor (Qoder) | `qodercli` | S05 | cópia isolada `arena/k5` | VERIFICADA | 2026-12-21 19:06; quadro de leitura; timebox 10 min ; 47 s; testes de tela 67–73 passam após a integração |
+| k6 | IMP-100 | Executor (claude-omni) | `claude-omni -p` | S05 | cópia isolada `arena/k6` | VERIFICADA | 2026-12-21 19:06; formulário; timebox 10 min ; 613 s; desvio do contrato: fixedPerson com tipo errado e rótulo "Pessoa *" na ficha, corrigidos pela coordenadora |
+| k9 | IMP-100 | Executor (opencode) | `opencode run` | S05 | cópia isolada `arena/k9` | VERIFICADA | 2026-12-21 19:06; seção da ficha; timebox 10 min ; 206 s; teste 72 passa |
+| k1q | IMP-100 | Executor (Qoder) | linha de comando | S05 | cópia isolada `arena/k1q` | VERIFICADA | 2026-12-21 19:34; k1 refeita: 12/12 em 36 s |
+| k2 | IMP-100 | Executor (Kilo) | linha de comando | S05 | cópia isolada `arena/k2` | VERIFICADA | 2026-12-21 19:34; 18/18 em 117 s |
+| k7 | IMP-100 | Executor (Qoder) | linha de comando | S05 | cópia isolada `arena/k7` | VERIFICADA | 2026-12-21 19:34; 52 s; teste 69 passa |
+| k3 | IMP-100 | Executor (Kilo) | linha de comando | S05 | cópia isolada `arena/k3` | VERIFICADA | 2026-12-21 19:34; 24/24 em 106 s; quadro com 5 mil cartões em 31 ms |
+| k8 | IMP-100 | Executor (Qoder) | linha de comando | S05 | cópia isolada `arena/k8` | VERIFICADA | 2026-12-21 19:34; 19 s; teste 70 passa |
 | b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações
@@ -1902,3 +1913,17 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 |---|---|---|---|
 | 2026-12-21 16:50 | → IN_PROGRESS | coordenadora (S04) | o usuário escolheu Grupos e Pendências; terminais por sorteio, com nota e troca |
 | 2026-12-21 17:42 | IN_PROGRESS → VERIFIED | coordenadora (S04) | suíte 106/106 no C:\crud (4 partes); ocultos de banco 25/25 e 12/12, de rotas 29/29 e 22/22, de tela 60–66; Codex: 6 apontamentos, nenhum defeito confirmado (desempenho medido em 79 ms e 164 ms com 20 mil pessoas; ignorar sem auditoria é decisão do contrato; auditoria da fusão coberta pelo teste) |
+
+#### IMP-100 - Acompanhamento de contatos com kanban
+
+- **Status:** VERIFIED
+- **Executor:** freebuff (K1), Kilo (K4), Qoder (K5), claude-omni (K6) e opencode (K9), sessão S05
+- **Priority:** MEDIUM
+- **Autor:** usuário (pedido de 2026-12-21; decisões D10 a D12)
+- **Problema e critérios:** quadro com quatro situações, mover por botão e arrasto, data de retorno com atrasado, seção na ficha; critérios A1–A6 e contrato em PLAN.md §8.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 19:06 | → IN_PROGRESS | coordenadora (S05) | K0 feita; primeiro lote disparado com pedidos de um parágrafo |
+| 2026-12-21 19:34 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S05) | K1–K10 integradas; testes ocultos de banco 24/24 e rotas 24/24; tela 67–73 7/7; suíte antiga 106/106 (6b intermitente só em paralelo, 6/6 em série); banco real intacto |
+| 2026-12-21 19:40 | REVIEW_PENDING → VERIFIED | coordenadora (S05) | Codex (só leitura) achou 3: carga duplicada e sem descarte de resposta antiga na ficha, opção de pessoa sem teclado, Tentar novamente que não recarregava; corrigidos. Olho na tela: chip Atrasado sem estilo (classe errada no contrato da coordenadora) e botões em coluna; corrigidos. Suíte 113/113, banco real intacto |

@@ -93,6 +93,8 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **D8 (usuário, 2026-12-21):** kit de origem: `C:\Prompts`. O aprendizado entra primeiro no kit deste projeto e, no fechamento, vai para a origem.
 - **D9 (2026-12-21, usuário):** próximas evoluções: Grupos de pessoas e Central de pendências, em duas frentes de três terminais (banco, servidor e tela). Executores por sorteio, com nota por entrega; nota ruim troca de terminal. Codex fica acima, como revisor. gemini e agy não funcionam. Commit e push seguem com a coordenadora e com OK a cada vez.
 - **D10 (2026-12-21, usuário):** a terceira evolução, depois destas, é o acompanhamento de contatos (follow-up): registros com status, datas de retorno e visual kanban. Vai exigir emenda ao PRODUCT.md, que deixa atendimentos fora do escopo.
+- **D11 (2026-12-21, usuário):** acompanhamento com quatro colunas fixas (A fazer, Em andamento, Aguardando retorno, Concluído); cartão muda de coluna por botão "Mover para…" e por arrastar com o mouse; aparece num quadro (aba nova) e numa seção da ficha da pessoa. Não entra em Pendências.
+- **D12 (premissas da coordenadora, S05):** sem ordem manual dentro da coluna (ordena por data de retorno, sem data no fim, depois pela última mudança); Concluído mostra os 50 mais recentes; cada coluna traz no máximo 100 cartões e o total; atrasado = data de retorno antes de hoje e coluna diferente de Concluído; excluir é reversível com Desfazer; tudo auditado com a pessoa do cartão.
 
 ## 4. Etapas (micro-tarefas)
 
@@ -256,3 +258,58 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Crítica do Impeccable e última rodada (2026-12-21 18:10):** commit db9a048 enviado. Crítica em duas avaliações isoladas (Sonnet: 24/40, 18 findings; Haiku: detector 0 no código, 1 aviso de easing no navegador). Sete correções de um parágrafo cada (~800 caracteres, limite 10 min), do pior para o melhor placar: qwen 44 s (certo, mas repetiu o bloco), freellmapi 40 s, opencode 142 s, claude-omni 114 s, Kilo 60 s, Qoder 38 s (plural de 1 errado) e freebuff estourou 690 s sem mudar nada (feito pela coordenadora). Com pedidos pequenos, os que falharam antes acertaram. Suíte 106/106. Ficaram fora: seleção entre páginas (contrato), aba cortada a 375 px (faixa rola), CPF quebrando a 375 px, toasts de 8 s, ação em lote em Grupos, chips de estado.
 - **Fechamento S04 (2026-12-21 18:28):** commit c2ee5ea com as correções da crítica. Kit evoluído no crud e levado a C:\Prompts (origem conferida antes: só diferia no fim de linha): micro-tarefa com poucos requisitos e pedido curto (AGENTS.md); nota por entrega, regra de troca e estados válidos das Atribuições (protocolo e templates/ledger.md); nota de tamanho de prompt (delegation-prompts.md); as três skills com contrato antes e etapa pequena, regra que muda leva os testes, pronto pelo teste e olhar a evidência antes de culpar; checador passa a recusar Estado inválido nas Atribuições (testado com um valor inventado); `tools/` e `.claude/skills/` entram explicitamente na evolução do kit.
 - **Ficou para a próxima:** terceira evolução (acompanhamento de contatos com kanban, D10, exige emenda ao PRODUCT.md); sobras da crítica (CPF a 375 px, toasts de 8 s, lote em Grupos, chips de estado).
+
+## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
+
+**Pedido (usuário, 2026-12-21):** "a tela de agenda de contatos pode trabalhar com formato de followup, inserindo registros com status, marcando datas de retornos e visual kanban". Decisões D10 a D12.
+
+**Pronto quando:** dá para criar um acompanhamento para uma pessoa (título, observação, data de retorno), vê-lo no quadro na coluna certa, movê-lo por botão e por arrasto, ver os atrasados destacados, editar, excluir com Desfazer e ver os acompanhamentos da pessoa na ficha; tudo auditado, exportado e com a suíte verde.
+
+**Critérios:**
+- A1 Quadro com 4 colunas e contagem; cartão com nome, título, data de retorno e selo "Atrasado" (não só por cor). → teste de tela.
+- A2 Criar e editar com validação (título 1–120, observação até 1000, data válida ou vazia). → testes de banco e de tela.
+- A3 Mover por botão e por arrasto chamam a mesma função; Desfazer volta à coluna anterior. → teste de tela.
+- A4 Seção "Acompanhamentos" na ficha lista os da pessoa e cria um novo já ligado a ela. → teste de tela.
+- A5 Auditoria (tabela Followups, personId do cartão), exportação, fusão leva os cartões ao sobrevivente. → testes de API.
+- A6 20 mil pessoas e 5 mil cartões: quadro carrega em menos de 1 s; 320 px sem rolagem lateral (colunas empilham). → medição e teste 320.
+
+**Contrato (vai inteiro e só o pedaço necessário em cada prompt):**
+- Tabela `Followups(Id, PersonId → Persons, Title, Notes, Status 'todo'|'doing'|'waiting'|'done', DueDate AAAA-MM-DD ou NULL, CreatedAt, UpdatedAt, DoneAt, IsDeleted)`; índices em (Status, IsDeleted, DueDate) e (PersonId).
+- `server/followups-db.ts`: `initFollowups()`, `createFollowup(personId, title, notes, dueDate, status='todo')`, `updateFollowup(id, title, notes, dueDate)`, `moveFollowup(id, status)` → devolve o status anterior, `deleteFollowup(id)`, `restoreFollowup(id)`, `listBoard(search)` → `{columns: [{status, total, items}]}`, `listByPerson(personId)`, `moveFollowupsToPerson(loserId, survivorId, operationId, createdAt)`. Erros: 400 "Informe o título.", "O título aceita até 120 caracteres.", "A observação aceita até 1000 caracteres.", "Data de retorno inválida.", "Situação inválida."; 404 "Acompanhamento não encontrado." / pessoa inexistente ou excluída → 400 "Pessoa não encontrada.".
+- Rotas: `GET /api/followups?search=`, `GET /api/persons/:id/followups`, `POST /api/followups` 201, `PUT /api/followups/:id`, `POST /api/followups/:id/move {status}`, `DELETE /api/followups/:id` 204, `POST /api/followups/:id/restore`.
+- Item: `{id, personId, personName, title, notes, status, dueDate, overdue, updatedAt}`.
+
+**Contrato de tela (textos exatos; testes ocultos 67–73 procuram por eles):**
+- Quadro: `<h2>` "Acompanhamento"; botão "Novo acompanhamento"; campo "Buscar acompanhamento"; cada coluna `section.kanban-col` com `<h3>` "A fazer" / "Em andamento" / "Aguardando retorno" / "Concluído" e a contagem; cartão `li.followup-card` com nome da pessoa, título, "Retorno: dd/mm/aaaa" e o chip "Atrasado".
+- Cartão: botões "Mover para…" (`aria-label` "Mover TÍTULO de NOME", abre menu `role=menu` com `menuitem` das outras três colunas), "Editar" (`aria-label` "Editar TÍTULO de NOME") e "Abrir ficha" (`aria-label` "Abrir ficha de NOME"). Toast "Movido para COLUNA." com "Desfazer". Cartão arrastável; soltar numa coluna chama a mesma ação.
+- Formulário: "Pessoa *" (busca com lista `role=option`; não aparece quando a pessoa já vem da ficha), "Título *", "Observação", "Data de retorno" (`type=date`); "Salvar acompanhamento", "Cancelar" e, ao editar, "Excluir acompanhamento". Toasts "Acompanhamento criado.", "Acompanhamento atualizado.", "Acompanhamento excluído." (com "Desfazer"). Erro de validação junto do campo.
+- Ficha: `section.person-followups` com `<h3>` "Acompanhamentos", a lista e o botão "Novo acompanhamento" (só para pessoa já salva).
+- Rotas, mensagens de tipo errado: `personId` não inteiro positivo → "Pessoa não encontrada."; `title` não texto → "Informe o título."; `notes` nem texto nem null → "A observação aceita até 1000 caracteres."; `dueDate` nem texto nem null → "Data de retorno inválida."; `status` fora da lista → "Situação inválida."; `:id` ruim → 404 "Acompanhamento não encontrado.".
+
+**Micro-tarefas (um arquivo, poucos requisitos, pedido de um parágrafo):**
+
+| # | Tarefa | Arquivo | Depende | Paralelo |
+|---|---|---|---|---|
+| K0 | Coordenadora: emenda ao PRODUCT.md e DESIGN.md, stubs, aba "Acompanhamento", cliente `followupsApi.ts`, testes ocultos | vários | — | — |
+| K1 | Banco: tabela, índices, criar e editar com validação e auditoria | server/followups-db.ts | K0 | com K4, K5 |
+| K2 | Banco: mover, excluir, restaurar, fusão, auditoria de Status | server/followups-db.ts | K1 | com K6 |
+| K3 | Banco: `listBoard` e `listByPerson` (limites, atrasado, ordem) | server/followups-db.ts | K2 | com K7 |
+| K4 | Servidor: as sete rotas com validação de entrada | server/followups-routes.ts | K0 | sim |
+| K5 | Tela: quadro só de leitura (4 colunas, contagens, cartões, selo Atrasado, busca) | client/src/Followups.tsx | K0 | sim |
+| K6 | Tela: criar e editar cartão (formulário com busca de pessoa) | client/src/FollowupForm.tsx | K0 | sim |
+| K7 | Tela: "Mover para…" com Desfazer e foco | client/src/Followups.tsx | K5 | não com K8 |
+| K8 | Tela: arrastar entre colunas usando a mesma função de mover | client/src/Followups.tsx | K7 | — |
+| K9 | Tela: seção "Acompanhamentos" na ficha | client/src/PersonFollowups.tsx | K0 | sim |
+| K10 | Coordenadora: ligar tudo, exportação, fusão, rótulos da História, estilos em 320 px | App.tsx, index.ts, followups.css | K1–K9 | — |
+| K11 | Verificação final: testes ocultos, suíte inteira, Codex, crítica do Impeccable | — | K10 | — |
+
+**Executores (pelo placar da S04):** banco com freebuff e Kilo; servidor com Kilo; telas com Qoder, e as menores com claude-omni e opencode; qwen e freellmapi como reserva, só com pedidos mínimos. Uma tarefa por terminal; devolução única com o erro exato; troca na segunda falha.
+
+
+### S05 — 2026-12-21 18:32
+
+- **Feito:** plano do acompanhamento com kanban (§8), decisões D11 e D12 com as três respostas do usuário (quatro colunas, botões e arrastar, seção na ficha).
+- **Ficou para a próxima:** K0 (emenda ao PRODUCT.md, stubs e testes ocultos) e o primeiro lote em paralelo (K1, K4, K5, K6, K9).
+- **K0 feita (2026-12-21 18:56):** emendas no PRODUCT.md (acompanhamento entra no escopo, com limites) e no DESIGN.md (quadro); stubs `server/followups-db.ts`, `server/followups-routes.ts`, `client/src/Followups.tsx`, `FollowupForm.tsx`, `PersonFollowups.tsx`; cliente `lib/followupsApi.ts`; aba "Acompanhamento" ligada; teste 66 atualizado para cinco abas (passou). Testes ocultos fora do projeto, em `scratchpad/arena/oculto/k-banco.mts` (por etapa), `k-rotas.mts` e `k-tela.spec.ts` (67–73). Typecheck e build passam. Nada commitado.
+- **K1–K10 integradas (2026-12-21 19:34):** banco (Qoder K1, Kilo K2 e K3), rotas (Kilo, 2ª tentativa), quadro (Qoder K5, K7, K8), formulário (claude-omni), seção da ficha (opencode); freebuff abortado por estourar o tempo. Coordenadora: ligação na subida, fusão, exportação, rótulos do Histórico, CSS, formulário sem `<form>` aninhado, Novo/Editar no quadro e Desfazer que recarrega. Testes: banco 24/24, rotas 24/24, tela 67–73 passam, suíte antiga 106/106 com o 6b intermitente em paralelo. Falta: K11 (revisão independente e olhar a tela) e commit.
+- **K11 (2026-12-21 19:40):** revisão do Codex com 3 achados de tela, corrigidos; olho a 1280 e 375 px: chip com classe errada no contrato (meu erro) e botões em coluna, corrigidos; sem rolagem lateral. Suíte 113/113. Falta só commit e push.
