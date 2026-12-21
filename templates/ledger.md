@@ -59,7 +59,7 @@
 
 | Frente | Escopo / arquivos | Tipo de agente | ID da instância | Sessão | Isolamento | Estado | Data |
 |---|---|---|---|---|---|---|---|
-| F1 | <escopo> | <tipo> | <agentId> | S<NN> | worktree <branch> / — | ATRIBUÍDA / ENTREGUE / VERIFICADA / PARCIAL / ABORTADA / ÓRFÃ | <data e hora de início; timebox 15 min> |
+| F1 | <escopo> | <tipo> | <agentId> | S<NN> | worktree <branch> / — | ATRIBUÍDA / ENTREGUE / DEVOLVIDA / CONCLUÍDA / VERIFICADA / PARCIAL / ABORTADA / SUBSTITUÍDA / ÓRFÃ | <data e hora de início; timebox 15 min> |
 
 ### Log de iterações
 

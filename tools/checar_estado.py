@@ -114,6 +114,8 @@ if state is None:
 state = sem_comentarios(state)
 sessao = (campo(state, "Sessão") or "").split()[0] if campo(state, "Sessão") else ""
 modo = (campo(state, "Modo") or "").upper()
+ESTADOS_ATRIBUICAO = {"ATRIBUÍDA", "ENTREGUE", "DEVOLVIDA", "CONCLUÍDA", "VERIFICADA", "PARCIAL",
+                      "ABORTADA", "SUBSTITUÍDA", "ÓRFÃ"}
 estado = campo(state, "Estado") or ""
 
 if not re.fullmatch(r"S\d{2,}", sessao):
@@ -237,6 +239,11 @@ else:
             # atribuições órfãs
             atr = next((c for t, c in sec3.items() if t.startswith("Atribuições")), "")
             for cels in linhas_tabela(atr):
+                if len(cels) >= 7 and cels[6].strip():
+                    est = cels[6].split()[0].upper().strip("*`")
+                    if est not in ESTADOS_ATRIBUICAO and est != "ESTADO" and not est.startswith("<"):
+                        erro("IMPROVEMENT_LEDGER.md", f"atribuição '{cels[0]}' tem Estado '{est}', que não é um de "
+                                                      f"{sorted(ESTADOS_ATRIBUICAO)}.")
                 if len(cels) >= 7 and "ATRIBUÍDA" in cels[6].upper() and "ÓRF" not in cels[6].upper():
                     atribuicoes_abertas.append(f"{cels[0]} ({cels[3]}, {cels[4]})")
                 if len(cels) >= 7 and "ATRIBUÍDA" in cels[6].upper() and "ÓRF" not in cels[6].upper() \

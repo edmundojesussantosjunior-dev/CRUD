@@ -47,6 +47,8 @@ Não contorne bloqueios: se um site ou um acesso foi recusado, diga isso e sugir
 
 Uma permissão negada não se contorna, nem repassando a ação a outro agente, nem fatiando-a. Se a negação protege dados (por exemplo, um commit que levaria CSVs com dados pessoais), faça a versão que não expõe esses dados e diga o que ficou de fora.
 
+Antes de mudar uma regra de propósito (comportamento, layout, texto), procure os testes e documentos que afirmam a regra antiga e atualize-os junto. Teste que falhou só é ajustado depois de você confirmar que ele cobra a regra antiga, e não que achou um defeito.
+
 Antes de delegar, guarde uma cópia dos arquivos que o subagente pode tocar. Quando o relatório voltar, compare o diff com essa cópia: só os arquivos permitidos mudaram, e a mudança bate com o que o relatório diz.
 
 ## Regras que valem o tempo todo

@@ -72,8 +72,9 @@ O teste é: **uma sessão nova, só com `STATE.md`, sabe qual é a próxima aç�
 3. Se houver mudanças sem commit, liste-as em `STATE.md` → "Não confiar sem checar". Faça commit só se o usuário tiver pedido.
 4. **No fechamento da sessão, evolua o kit** (numa pausa, pule este passo). Só entra o que vale para qualquer projeto; o que é deste projeto fica no `PLAN.md`.
    - Escolha os aprendizados que mudariam a próxima sessão, com evidência do que aconteceu. Se não houver, diga isso e siga.
-   - Escreva-os **primeiro no kit deste projeto** (`AGENTS.md`, `MULTIAGENT_IMPROVEMENT_PROTOCOL.md`, `templates/`, skills): edições pontuais, sem citar projeto, dado pessoal, caminho absoluto nem preferência de modelo. Melhore uma regra existente antes de criar outra.
+   - Escreva-os **primeiro no kit deste projeto** (`AGENTS.md`, `MULTIAGENT_IMPROVEMENT_PROTOCOL.md`, `templates/`, as skills em `.claude/skills/` e o checador em `tools/`): edições pontuais, sem citar projeto, dado pessoal, caminho absoluto nem preferência de modelo. Melhore uma regra existente antes de criar outra.
    - Depois leve-os **ao kit de origem**, a pasta de onde este kit foi copiado (registrada em `PLAN.md` §3; se não estiver, pergunte uma vez e registre). Compare os arquivos antes: se a origem tiver mudanças que este projeto não tem, junte as duas, nunca sobrescreva.
+   - As skills recebem também a **forma de raciocinar** que funcionou (desconfiar do relatório, olhar a evidência, separar erro do teste de erro da entrega), não só regras. O checador recebe toda regra nova que dá para conferir no arquivo (um estado novo numa tabela, um campo obrigatório); teste-o neste projeto antes de levá-lo à origem.
    - Diga ao usuário o que mudou no kit.
 5. Rode `python tools/checar_estado.py` e corrija até sair `OK`.
 
@@ -85,7 +86,7 @@ O teste é: **uma sessão nova, só com `STATE.md`, sabe qual é a próxima aç�
 | `PLAN.md` | Objetivo, critérios, decisões, etapas e diário | Sessão principal ou coordenadora | Etapas atualizadas no lugar; Diário só acrescenta |
 | `IMPROVEMENT_LEDGER.md` | Findings do protocolo multiagente | Só a coordenadora | Só acrescenta; o `Resumo` do topo é reescrito |
 | `templates/` | Modelos | Ninguém durante o projeto; a sessão principal, no fechamento | Só leitura; evolução do kit no "Fim da sessão" |
-| `tools/checar_estado.py` | Checador de coerência dos três arquivos | Ninguém durante o projeto | Só executar |
+| `tools/checar_estado.py` | Checador de coerência dos três arquivos | Ninguém durante o projeto; a sessão principal, no fechamento | Só executar; evolução do kit no "Fim da sessão" |
 
 Subagentes **nunca** editam esses três arquivos. Eles devolvem relatórios, e a coordenadora transcreve.
 
@@ -121,6 +122,7 @@ Use este roteiro quando o usuário disser o que quer construir e pedir para segu
    - tem **um** resultado verificável e uma checagem própria (`etapa → verificar`);
    - lista os **arquivos permitidos** (de 1 a 3) e as dependências;
    - é estimada em **até 15 minutos** de trabalho de um subagente (timebox) e cabe num único prompt de Execução e numa única revisão. Se precisa de mais de 3 arquivos, de duas checagens diferentes ou de mais de 15 minutos, divida.
+   - tem **poucos requisitos** (por volta de cinco verificáveis) e um pedido curto. Pedido longo com muitas regras de tela é o que mais estoura o tempo em modelos mais fracos: uma tela vira duas micro-tarefas (lista e ações; estados e foco). Pedido de um parágrafo, com o local exato, é o que mais acerta.
 
    Se uma micro-tarefa estourar o timebox, ela é abortada e quebrada em partes menores (veja "Timebox das micro-tarefas" no §4 do protocolo). Nunca espere indefinidamente por um subagente.
 

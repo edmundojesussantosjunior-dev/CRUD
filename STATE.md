@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 18:10
+- **Atualizado em:** 2026-12-21 18:28
 - **Sessão:** S04
 - **Modo:** MULTIAGENTE
-- **Estado:** VERIFICANDO
+- **Estado:** CONCLUÍDO
 
 ## Objetivo
 
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S04: Grupos e Pendências integrados no C:\crud e verificados (suíte 106/106); falta commit
+- **Etapa ou fase atual:** S04 fechada: Grupos e Pendências entregues (db9a048, c2ee5ea) e kit evoluído
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-097 VERIFIED; typecheck 0, build 0, suíte 98/99 e o teste 30 corrigido em seguida; Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-Pedir OK para commit e push das correções da crítica (Groups.tsx, Pending.tsx, pending.css, teste 64); depois, fechamento com revisão das skills, do checador e do aprendizado \"tarefas menores\".
+Planejar a terceira evolução (acompanhamento de contatos com status, datas de retorno e kanban, D10): começar pela emenda ao PRODUCT.md e pelo contrato, já em micro-tarefas pequenas.
 
 ## Em andamento (pode estar incompleto)
 
@@ -40,7 +40,7 @@ Pedir OK para commit e push das correções da crítica (Groups.tsx, Pending.tsx
 
 ## Não confiar sem checar
 
-- Sem commit: correções da crítica (client/src/Groups.tsx, client/src/Pending.tsx, client/src/pending.css, tests/smoke/grupos-pendencias.spec.ts), mais STATE e PLAN. Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending serão criadas no database.sqlite real.
+- Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
 - Commit e push do fechamento da S03 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
