@@ -77,7 +77,7 @@ O QUE FAZER:
   Critérios de aceitação (fixos; você não pode redefini-los):
    - …>
 
-ARQUIVOS PERMITIDOS: <lista>. Qualquer outro arquivo é proibido; se precisar dele, pare e relate.
+ARQUIVOS PERMITIDOS: <lista; cobre todos os itens do contrato>. Qualquer outro arquivo é proibido; se precisar dele, pare e relate.
 ISOLAMENTO: <worktree/branch, ou "você é o único executor nestes arquivos agora">
 LIMITES: <sem dependências novas / sem mudar interfaces públicas / prazo de tentativas etc.>
 

@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 16:33
+- **Atualizado em:** 2026-12-21 16:35
 - **Sessão:** S03
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S03: crítica 2 encerrada (IMP-097)
+- **Etapa ou fase atual:** S03 fechada; kit igual ao de `C:/Prompts`
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-097 VERIFIED; typecheck 0, build 0, suíte 98/99 e o teste 30 corrigido em seguida; Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-Fechamento da sessão S03, levando ao kit o aprendizado do último Diário (arquivos permitidos do prompt têm de cobrir todos os itens do contrato).
+A S03 está fechada. A próxima sessão começa por um pedido novo do usuário ou pela decisão do F14.
 
 ## Em andamento (pode estar incompleto)
 
@@ -41,10 +41,7 @@ Fechamento da sessão S03, levando ao kit o aprendizado do último Diário (arqu
 
 ## Não confiar sem checar
 
-- Commit e push de IMP-097 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
-- Commit e push do kit atualizado autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
-- Commit e push de IMP-086 a 094 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
-- Commit e push de IMP-084 e 085 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
+- Commit e push do fechamento da S03 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
 - IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
