@@ -171,6 +171,7 @@ function GroupView({
   const memberSeqRef = useRef(0);
   const memberTimerRef = useRef<number | null>(null);
   const busyRemoveRef = useRef(false);
+  const memberAllRef = useRef<HTMLInputElement | null>(null);
   const memberQueryRef = useRef(memberQuery);
   const memberPageRef = useRef(memberPage);
   memberQueryRef.current = memberQuery;
@@ -192,6 +193,7 @@ function GroupView({
   const candidateSeqRef = useRef(0);
   const candidateTimerRef = useRef<number | null>(null);
   const busyAddRef = useRef(false);
+  const candidateAllRef = useRef<HTMLInputElement | null>(null);
   const candidateQueryRef = useRef(candidateQuery);
   const candidatePageRef = useRef(candidatePage);
   const addOpenRef = useRef(addOpen);
@@ -294,6 +296,30 @@ function GroupView({
   }, [candidateSearch, candidateQuery]);
 
   useEffect(() => {
+    const input = memberAllRef.current;
+    if (!input) return;
+    const ids = members.map((p) => p.id);
+    if (ids.length === 0) {
+      input.indeterminate = false;
+      return;
+    }
+    const selected = ids.filter((id) => memberSelected.has(id)).length;
+    input.indeterminate = selected > 0 && selected < ids.length;
+  }, [members, memberSelected]);
+
+  useEffect(() => {
+    const input = candidateAllRef.current;
+    if (!input) return;
+    const ids = candidates.map((p) => p.id);
+    if (ids.length === 0) {
+      input.indeterminate = false;
+      return;
+    }
+    const selected = ids.filter((id) => candidateSelected.has(id)).length;
+    input.indeterminate = selected > 0 && selected < ids.length;
+  }, [candidates, candidateSelected]);
+
+  useEffect(() => {
     if (!active) return;
     void runMemberFetch(memberQuery, memberPage);
   }, [active, memberQuery, memberPage, memberReload, runMemberFetch]);
@@ -322,11 +348,39 @@ function GroupView({
     });
   };
 
+  const toggleAllMembers = () => {
+    const ids = members.map((p) => p.id);
+    const allSelected = ids.length > 0 && ids.every((id) => memberSelected.has(id));
+    setMemberSelected((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        ids.forEach((id) => next.delete(id));
+      } else {
+        ids.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
   const toggleCandidate = (id: number) => {
     setCandidateSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllCandidates = () => {
+    const ids = candidates.map((p) => p.id);
+    const allSelected = ids.length > 0 && ids.every((id) => candidateSelected.has(id));
+    setCandidateSelected((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        ids.forEach((id) => next.delete(id));
+      } else {
+        ids.forEach((id) => next.add(id));
+      }
       return next;
     });
   };
@@ -437,8 +491,19 @@ function GroupView({
           {memberQuery.trim() ? 'Nenhuma pessoa encontrada.' : 'Nenhuma pessoa neste grupo.'}
         </p>
       ) : (
-        <ul className="restore-list">
-          {members.map((p) => (
+        <>
+          <label className="member-check member-check--all">
+            <input
+              type="checkbox"
+              ref={memberAllRef}
+              checked={members.length > 0 && members.every((p) => memberSelected.has(p.id))}
+              disabled={busyRemove}
+              onChange={toggleAllMembers}
+            />
+            Selecionar todas desta página
+          </label>
+          <ul className="restore-list">
+            {members.map((p) => (
             <li key={p.id} className="restore-row member-row">
               <span className="member-main">
                 <label className="member-check">
@@ -451,7 +516,7 @@ function GroupView({
                   />
                 </label>
                 <span className="member-info">
-                  <strong>{p.name}</strong> — CPF {p.cpf} · Nascimento {formatDateLocal(p.birthDate)}
+                  <strong>{p.name}</strong> — <span className="nowrap">CPF {p.cpf}</span> · Nascimento {formatDateLocal(p.birthDate)}
                 </span>
               </span>
               <button
@@ -465,6 +530,7 @@ function GroupView({
             </li>
           ))}
         </ul>
+        </>
       )}
 
       {memberTotalPages > 1 ? (
@@ -542,8 +608,19 @@ function GroupView({
                 : 'Nenhuma pessoa disponível para adicionar.'}
             </p>
           ) : (
-            <ul className="restore-list">
-              {candidates.map((p) => (
+            <>
+              <label className="member-check member-check--all">
+                <input
+                  type="checkbox"
+                  ref={candidateAllRef}
+                  checked={candidates.length > 0 && candidates.every((p) => candidateSelected.has(p.id))}
+                  disabled={busyAdd}
+                  onChange={toggleAllCandidates}
+                />
+                Selecionar todas desta página
+              </label>
+              <ul className="restore-list">
+                {candidates.map((p) => (
                 <li key={p.id} className="restore-row member-row">
                   <span className="member-main">
                     <label className="member-check">
@@ -556,12 +633,13 @@ function GroupView({
                       />
                     </label>
                     <span className="member-info">
-                      <strong>{p.name}</strong> — CPF {p.cpf} · Nascimento {formatDateLocal(p.birthDate)}
+                      <strong>{p.name}</strong> — <span className="nowrap">CPF {p.cpf}</span> · Nascimento {formatDateLocal(p.birthDate)}
                     </span>
                   </span>
                 </li>
               ))}
             </ul>
+            </>
           )}
 
           {candidateTotalPages > 1 ? (

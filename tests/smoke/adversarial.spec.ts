@@ -846,6 +846,9 @@ test('6b. item de pessoa EXCLUIDA nao aparece na Restaurar individual e a API bl
   await contactRow(page, 2).getByRole('button', { name: 'Remover' }).click();
   await saveButton(page).click();
   await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  /* O aviso aparece antes de a ficha fechar; navegar com a ficha ainda aberta
+     dispara o alerta de saída e o goto é cancelado. Espera a ficha sair. */
+  await expect(saveButton(page)).toHaveCount(0);
   await page.goto('/');
   await searchInput(page).fill(name.toLowerCase());
   await rowByName(page, name).getByRole('button', { name: /^Excluir/ }).click();
@@ -2532,9 +2535,9 @@ test('27. lista e avisos: aniversários recolhidos, busca livre e aviso sem cobr
   await expect(items).toHaveCount(0);
   await more.click();
   expect(await items.first().evaluate((e) => getComputedStyle(e.parentElement!).listStyleType)).toBe('none');
-  await page.getByLabel(/^Busca/).fill(uName('Aniv0'));
+  await page.locator('#panel-pessoas').getByLabel(/^Busca/).fill(uName('Aniv0'));
   await expect(section).toHaveCount(0);
-  await page.getByLabel(/^Busca/).fill('');
+  await page.locator('#panel-pessoas').getByLabel(/^Busca/).fill('');
   await expect(section).toBeVisible();
 
   for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

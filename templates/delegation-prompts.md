@@ -59,6 +59,23 @@ Critérios gerais de aceitação: <lista C1…Cn de PLAN.md §2, com "como verif
 
 ---
 
+## Pedido curto (micro-tarefa de um arquivo, qualquer modelo)
+
+Para micro-tarefas de até 15 minutos, este formato acertou mais que o Prompt de Execução completo: as delegações com pedido curto e arquivo-modelo falharam bem menos que as de especificação longa (no projeto de origem, 1 em 12 contra 7 em 22). Use o Prompt de Execução completo para findings com revisão em duas etapas.
+
+```text
+Você é um subagente. Ignore AGENTS.md, CLAUDE.md e arquivos de estado. Português com acentos. TIMEBOX: <10> minutos.
+Projeto: <stack em uma linha>. Você está na raiz. Edite SÓ: `<arquivo>`. Comandos permitidos, sozinhos e exatos: `<checagem>`, `git diff`. Comando barrado ou vazio = NÃO VERIFICADO.
+Menor mudança que cumpre o pedido. Mantenha as assinaturas, os tipos e os nomes já escritos no arquivo e no contrato; não troque um tipo por outro "mais completo".
+PEDIDO:
+Em `<arquivo>`, <o que fazer>, no estilo de `<arquivo do projeto que já faz algo parecido>` (use <funções e componentes existentes>).
+- <requisito verificável 1> … (até uns cinco, com textos e mensagens exatos)
+PRONTO QUANDO: o pedido está feito e `<checagem>` não dá erro.
+RELATÓRIO (até 8 linhas): FEITO ou PARCIAL; o que fez; saída real da checagem; o que não verificou.
+```
+
+Para telas, acrescente aos requisitos os defeitos que mais voltaram nas revisões, só os que a tarefa toca: **foco** depois de salvar, cancelar, excluir, desfazer e fechar menu; **erro** junto do campo e anunciado; **largura de 375 px** sem rolagem lateral nem aviso cobrindo botão; **resposta antiga** de busca descartada; **classe CSS** reaproveitada só se o papel for o mesmo.
+
 ## 1. Prompt de Execução
 
 Usado na **Fase A** (frentes da entrega inicial) e na **Fase D** (findings aprovados ou reabertos).

@@ -3937,6 +3937,7 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
   const [loading, setLoading] = useState(false);
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
   const [auditError, setAuditError] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState('');
   /* IMP-039: cópias de segurança */
   const [backups, setBackups] = useState<BackupItem[]>([]);
   const [backupsError, setBackupsError] = useState<string | null>(null);
@@ -4115,6 +4116,25 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
     () => buildPersonTimelines(logs, personIdentities),
     [logs, personIdentities],
   );
+  const filteredTimelines = useMemo(() => {
+    const term = historySearch.trim();
+    if (term === '') return personTimelines;
+    const normalizedTerm = term
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    const termDigits = phoneDigits(term);
+    return personTimelines.filter((t) => {
+      const label = t.label
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      if (label.includes(normalizedTerm)) return true;
+      if (termDigits.length < 3) return false;
+      const cpf = t.personId != null ? personIdentities.get(t.personId)?.cpf : null;
+      return cpf != null && phoneDigits(cpf).includes(termDigits);
+    });
+  }, [personTimelines, personIdentities, historySearch]);
 
   /* IMP-030/D5 + IMP-032: guardas síncronas anti-duplo-clique POR ALVO (o estado `busyKeys`
      só vale após re-render). Duplo clique no mesmo alvo continua 1 requisição; alvos
@@ -4316,13 +4336,24 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
         )}
       </Accordion>
 
-      <Accordion id="audit-history" title="História por pessoa" count={personTimelines.length} defaultOpen>
+      <Accordion id="audit-history" title="História por pessoa" count={filteredTimelines.length} defaultOpen>
         <p className="audit-help">
           Cada cartão conta a história de uma pessoa, do cadastro à última mudança. O título mostra o
           nome, o CPF e se ela está ativa ou excluída.
         </p>
-        {personTimelines.length ? (
-          <PersonTimelineList key={active ? 'active' : 'inactive'} timelines={personTimelines} />
+        <div className="field">
+          <label htmlFor="audit-history-search">Buscar na história</label>
+          <input
+            id="audit-history-search"
+            type="search"
+            value={historySearch}
+            onChange={(e) => setHistorySearch(e.target.value)}
+          />
+        </div>
+        {filteredTimelines.length ? (
+          <PersonTimelineList key={active ? 'active' : 'inactive'} timelines={filteredTimelines} />
+        ) : historySearch.trim() !== '' ? (
+          <p className="empty-note">Nenhuma pessoa encontrada.</p>
         ) : (
           <p className="empty-note">Nenhum registro de auditoria.</p>
         )}

@@ -2,10 +2,10 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-21 19:53
-- **Sessão:** S05
+- **Atualizado em:** 2026-12-21 20:12
+- **Sessão:** S06
 - **Modo:** MULTIAGENTE
-- **Estado:** CONCLUÍDO
+- **Estado:** AGUARDANDO_USUÁRIO
 
 ## Objetivo
 
@@ -13,10 +13,10 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S05 fechada: acompanhamento com kanban entregue (IMP-100)
+- **Etapa ou fase atual:** S06: IMP-101 verificado (busca na Auditoria, Selecionar todas, CPF sem quebra, 6b)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-100 VERIFIED; suíte 113/113; Codex com 3 achados corrigidos; banco real intacto; commits 510ff39 e b22822e enviados.
+- **Última coisa concluída *e verificada*:** IMP-101 VERIFIED; suíte 115/115; banco real intacto.
 ## Próxima ação
 Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras da crítica (CPF a 375 px, toasts de 8 s, seleção em lote em Grupos) e F14 (busca na Auditoria).
 ## Em andamento (pode estar incompleto)
@@ -25,7 +25,7 @@ Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras
 
 ## Aguardando o usuário
 
-- F14: permitir busca na Auditoria (contraria PRODUCT.md)?
+- Nada pendente.
 
 ## Bloqueios e riscos ativos
 
@@ -33,7 +33,7 @@ Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Teste 6b falhou 2 vezes em paralelo numa rodada e passou nas seguintes (6/6 em série, 113/113 na última); intermitente, causa não confirmada.
+- Teste 6b: correção provável (espera a ficha fechar antes de navegar); a falha não foi reproduzida nem com a versão antiga (12/12), então a causa segue sem confirmação.
 - Ao subir o app real, a tabela Followups será criada no database.sqlite real (além das de Grupos e Pendências).
 - Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.

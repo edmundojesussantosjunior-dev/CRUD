@@ -93,3 +93,9 @@
   border-radius: var(--radius-panel);
   background: var(--surface-alt);
 }
+
+/* CPF não quebra no meio (375 px). */
+.nowrap { white-space: nowrap; }
+
+/* Caixa "Selecionar todas desta página": com texto, alinhada à esquerda da lista. */
+.member-check--all { justify-content: flex-start; gap: 8px; margin: 4px 0 2px; }
