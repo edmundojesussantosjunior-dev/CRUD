@@ -807,6 +807,14 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   .tab { padding: 8px 12px 10px; }
 }
 
+/* Quatro abas em 320 px: menos respiro e espaçamento de letras, sem esconder nenhuma. */
+@media (max-width: 400px) {
+  .tabs { gap: 2px; }
+  [data-efeito~="abas-pasta"] { padding: 0 4px; }
+  [data-efeito~="abas-pasta"] > .tab { padding: 0 15px; margin-left: -8px; font-size: 12px; letter-spacing: 0.02em; }
+  [data-efeito~="abas-pasta"] > .tab:first-child { margin-left: 0; }
+}
+
 /*
  * IMP-012/F9 — ≤560px a lista vira blocos empilhados (não tabela rolável):
  * Nome/CPF e Ações sempre visíveis sem rolagem horizontal; Nascimento/Idade

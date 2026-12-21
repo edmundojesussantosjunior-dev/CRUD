@@ -23,7 +23,7 @@ const BASE = '/api';
  * Em HTTP de erro lança `Error` com essa mensagem (ou fallback por status).
  * Em sucesso retorna o JSON tipado (ou `undefined` se corpo vazio, ex.: 204).
  */
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,

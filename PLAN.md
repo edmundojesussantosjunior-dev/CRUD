@@ -91,6 +91,8 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **D2:** coordenadora = Claude; subagente executor = Haiku via `Agent` (esforço baixo), timebox de 15 min.
 - **D7 (usuário, 2026-12-19):** desenvolvimento pelo claude-omni e pelo opencode, em terminal; revisão de código pelo Codex; testes de tela pelo Haiku em esforço médio (`Agent`), com o Playwright. Vale no lugar da D2 para esses casos.
 - **D8 (usuário, 2026-12-21):** kit de origem: `C:\Prompts`. O aprendizado entra primeiro no kit deste projeto e, no fechamento, vai para a origem.
+- **D9 (2026-12-21, usuário):** próximas evoluções: Grupos de pessoas e Central de pendências, em duas frentes de três terminais (banco, servidor e tela). Executores por sorteio, com nota por entrega; nota ruim troca de terminal. Codex fica acima, como revisor. gemini e agy não funcionam. Commit e push seguem com a coordenadora e com OK a cada vez.
+- **D10 (2026-12-21, usuário):** a terceira evolução, depois destas, é o acompanhamento de contatos (follow-up): registros com status, datas de retorno e visual kanban. Vai exigir emenda ao PRODUCT.md, que deixa atendimentos fora do escopo.
 
 ## 4. Etapas (micro-tarefas)
 
@@ -244,3 +246,10 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Seis achados baixos concluídos (2026-12-21 16:33):** A19, A22, A23, A25, A28 e A37 (IMP-097). Com isso, a crítica 2 não tem mais achado aprovado pendente (F14 não foi aprovado). Aprendizado para o kit: conferir se os arquivos permitidos do prompt cobrem todos os itens do contrato. Sem commit.
 - **Fechamento da S03 (2026-12-21 16:34):** IMP-095 a 097 no GitHub (`6fd737f` e `61c08d2`); crítica 2 encerrada. Kit deste projeto evoluído com duas regras no §4 do protocolo ("Escopo que fecha" e "Regra que muda leva os testes junto") e um lembrete no prompt de Execução. **Falta levar as duas a `C:\Prompts`:** o modo automático bloqueou a comparação das pastas. Próxima sessão: levar o kit, commit do fechamento e decisão do F14.
 - **Kit levado à origem (2026-12-21 16:35):** com o OK do usuário, as duas regras e o lembrete foram para `C:\Prompts`; antes não havia diferença além delas, e agora os kits estão iguais. O fechamento da S03 segue sem commit.
+
+### S04 — 2026-12-21 16:50
+
+- **Feito:** sete terminais testados com a mesma tarefa mínima: Qoder 18 s, freellmapi 17 s, qwen 25 s, opencode 29 s, freebuff 31 s, Kilo 40 s e claude-omni 91 s; todos acertaram a edição, e o claude-omni declarou que a saída do comando veio vazia. Base de integração em `arena/int` com os encaixes prontos; seis frentes sorteadas.
+- **Verificado (2026-12-21 17:42):** Grupos e Pendências no C:\crud; suíte 106/106; base real intacta (SHA). Placar: freebuff, Kilo e claude-omni certos na primeira; Qoder fez as duas telas (175 s e 99 s); opencode acertou o banco na segunda (937 s + 345 s); freellmapi e qwen estouraram 18 min na tela de Pendências e foram trocados. Das seis falhas de tela da primeira rodada, cinco eram dos meus testes ou da minha integração (abas em 320 px).
+- **Ficou para a próxima:** commit com OK do usuário; terceira evolução (acompanhamento com kanban, D10); no fechamento, revisar as três skills e incluir `tools/` e `.claude/skills/` na evolução do kit (pedido do usuário).
+- **Aprendizado (usuário, S04):** as falhas de freellmapi, qwen e opencode pedem tarefas menores e mais específicas. Evidência: a tela de Pendências (pedido de 6,7 mil caracteres, 8 regras de tela) derrubou dois terminais por tempo, e o único defeito do opencode foi numa das 9 regras do banco. Para o kit: uma tela vira duas micro-tarefas (lista e ações; estados e foco), cada pedido com no máximo uns 5 requisitos verificáveis, e modelo lento recebe o menor pedaço.

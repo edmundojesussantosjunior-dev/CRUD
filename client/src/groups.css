@@ -1,0 +1,95 @@
+/* Estilos só desta tela; o resto vem de styles.css. */
+.groups-view,
+.group-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.group-title {
+  margin: 0;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+
+.group-subnote {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+
+.group-row .row-actions {
+  justify-content: flex-end;
+}
+
+.group-deleted {
+  margin-top: 4px;
+}
+
+.member-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.member-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px 0 -10px -10px;
+  cursor: pointer;
+}
+
+.member-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--primary-blue);
+}
+
+.member-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.group-add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-alt);
+}
+
+.group-add .pagination {
+  margin-top: 0;
+}
+
+.group-form {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface-alt);
+}

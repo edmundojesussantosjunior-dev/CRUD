@@ -70,21 +70,18 @@ import {
   updatePerson,
 } from './lib/api';
 import { formatAuditDateTime, formatAuditValue } from './lib/auditDisplay';
+import { Accordion, InlineReadError, errorMessage, useModalFocusTrap, type PushToast, type ToastAction, type ToastKind } from './ui';
+import { Groups } from './Groups';
+import { Pending } from './Pending';
 
 /* ---------------- Toasts ---------------- */
 
-type ToastKind = 'success' | 'error' | 'warning' | 'info';
-interface ToastAction {
-  label: string;
-  onClick: () => void;
-}
 interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
   action?: ToastAction;
 }
-type PushToast = (kind: ToastKind, message: string, action?: ToastAction) => void;
 
 /* IMP-032 (+correção): TODOS os toasts são delegados ao efeito vanilla
    (public/efeitos/aviso.js, carregado por index.html), com ação via `opcoes.acao`;
@@ -148,64 +145,6 @@ function ToastViewport({ toasts, dismiss }: { toasts: Toast[]; dismiss: (id: num
 }
 
 /* ---------------- Accordion ---------------- */
-
-interface AccordionProps {
-  id: string;
-  title: string;
-  count?: number;
-  badge?: string;
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  triggerRef?: RefObject<HTMLButtonElement | null>;
-  children: ReactNode;
-}
-
-function Accordion({ id, title, count, badge, defaultOpen = false, open: controlledOpen, onOpenChange, triggerRef, children }: AccordionProps) {
-  const [internalOpen, setInternalOpen] = useState(defaultOpen);
-  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
-  const panelId = `${id}-panel`;
-  const triggerId = `${id}-trigger`;
-  const toggle = () => {
-    if (controlledOpen !== undefined) onOpenChange?.(!controlledOpen);
-    else setInternalOpen((v) => !v);
-  };
-  return (
-    <section className="accordion">
-      <h3 className="accordion__heading">
-        <button
-          type="button"
-          id={triggerId}
-          ref={triggerRef}
-          className="accordion__trigger"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={toggle}
-        >
-          <span className="accordion__title">
-            {title}
-            {count != null ? <span className="accordion__count"> ({count})</span> : null}
-            {badge ? (
-              <span className={`accordion__badge accordion__badge--${badge === 'concluído' ? 'done' : 'pending'}`}>{badge}</span>
-            ) : null}
-          </span>
-          <span className="accordion__chevron" aria-hidden="true">
-            {open ? '▾' : '▸'}
-          </span>
-        </button>
-      </h3>
-      <div
-        id={panelId}
-        role="region"
-        aria-labelledby={triggerId}
-        className="accordion__panel"
-        hidden={!open}
-      >
-        {children}
-      </div>
-    </section>
-  );
-}
 
 /* ---------------- helpers ---------------- */
 
@@ -283,10 +222,6 @@ function birthDateMinIsoLocal(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
-}
-
 /* IMP-039: exibição de cópias — data pt-BR local e tamanho em KB (1 casa). */
 function formatBackupDateTime(iso: string): string {
   const d = new Date(iso);
@@ -308,86 +243,6 @@ function isDuplicateCpfError(message: string): boolean {
   return normalized.includes('cpf ja cadastrado');
 }
 
-/*
- * Canal único de erro (IMP-011/F8): erro de LEITURA (carregar lista, abrir
- * edição, carregar auditoria) → bloco inline na própria região, com
- * "Tentar novamente". Toast fica só para erro de ação do usuário/servidor
- * em mutação (e sucesso das mutações).
- */
-function InlineReadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div className="inline-error" role="alert">
-      <p>{message}</p>
-      <button
-        type="button"
-        className="btn btn--secondary"
-        onClick={onRetry}
-      >
-        Tentar novamente
-      </button>
-    </div>
-  );
-}
-/*
- * Foco em modal (IMP-014/F12): Tab cicla só entre os focáveis do diálogo aberto,
- * Esc fecha e, ao fechar por qualquer caminho, o foco volta ao elemento gatilho.
- * `captureTrigger` deve ser chamado no clique/tecla que abre o modal (antes do
- * autoFocus do primeiro botão roubar o foco). Usado pelos dois modais (exclusão
- * e descarte), sem duplicar a lógica.
- */
-function useModalFocusTrap(open: boolean, onClose: () => void) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  const captureTrigger = useCallback(() => {
-    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    const trapTab = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const focusables = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      if (focusables.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener('keydown', trapTab, true);
-    return () => {
-      window.removeEventListener('keydown', trapTab, true);
-      const trigger = triggerRef.current;
-      if (trigger?.isConnected) trigger.focus();
-    };
-  }, [open]);
-
-  return { dialogRef, captureTrigger };
-}
 /* ---------------- Formulário (novo e edição) ---------------- */
 
 interface ContactRow {
@@ -3628,6 +3483,8 @@ const FIELD_LABELS: Record<string, string> = {
   cpf: 'CPF',
   birthdate: 'Data de nascimento',
   additionalinfo: 'Informações adicionais',
+  groupname: 'Grupo',
+  description: 'Descrição',
   type: 'Tipo',
   formattedvalue: 'Valor',
   digitsvalue: 'Valor (somente dígitos)',
@@ -3705,6 +3562,8 @@ const TABLE_LABELS: Record<string, string> = {
   Contacts: 'Contato',
   Addresses: 'Endereço',
   PersonLinks: 'Vínculo',
+  Groups: 'Grupo',
+  GroupMembers: 'Participação em grupo',
   AuditLogs: 'Auditoria',
 };
 
@@ -3849,6 +3708,8 @@ function chapterLabel(group: AuditGroup): string {
   const linkOnly =
     group.records.length > 0 &&
     group.records.every((record) => record.tableName.trim().toLowerCase() === 'personlinks');
+  const memberOnly = group.records.length > 0 && group.records.every((record) => record.tableName === 'GroupMembers');
+  if (memberOnly) return group.operation === 'Insert' ? 'Entrada em grupo' : 'Saída de grupo';
   switch (group.operation) {
     case 'Insert':
       return linkOnly ? 'Criação de vínculo' : 'Cadastro';
@@ -3872,6 +3733,14 @@ interface PersonTimeline {
   latestTime: number;
   latestMinLogId: number;
   firstGroupIndex: number;
+}
+
+function latestGroupName(chapters: AuditGroup[]): string {
+  let name = '';
+  for (const e of chapters.flatMap((c) => c.records.flatMap((r) => r.entries))) {
+    if (e.fieldName === 'Name') name = e.newValue ?? e.oldValue ?? name;
+  }
+  return name;
 }
 
 /**
@@ -3932,7 +3801,7 @@ function buildPersonTimelines(
       : bucket.personId != null
         ? 'Pessoa sem identificação'
         : firstRecord
-          ? TABLE_LABELS[firstRecord.tableName] ?? firstRecord.tableName
+          ? [TABLE_LABELS[firstRecord.tableName] ?? firstRecord.tableName, firstRecord.tableName === 'Groups' ? latestGroupName(chapters) : ''].filter(Boolean).join(' — ')
           : 'Registro sem pessoa';
 
     const latestChapter = chapters[chapters.length - 1];
@@ -4520,7 +4389,13 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 }
 /* ---------------- App ---------------- */
 
-type TabId = 'pessoas' | 'auditoria';
+type TabId = 'pessoas' | 'grupos' | 'pendencias' | 'auditoria';
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'pessoas', label: 'Pessoas' },
+  { id: 'grupos', label: 'Grupos' },
+  { id: 'pendencias', label: 'Pendências' },
+  { id: 'auditoria', label: 'Auditoria' },
+];
 type FormSession =
   | { kind: 'new' }
   | { kind: 'edit'; person: PersonDetail; mergePreset?: PendingImportDuplicate | null; station?: string };
@@ -4561,6 +4436,7 @@ export default function App() {
   const [pendingImport, setPendingImport] = useState<PendingImportPerson[]>([]);
   const [pendingError, setPendingError] = useState<string | null>(null);
   const returnToConferenceRef = useRef(false);
+  const returnTabRef = useRef<TabId | null>(null);
   const [conferenceSelected, setConferenceSelected] = useState<Set<number>>(new Set());
   const [conferenceFocusId, setConferenceFocusId] = useState<number | null>(null);
   const conferenceOpenBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
@@ -4604,8 +4480,6 @@ export default function App() {
   );
   const loadSeq = useRef(0);
 
-  const pessoasTabRef = useRef<HTMLButtonElement | null>(null);
-  const auditoriaTabRef = useRef<HTMLButtonElement | null>(null);
   /* IMP-033: container das abas (efeito vanilla abas-pasta inicia aqui pós-mount). */
   const tabsRef = useRef<HTMLDivElement | null>(null);
 
@@ -4897,6 +4771,12 @@ export default function App() {
   };
 
   const handleFormSaved = (mode: 'create' | 'edit') => {
+    if (returnTabRef.current) {
+      void loadPending();
+      setReloadKey((k) => k + 1);
+      returnToTab();
+      return;
+    }
     const launcher = formLauncherRef.current;
     if (launcher?.kind === 'edit' && !returnToConferenceRef.current) {
       void loadPending();
@@ -4950,27 +4830,56 @@ export default function App() {
 
   /* Esc + trap de Tab + retorno de foco do modal de exclusão: useModalFocusTrap (IMP-014/F12). */
 
+  // Em tela estreita a faixa de abas rola: a aba ativa precisa ficar à vista.
+  useEffect(() => {
+    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
+
   const switchTab = (next: TabId, focus = false) => {
     setTab(next);
-    if (focus) {
-      window.setTimeout(() => {
-        (next === 'pessoas' ? pessoasTabRef.current : auditoriaTabRef.current)?.focus();
-      }, 0);
-    }
+    if (focus) window.setTimeout(() => document.getElementById(`tab-${next}`)?.focus(), 0);
   };
 
   const onTabKeyDown = (e: { key: string; preventDefault: () => void }, current: TabId) => {
-    const other: TabId = current === 'pessoas' ? 'auditoria' : 'pessoas';
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      switchTab(other, true);
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      switchTab('pessoas', true);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      switchTab('auditoria', true);
+    const i = TABS.findIndex((t) => t.id === current);
+    const n = TABS.length;
+    const next =
+      e.key === 'ArrowRight' ? (i + 1) % n
+      : e.key === 'ArrowLeft' ? (i - 1 + n) % n
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? n - 1
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    switchTab(TABS[next].id, true);
+  };
+
+  /* Abre a ficha a partir de Grupos ou Pendências e volta para lá ao fechar.
+     Ficha ou importação já aberta não é trocada: teria dados por salvar. */
+  const openFromTab = async (id: number, from: TabId) => {
+    if (formSession || screen === 'import') {
+      setTab('pessoas');
+      pushToast('warning', formSession ? 'Já existe uma ficha aberta. Salve ou cancele antes de abrir outra.' : 'Termine a importação antes de abrir uma ficha.');
+      return;
     }
+    try {
+      const detail = await getPerson(id);
+      returnTabRef.current = from;
+      formLauncherRef.current = { kind: 'edit', id };
+      setFormSession({ kind: 'edit', person: detail });
+      setTab('pessoas');
+      window.scrollTo(0, 0);
+    } catch (err) {
+      pushToast('error', errorMessage(err, 'Não foi possível abrir a ficha da pessoa.'));
+    }
+  };
+  const returnToTab = (): boolean => {
+    const back = returnTabRef.current;
+    if (!back) return false;
+    returnTabRef.current = null;
+    setFormSession(null);
+    switchTab(back, true);
+    return true;
   };
 
   const formInitial = formSession?.kind === 'edit' ? formSession.person : null;
@@ -4991,34 +4900,22 @@ export default function App() {
         data-cantos="retos"
         ref={tabsRef}
       >
-        <button
-          type="button"
-          role="tab"
-          id="tab-pessoas"
-          ref={pessoasTabRef}
-          className={`tab ef-pasta-aba${tab === 'pessoas' ? ' ef-ativa' : ''}`}
-          aria-selected={tab === 'pessoas'}
-          aria-controls="panel-pessoas"
-          tabIndex={tab === 'pessoas' ? 0 : -1}
-          onClick={() => setTab('pessoas')}
-          onKeyDown={(e) => onTabKeyDown(e, 'pessoas')}
-        >
-          Pessoas
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-auditoria"
-          ref={auditoriaTabRef}
-          className={`tab ef-pasta-aba${tab === 'auditoria' ? ' ef-ativa' : ''}`}
-          aria-selected={tab === 'auditoria'}
-          aria-controls="panel-auditoria"
-          tabIndex={tab === 'auditoria' ? 0 : -1}
-          onClick={() => setTab('auditoria')}
-          onKeyDown={(e) => onTabKeyDown(e, 'auditoria')}
-        >
-          Auditoria
-        </button>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            className={`tab ef-pasta-aba${tab === t.id ? ' ef-ativa' : ''}`}
+            aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => onTabKeyDown(e, t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       <main>
@@ -5071,6 +4968,7 @@ export default function App() {
               pushToast={pushToast}
               station={formSession.kind === 'edit' ? formSession.station : ''}
               onCancel={() => {
+                if (returnToTab()) return;
                 const launcher = formLauncherRef.current;
                 if (launcher?.kind === 'edit' && !returnToConferenceRef.current) {
                   returnToRow(launcher.id, () => setFormSession(null));
@@ -5327,6 +5225,14 @@ export default function App() {
               ) : null}
             </div>
           )}
+        </section>
+
+        <section role="tabpanel" id="panel-grupos" aria-labelledby="tab-grupos" hidden={tab !== 'grupos'}>
+          <Groups active={tab === 'grupos'} pushToast={pushToast} onOpenPerson={(id) => void openFromTab(id, 'grupos')} />
+        </section>
+
+        <section role="tabpanel" id="panel-pendencias" aria-labelledby="tab-pendencias" hidden={tab !== 'pendencias'}>
+          <Pending active={tab === 'pendencias'} pushToast={pushToast} onOpenPerson={(id) => void openFromTab(id, 'pendencias')} />
         </section>
 
         <section

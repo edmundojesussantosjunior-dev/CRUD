@@ -2,16 +2,16 @@
 
 ## Resumo (reescrito a cada checkpoint)
 
-- **Atualizado em:** 2026-12-21 16:33
+- **Atualizado em:** 2026-12-21 16:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-098
+- **Próximo ID de finding livre:** IMP-100
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
+| VERIFIED | IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -751,7 +751,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01, S02, S03
+- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -772,6 +772,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S02 | `opencode run` e `claude-omni -p` (nova rodada, noite) | os mesmos das linhas acima | sim | opencode: 7 min 39 s, com 1 defeito corrigido; claude-omni: 18 min sem entregar |
 | S03 | codex exec, só leitura | verificado em 2026-12-21 10:40: revisão do IMP-085, 4 achados | - | - |
 | S03 | `qodercli` e `claude-omni -p` | os mesmos da S02 | sim | 2026-12-21 15:39: pedido do usuário de incluir o claude-omni nesta rodada |
+| S04 | `qodercli`, `opencode run` (openrouter/free e freellmapi/auto), `kilo run`, `qwen -p`, `freebuff` por terminal virtual e `claude-omni -p` | os que cada terminal escolher | sim (cópia de `git archive`, sem banco nem dados pessoais) | 2026-12-21: os sete testados com a mesma tarefa mínima antes do uso; todos editaram certo; no claude-omni a saída dos comandos vem vazia |
 
 ### Atribuições
 
@@ -867,6 +868,14 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | R5 | IMP-086, IMP-091, IMP-092 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r5` | CONCLUÍDA | 2026-12-21 15:39; timebox 15 min; 3 min; foco por `setTimeout` corrigido pela coordenadora |
 | R6 | IMP-095, IMP-096 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r6` | CONCLUÍDA | 2026-12-21 16:14; timebox 15 min; 1 min 20 s; espera do CEP ajustada pela coordenadora |
 | R7 | IMP-097 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r7` | CONCLUÍDA | 2026-12-21 16:28; timebox 15 min; 1 min 20 s; o prompt pedia CSS sem liberar styles.css: o Qoder parou e avisou, e a coordenadora fez os itens 2 e 6 |
+| a-banco | IMP-098 | Executor (opencode) | `opencode run`, openrouter/free | S04 | cópia isolada `arena/a-banco` | CONCLUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; 1ª entrega 937 s, 23/25 ocultos (busca por nome e CPF errada); devolvida uma vez com o erro exato; 2ª entrega 345 s, 25/25 |
+| a-back | IMP-098 | Executor (claude-omni) | `claude-omni -p` | S04 | cópia isolada `arena/a-back` | CONCLUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; 548 s; 29/29 ocultos |
+| a-front | IMP-098 | Executor (Qoder) | `qodercli` | S04 | cópia isolada `arena/a-front` | CONCLUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; 175 s; compila; 4/4 testes de tela integrados |
+| b-banco | IMP-099 | Executor (freebuff) | `freebuff` por terminal virtual | S04 | cópia isolada `arena/b-banco` | CONCLUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; 159 s; 12/12 ocultos; 20 mil pessoas em 71 ms |
+| b-back | IMP-099 | Executor (Kilo) | `kilo run`, kilo-auto/free | S04 | cópia isolada `arena/b-back` | CONCLUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; 209 s; 22/22 ocultos |
+| b-front-q | IMP-099 | Executor (qwen) | `qwen -p` | S04 | cópia isolada `arena/b-front-q` | SUBSTITUÍDA | 2026-12-21 17:14; reserva, no lugar do b-front; estourou 1080 s e não compila (nav sem fechar) |
+| b-front-k | IMP-099 | Executor (Qoder) | `qodercli` | S04 | cópia isolada `arena/b-front-k` | CONCLUÍDA | 2026-12-21 17:32; terceiro executor da tela de Pendências; 99 s, 3/3 testes de tela |
+| b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações
 
@@ -1867,3 +1876,29 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 |---|---|---|---|
 | 2026-12-21 16:28 | → IN_PROGRESS | coordenadora (S03) | o usuário pediu "Corrigir os seis" |
 | 2026-12-21 16:33 | IN_PROGRESS → REVIEW_PENDING → VERIFIED | coordenadora (S03) | Codex sem achados; testes 54 e 55 novos; suíte 98 de 99, falhando só o 30, que exigia o alinhamento antigo; ajustado, 30 e 55 passaram; fotos em 1440 e 390 px |
+
+#### IMP-098 - Grupos de pessoas (tela nova)
+
+- **Status:** VERIFIED
+- **Executor:** opencode (banco), claude-omni (servidor) e Qoder (tela), sessão S04
+- **Priority:** MEDIUM
+- **Autor:** usuário (pedido de 2026-12-21)
+- **Problema e critérios:** criar, editar, excluir com volta, incluir e remover pessoas em lote, com auditoria, fusão e exportação; contratos em `arena/prompts/a-*.txt`.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 16:50 | → IN_PROGRESS | coordenadora (S04) | o usuário escolheu Grupos e Pendências; terminais por sorteio, com nota e troca |
+| 2026-12-21 17:42 | IN_PROGRESS → VERIFIED | coordenadora (S04) | suíte 106/106 no C:\crud (4 partes); ocultos de banco 25/25 e 12/12, de rotas 29/29 e 22/22, de tela 60–66; Codex: 6 apontamentos, nenhum defeito confirmado (desempenho medido em 79 ms e 164 ms com 20 mil pessoas; ignorar sem auditoria é decisão do contrato; auditoria da fusão coberta pelo teste) |
+
+#### IMP-099 - Central de pendências (tela nova)
+
+- **Status:** VERIFIED
+- **Executor:** freebuff (banco), Kilo (servidor) e opencode + freellmapi (tela), sessão S04
+- **Priority:** MEDIUM
+- **Autor:** usuário (pedido de 2026-12-21)
+- **Problema e critérios:** telefone repetido, ficha sem e-mail e importado não conferido, com abrir ficha e ignorar com volta; contratos em `arena/prompts/b-*.txt`.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 16:50 | → IN_PROGRESS | coordenadora (S04) | o usuário escolheu Grupos e Pendências; terminais por sorteio, com nota e troca |
+| 2026-12-21 17:42 | IN_PROGRESS → VERIFIED | coordenadora (S04) | suíte 106/106 no C:\crud (4 partes); ocultos de banco 25/25 e 12/12, de rotas 29/29 e 22/22, de tela 60–66; Codex: 6 apontamentos, nenhum defeito confirmado (desempenho medido em 79 ms e 164 ms com 20 mil pessoas; ignorar sem auditoria é decisão do contrato; auditoria da fusão coberta pelo teste) |

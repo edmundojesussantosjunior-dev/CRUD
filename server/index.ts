@@ -49,6 +49,10 @@ import {
   spawnRestart,
   shouldAutoRestart,
 } from "./backup.js";
+import { initGroups, moveMemberships } from "./groups-db.js";
+import { registerGroupRoutes } from "./groups-routes.js";
+import { initPending } from "./pending-db.js";
+import { registerPendingRoutes } from "./pending-routes.js";
 import { listOrphans, nextPending, markImported, reopenSkipped, readCsvHeader } from "./import-stream.js";
 
 const app = express();
@@ -843,7 +847,9 @@ app.post("/api/merge", (req, res) => {
             tableName: "PersonAttachments", recordId: att.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
           });
         }
-        // 5. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
+        // 5. Participações em grupos passam para o sobrevivente, sem repetir.
+        moveMemberships(loserId, survivorId, operationId, createdAt);
+        // 6. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
         const loserRow = getPerson(loserId)!;
         db.prepare(`UPDATE Persons SET IsDeleted = 1, DeleteOrigin = 'Merge', CascadeGroupId = ? WHERE Id = ?`)
           .run(mergeGroupId, loserId);
@@ -1059,8 +1065,22 @@ app.get("/api/export", (_req, res) => {
       arr.push(l);
       linksByPerson.set(l.PersonId, arr);
     }
+    const groups = db.prepare(`SELECT * FROM Groups ORDER BY Id ASC`).all() as Array<{ Id: number; Name: string; Description: string | null; CreatedAt: string; IsDeleted: number }>;
+    const members = db.prepare(`SELECT GroupId, PersonId, AddedAt FROM GroupMembers ORDER BY GroupId, PersonId`).all() as Array<{ GroupId: number; PersonId: number; AddedAt: string }>;
+    const membersByGroup = new Map<number, Array<{ personId: number; addedAt: string }>>();
+    for (const m of members) {
+      const arr = membersByGroup.get(m.GroupId) ?? [];
+      arr.push({ personId: m.PersonId, addedAt: m.AddedAt });
+      membersByGroup.set(m.GroupId, arr);
+    }
+    const ignored = db.prepare(`SELECT Kind, PersonId, Fingerprint, IgnoredAt FROM IgnoredPending ORDER BY Kind, PersonId, Fingerprint`).all() as Array<{ Kind: string; PersonId: number; Fingerprint: string; IgnoredAt: string }>;
     const payload = {
       exportedAt: new Date().toISOString(),
+      groups: groups.map((g) => ({
+        id: g.Id, name: g.Name, description: g.Description, createdAt: g.CreatedAt, isDeleted: g.IsDeleted === 1,
+        members: membersByGroup.get(g.Id) ?? [],
+      })),
+      ignoredPending: ignored.map((i) => ({ kind: i.Kind, personId: i.PersonId, fingerprint: i.Fingerprint, ignoredAt: i.IgnoredAt })),
       persons: persons.map((p) => ({
         id: p.Id,
         name: p.Name,
@@ -1770,6 +1790,11 @@ app.post("/api/import/sessions/:id/reopen", (req, res) => {
 });
 
 // JSON parse errors -> 400 {message}
+initGroups();
+initPending();
+registerGroupRoutes(app, sendError);
+registerPendingRoutes(app, sendError);
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err instanceof SyntaxError) {
     res.status(400).json({ message: "JSON inválido." });

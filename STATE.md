@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 16:35
-- **Sessão:** S03
+- **Atualizado em:** 2026-12-21 17:42
+- **Sessão:** S04
 - **Modo:** MULTIAGENTE
-- **Estado:** AGUARDANDO_USUÁRIO
+- **Estado:** VERIFICANDO
 
 ## Objetivo
 
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S03 fechada; kit igual ao de `C:/Prompts`
+- **Etapa ou fase atual:** S04: Grupos e Pendências integrados no C:\crud e verificados (suíte 106/106); falta commit
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-097 VERIFIED; typecheck 0, build 0, suíte 98/99 e o teste 30 corrigido em seguida; Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-A S03 está fechada. A próxima sessão começa por um pedido novo do usuário ou pela decisão do F14.
+Pedir ao usuário o OK para commit e push dos arquivos de Grupos e Pendências (lista em \"Não confiar sem checar\"); depois, fechamento com revisão das skills e do checador.
 
 ## Em andamento (pode estar incompleto)
 
@@ -32,7 +32,6 @@ A S03 está fechada. A próxima sessão começa por um pedido novo do usuário o
 ## Aguardando o usuário
 
 - F14: permitir busca na Auditoria (contraria PRODUCT.md)?
-- freebuff: pode gastar horas do saldo? Parado até a resposta.
 
 ## Bloqueios e riscos ativos
 
@@ -41,6 +40,7 @@ A S03 está fechada. A próxima sessão começa por um pedido novo do usuário o
 
 ## Não confiar sem checar
 
+- Sem commit: Grupos e Pendências (17 arquivos de código e testes, mais STATE, PLAN e Ledger). Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
 - Commit e push do fechamento da S03 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
@@ -53,6 +53,6 @@ A S03 está fechada. A próxima sessão começa por um pedido novo do usuário o
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…097
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…099
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

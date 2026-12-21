@@ -333,8 +333,8 @@ test('abas-pasta: classe ativa + troca por clique e teclado', async ({ page }) =
   await expect(auditoria).not.toHaveClass(/ef-ativa/);
   await expect(page.locator('#panel-pessoas')).toBeVisible();
   await expect(page.locator('#panel-auditoria')).toBeHidden();
-  // A partir de Pessoas, ArrowRight vai para Auditoria com foco...
-  await page.keyboard.press('ArrowRight');
+  // A partir de Pessoas, ArrowLeft (wrap para trás) vai para Auditoria, a última de quatro abas...
+  await page.keyboard.press('ArrowLeft');
   await expect(auditoria).toHaveClass(/ef-ativa/);
   await expect(auditoria).toBeFocused();
   await expect(page.locator('#panel-auditoria')).toBeVisible();

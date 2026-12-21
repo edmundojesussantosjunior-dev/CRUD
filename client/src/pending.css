@@ -1,0 +1,76 @@
+/* Estilos só desta tela; o resto vem de styles.css. */
+.pending {
+  min-width: 0;
+}
+.pending h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+}
+.pending-kind-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 10px;
+  min-width: 0;
+}
+.pending-status-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  min-width: 0;
+}
+.pending .pending-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  font-weight: 600;
+}
+.pending-status-group .pending-choice {
+  flex: 0 1 auto;
+}
+.pending .pending-choice:hover:not(:disabled) {
+  background: var(--surface-alt);
+  border-color: var(--primary-blue);
+  color: var(--ink);
+}
+/* Seleção não depende só de cor: anel interno mais espesso, negrito e sublinhado. */
+.pending .pending-choice[aria-pressed="true"],
+.pending .pending-choice[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--info-bg);
+  border-color: var(--primary-blue);
+  box-shadow: inset 0 0 0 2px var(--primary-blue);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pending-row__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pending-row__detail {
+  display: block;
+  color: var(--ink-soft);
+}
+.pending-row .row-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 560px) {
+  .pending-kind-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pending-row .row-actions {
+    justify-content: flex-start;
+  }
+}
