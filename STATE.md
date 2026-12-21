@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 16:19
+- **Atualizado em:** 2026-12-21 16:33
 - **Sessão:** S03
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S03: A39 e A40 (IMP-095 e 096) concluídos
+- **Etapa ou fase atual:** S03: crítica 2 encerrada (IMP-097)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-095 e 096 VERIFIED; typecheck 0, build 0, suíte completa 97 passed e Codex sem achados em 2026-12-21; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-097 VERIFIED; typecheck 0, build 0, suíte 98/99 e o teste 30 corrigido em seguida; Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-Achados baixos da crítica 2 (A19, A22, A23, A25, A28, A37), se o usuário quiser; senão, fechamento da sessão.
+Fechamento da sessão S03, levando ao kit o aprendizado do último Diário (arquivos permitidos do prompt têm de cobrir todos os itens do contrato).
 
 ## Em andamento (pode estar incompleto)
 
@@ -41,7 +41,7 @@ Achados baixos da crítica 2 (A19, A22, A23, A25, A28, A37), se o usuário quise
 
 ## Não confiar sem checar
 
-- Commit e push de IMP-095 e 096 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
+- Commit e push de IMP-097 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push do kit atualizado autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-086 a 094 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-084 e 085 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
@@ -56,6 +56,6 @@ Achados baixos da crítica 2 (A19, A22, A23, A25, A28, A37), se o usuário quise
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…096
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…097
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

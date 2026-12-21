@@ -289,7 +289,7 @@ Piso de 44px em todos (`.btn` e `.btn--small`, `min-height: 44px`), raio 8px, pa
 
 ### Tabela + Estação (assinatura)
 
-`people-table` densa (`min-width: 620px` no desktop, rolável no wrap) com cabeçalho em superfície alternada e caixa-alta de 12,5px. A primeira coluna, **Estação** (64px), é a assinatura: filete vertical de 3px em azul atravessa as linhas (cortado a 50% na primeira/última) e cada registro ganha um nó circular branco de 32px com número 01, 02, … em mono tabular. Hover e `focus-within` preenchem o nó (fundo azul, número branco, anel duplo) e tingem a linha (`#f2f6fc` / `#eef3fb`). A tabela continua tabela: sem nós clicáveis, sem mapa. A paginação (“Página X de Y” com anterior/próxima) **só é renderizada com mais de uma página** — página única não ocupa espaço nem anuncia “1 de 1”.
+`people-table` densa (`min-width: 620px` no desktop, rolável no wrap) com cabeçalho em superfície alternada e caixa-alta de 12,5px. A primeira coluna, a estação (64px, com o título **Nº**), é a assinatura: filete vertical de 3px em azul atravessa as linhas (cortado a 50% na primeira/última) e cada registro ganha um nó circular branco de 32px com número 01, 02, … em mono tabular. Hover e `focus-within` preenchem o nó (fundo azul, número branco, anel duplo) e tingem a linha (`#f2f6fc` / `#eef3fb`). A tabela continua tabela: sem nós clicáveis, sem mapa. A paginação (“Página X de Y” com anterior/próxima) **só é renderizada com mais de uma página** — página única não ocupa espaço nem anuncia “1 de 1”.
 
 ### Formulário — campos, chips e salvamento
 

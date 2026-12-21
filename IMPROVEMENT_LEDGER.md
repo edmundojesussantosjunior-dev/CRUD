@@ -2,16 +2,16 @@
 
 ## Resumo (reescrito a cada checkpoint)
 
-- **Atualizado em:** 2026-12-21 16:19
+- **Atualizado em:** 2026-12-21 16:33
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-097
+- **Próximo ID de finding livre:** IMP-098
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
+| VERIFIED | IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -866,6 +866,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | R4 | IMP-087, IMP-093 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r4` | CONCLUÍDA | 2026-12-21 15:39; timebox 15 min; 1 min |
 | R5 | IMP-086, IMP-091, IMP-092 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r5` | CONCLUÍDA | 2026-12-21 15:39; timebox 15 min; 3 min; foco por `setTimeout` corrigido pela coordenadora |
 | R6 | IMP-095, IMP-096 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r6` | CONCLUÍDA | 2026-12-21 16:14; timebox 15 min; 1 min 20 s; espera do CEP ajustada pela coordenadora |
+| R7 | IMP-097 | Executor (Qoder) | `qodercli` | S03 | cópia isolada `fusao/r7` | CONCLUÍDA | 2026-12-21 16:28; timebox 15 min; 1 min 20 s; o prompt pedia CSS sem liberar styles.css: o Qoder parou e avisou, e a coordenadora fez os itens 2 e 6 |
 
 ### Log de iterações
 
@@ -1853,3 +1854,16 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 |---|---|---|---|
 | 2026-12-21 16:14 | → IN_PROGRESS | coordenadora (S03) | o usuário escolheu "Aplicar as duas" |
 | 2026-12-21 16:19 | IN_PROGRESS → REVIEW_PENDING → VERIFIED | coordenadora (S03) | Codex sem achados; testes 2d (reescrito), 2h e 53; suíte 97/97; fotos em 1440 e 390 px |
+
+#### IMP-097 - Seis ajustes de tela da crítica 2
+
+- **Status:** VERIFIED
+- **Executor:** Qoder (R7), sessão S03
+- **Priority:** LOW
+- **Autor:** Impeccable critique 2 (A19, A22, A23, A25, A28, A37)
+- **Problema e critérios:** seis achados baixos do relatório da crítica 2; contrato no prompt da frente R7. No A23, o quadro some em toda edição, e não só sem pendência, para a tela não pular durante a digitação; os selos das seções já mostram a pendência. No A37, o botão de anexos tinha a mesma exceção de foco e entrou junto.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 16:28 | → IN_PROGRESS | coordenadora (S03) | o usuário pediu "Corrigir os seis" |
+| 2026-12-21 16:33 | IN_PROGRESS → REVIEW_PENDING → VERIFIED | coordenadora (S03) | Codex sem achados; testes 54 e 55 novos; suíte 98 de 99, falhando só o 30, que exigia o alinhamento antigo; ajustado, 30 e 55 passaram; fotos em 1440 e 390 px |

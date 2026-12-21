@@ -813,6 +813,8 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
  * como linha secundária com rótulo via data-label. Desktop inalterado.
  */
 @media (max-width: 560px) {
+  .restore-row { grid-template-columns: minmax(0, 1fr); }
+  .restore-row > .btn { justify-self: start; }
   .table-wrap { overflow-x: visible; }
   .people-table { min-width: 0; }
   .people-table thead {
@@ -916,7 +918,6 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .birthdays__list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .birthdays__item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; min-height: 44px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--ink); padding: 8px 12px; cursor: pointer; font: inherit; }
 .birthdays__item:hover:not(:disabled) { border-color: var(--primary-blue); color: var(--primary-blue); }
-.birthdays__item:focus-visible { outline: 2px solid var(--primary-blue); outline-offset: 2px; }
 .birthdays__name { font-weight: 650; overflow-wrap: anywhere; }
 
 /* W1B: com rodapé de formulário visível, os avisos sobem acima dos botões do rodapé
@@ -942,7 +943,6 @@ body:has(.form-footer) .ef-avisos {
 .attachment-date { white-space: nowrap; color: var(--ink-soft); }
 .attachment-btn { min-width: 44px; min-height: 44px; padding: 8px 12px; background: var(--primary-blue); color: var(--surface); border: 1px solid var(--primary-blue); border-radius: var(--radius); cursor: pointer; font: inherit; display: inline-flex; align-items: center; justify-content: center; }
 .attachment-btn:hover:not(:disabled) { background: var(--surface-alt); color: var(--primary-blue); }
-.attachment-btn:focus-visible { outline: 2px solid var(--primary-blue); outline-offset: 2px; }
 .attachment-remove { background: var(--surface); color: var(--danger); border-color: var(--danger); }
 .attachment-remove:hover:not(:disabled) { background: var(--surface-alt); color: var(--danger); }
 .attachment-empty { margin: 8px 0; color: var(--ink-soft); }

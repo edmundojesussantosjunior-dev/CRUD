@@ -1987,18 +1987,20 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         </div>
       ) : null}
 
-      <div className="form-steps" aria-label="Etapas do cadastro">
-        <p className="form-steps__line">
-          <strong>1 Preencha os contatos e endereços</strong>
-        </p>
-        <p className="form-steps__line">
-          <strong>2 Salve a pessoa</strong>
-        </p>
-        <p className="form-steps__counters">
-          Contatos prontos {validContacts}/{contacts.length} · Endereços prontos{' '}
-          {validAddresses}/{addresses.length}
-        </p>
-      </div>
+      {!isEdit ? (
+        <div className="form-steps" aria-label="Etapas do cadastro">
+          <p className="form-steps__line">
+            <strong>1 Preencha os contatos e endereços</strong>
+          </p>
+          <p className="form-steps__line">
+            <strong>2 Salve a pessoa</strong>
+          </p>
+          <p className="form-steps__counters">
+            Contatos prontos {validContacts}/{contacts.length} · Endereços prontos{' '}
+            {validAddresses}/{addresses.length}
+          </p>
+        </div>
+      ) : null}
 
       {formErrors.length > 0 ? (
         <div className="form-errors" role="alert">
@@ -2174,6 +2176,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                 <button
                   type="button"
                   className="btn btn--danger-ghost"
+                  aria-label={`Remover contato ${i + 1}`}
                   onClick={() => removeContactRow(row, i)}
                 >
                   Remover
@@ -2380,6 +2383,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                 <button
                   type="button"
                   className="btn btn--danger-ghost"
+                  aria-label={`Remover endereço ${i + 1}`}
                   onClick={() => removeAddressRow(row, i)}
                 >
                   Remover
@@ -2559,6 +2563,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                 <button
                   type="button"
                   className="btn btn--danger-ghost"
+                  aria-label={`Remover vínculo ${i + 1}`}
                   onClick={() => removeLinkRow(row, i)}
                 >
                   Remover
@@ -3302,47 +3307,49 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           <p className="form-required-legend">* obrigatórios</p>
           <div className="import-card">
             <h3>Pessoa — linha {record.lineNumber}</h3>
-            <div className="form-field">
-              <label htmlFor="imp-name">Nome *</label>
-              <input
-                id="imp-name"
-                type="text"
-                value={draft.name}
-                aria-invalid={importErrors.name ? true : undefined}
-                aria-describedby={importErrors.name ? 'imp-name-error' : undefined}
-                onChange={(e) => { clearPersonalError('name'); patchDraft({ name: e.target.value }); }}
-              />
-              {importErrors.name ? <p id="imp-name-error" className="field__error">{importErrors.name}</p> : null}
+            <div className="grid grid--2">
+              <div className="field">
+                <label htmlFor="imp-name">Nome *</label>
+                <input
+                  id="imp-name"
+                  type="text"
+                  value={draft.name}
+                  aria-invalid={importErrors.name ? true : undefined}
+                  aria-describedby={importErrors.name ? 'imp-name-error' : undefined}
+                  onChange={(e) => { clearPersonalError('name'); patchDraft({ name: e.target.value }); }}
+                />
+                {importErrors.name ? <p id="imp-name-error" className="field__error">{importErrors.name}</p> : null}
+              </div>
+              <div className="field">
+                <label htmlFor="imp-cpf">CPF *</label>
+                <input
+                  id="imp-cpf"
+                  type="text"
+                  value={draft.cpf}
+                  aria-invalid={importErrors.cpf ? true : undefined}
+                  aria-describedby={importErrors.cpf ? 'imp-cpf-error' : undefined}
+                  onChange={(e) => {
+                    clearPersonalError('cpf');
+                    const raw = e.target.value;
+                    patchDraft({ cpf: normalizeCpfDigits(raw).length === 11 ? formatCpf(raw) : raw });
+                  }}
+                />
+                {importErrors.cpf ? <p id="imp-cpf-error" className="field__error">{importErrors.cpf}</p> : null}
+              </div>
+              <div className="field">
+                <label htmlFor="imp-birth">Data de nascimento *</label>
+                <input
+                  id="imp-birth"
+                  type="date"
+                  value={draft.birthDate}
+                  aria-invalid={importErrors.birthDate ? true : undefined}
+                  aria-describedby={importErrors.birthDate ? 'imp-birth-error' : undefined}
+                  onChange={(e) => { clearPersonalError('birthDate'); patchDraft({ birthDate: e.target.value }); }}
+                />
+                {importErrors.birthDate ? <p id="imp-birth-error" className="field__error">{importErrors.birthDate}</p> : null}
+              </div>
             </div>
-            <div className="form-field">
-              <label htmlFor="imp-cpf">CPF *</label>
-              <input
-                id="imp-cpf"
-                type="text"
-                value={draft.cpf}
-                aria-invalid={importErrors.cpf ? true : undefined}
-                aria-describedby={importErrors.cpf ? 'imp-cpf-error' : undefined}
-                onChange={(e) => {
-                  clearPersonalError('cpf');
-                  const raw = e.target.value;
-                  patchDraft({ cpf: normalizeCpfDigits(raw).length === 11 ? formatCpf(raw) : raw });
-                }}
-              />
-              {importErrors.cpf ? <p id="imp-cpf-error" className="field__error">{importErrors.cpf}</p> : null}
-            </div>
-            <div className="form-field">
-              <label htmlFor="imp-birth">Data de nascimento *</label>
-              <input
-                id="imp-birth"
-                type="date"
-                value={draft.birthDate}
-                aria-invalid={importErrors.birthDate ? true : undefined}
-                aria-describedby={importErrors.birthDate ? 'imp-birth-error' : undefined}
-                onChange={(e) => { clearPersonalError('birthDate'); patchDraft({ birthDate: e.target.value }); }}
-              />
-              {importErrors.birthDate ? <p id="imp-birth-error" className="field__error">{importErrors.birthDate}</p> : null}
-            </div>
-            <div className="form-field">
+            <div className="field">
               <label htmlFor="imp-info">Informações adicionais</label>
               <textarea id="imp-info" rows={3} value={draft.additionalInfo} onChange={(e) => patchDraft({ additionalInfo: e.target.value })} />
             </div>
@@ -5208,7 +5215,7 @@ export default function App() {
                   <caption className="visually-hidden">Pessoas cadastradas</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Estação</th>
+                      <th scope="col">Nº</th>
                       <th scope="col">Nome</th>
                       <th scope="col">CPF</th>
                       <th scope="col">Nascimento</th>
@@ -5237,7 +5244,7 @@ export default function App() {
                               {String((page - 1) * pageSize + index + 1).padStart(2, '0')}
                             </span>
                             <span className="visually-hidden">
-                              Estação {String((page - 1) * pageSize + index + 1).padStart(2, '0')}
+                              Número {String((page - 1) * pageSize + index + 1).padStart(2, '0')}
                             </span>
                           </td>
                           <td data-label="Nome"><span className="person-name">{item.name}</span></td>

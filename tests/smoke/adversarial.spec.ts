@@ -2692,10 +2692,14 @@ test('30. auditoria (tela): foco depois de restaurar, sem códigos internos, bot
 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const rights = await panel.locator('#audit-restore-items-panel .restore-row, #audit-restore-total-panel .restore-row').evaluateAll((els) =>
-      els.map((e) => Math.round(e.getBoundingClientRect().right - e.querySelector('button')!.getBoundingClientRect().right)));
-    expect(rights.length).toBeGreaterThan(1);
-    expect(new Set(rights).size, `botões alinhados em ${width}px: ${rights}`).toBe(1);
+    const recuos = await panel.locator('#audit-restore-items-panel .restore-row, #audit-restore-total-panel .restore-row').evaluateAll((els) =>
+      els.map((e) => {
+        const [linha, botao] = [e.getBoundingClientRect(), e.querySelector('button')!.getBoundingClientRect()];
+        // Até 560 px o botão fica abaixo do texto, alinhado à esquerda.
+        return Math.round(innerWidth <= 560 ? botao.left - linha.left : linha.right - botao.right);
+      }));
+    expect(recuos.length).toBeGreaterThan(1);
+    expect(new Set(recuos).size, `botões alinhados em ${width}px: ${recuos}`).toBe(1);
     expect(await sideScroll(page)).toBeLessThanOrEqual(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -3607,4 +3611,32 @@ test('53. auditoria: restaurações vêm antes da História', async ({ page }) =
   await expect(page.locator('#audit-history-trigger')).toBeVisible();
   const ids = await page.locator('.audit-panel > .accordion .accordion__trigger').evaluateAll((els) => els.map((e) => e.id).filter((i) => /^audit-(backups|restore|history)/.test(i)));
   expect(ids).toEqual(['audit-backups-trigger', 'audit-restore-total-trigger', 'audit-restore-items-trigger', 'audit-history-trigger']);
+});
+
+test('54. ficha em edição sem quadro de etapas e com Remover identificado; lista com coluna Nº', async ({ page, request }) => {
+  const name = uName('SeisAjustes');
+  await seedPerson(request, name, nextCpfDigits(), [cellPayload, { type: 'Email', value: `seis${RUN}@exemplo.com`, digitsValue: null }], [addrPayload('2501')]);
+  await openEditByName(page, name);
+  await expect(page.locator('.form-steps')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remover contato 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remover contato 2', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remover endereço 1', exact: true })).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('columnheader', { name: 'Nº', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Nova pessoa' }).click();
+  await expect(page.locator('.form-steps')).toBeVisible();
+});
+
+test('55. em 320 px, o botão da restauração fica abaixo do texto', async ({ page, request }) => {
+  const name = uName('RestauraEstreita');
+  const p = await seedPerson(request, name, nextCpfDigits(), [cellPayload], [addrPayload('2502')]);
+  expect((await request.delete(`/api/persons/${p.id}`)).ok()).toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  const row = page.locator('#audit-restore-total-panel .restore-row', { hasText: name });
+  const texto = (await row.locator(':scope > span').boundingBox())!;
+  const botao = (await row.getByRole('button').boundingBox())!;
+  expect(botao.y).toBeGreaterThanOrEqual(texto.y + texto.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
