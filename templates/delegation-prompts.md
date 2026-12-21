@@ -36,7 +36,7 @@ MUDANÇA MÍNIMA (criar, alterar ou corrigir):
 - Nunca corte: validação nas fronteiras, tratamento de erro que evita perda de dados, segurança, acessibilidade, nem o que foi pedido.
 - No relatório, diga em uma linha o que deixou de fora e o que não conferiu.
 
-> Para a coordenadora: o prompt inteiro deve ser curto. Um pedido de um parágrafo com o local exato (arquivo, linha, trecho) acerta mais que uma especificação longa; acima de uns cinco requisitos, divida a tarefa.
+> Para a coordenadora: o prompt inteiro deve ser curto. Um pedido de um parágrafo com o local exato (arquivo, linha, trecho) acerta mais que uma especificação longa; acima de uns cinco requisitos, divida a tarefa. Diga de qual arquivo do projeto copiar o estilo ("no estilo de `x.ts`") e quais funções e tipos já existem para usar; o subagente não deve adivinhar o padrão da casa.
 
 TIMEBOX: 15 MINUTOS.
 - Primeira ação: anote a hora de início com um comando real (`date` ou `Get-Date`).

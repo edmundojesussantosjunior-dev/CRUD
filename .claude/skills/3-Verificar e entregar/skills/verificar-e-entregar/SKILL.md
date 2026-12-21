@@ -47,6 +47,8 @@ O que a revisão deve cobrir, segundo o que a prática mostrou:
 - **Antes de culpar, olhe a evidência.** Quando um teste falha, abra o print, o log ou o diff e decida se o erro é da entrega, do teste ou da integração. Teste que conta elementos escondidos, procura texto parecido em outro lugar ou depende de dados de outros testes acusa a entrega errada.
 - **Suíte completa no fim da onda.** Em cada item, rode os testes dele e os vizinhos; a suíte completa roda uma vez, com tudo integrado.
 - **Teste que oscila.** Repita o teste isolado algumas vezes antes de concluir que algo regrediu. Se passar nas repetições, registre a oscilação em vez de esconder.
+- **Peças certas, junção errada.** Partes que passam sozinhas falham juntas: um formulário embutido dentro de outro formulário envia o de fora, um botão do contrato fica sem ninguém que o ligue, um tipo muda de forma entre duas entregas. Depois de integrar, teste o fluxo inteiro na tela e olhe a tela a olho nas larguras de uso; teste que só procura texto não vê estilo faltando.
+- **Teste oculto aceita o que o contrato permite.** Se o contrato diz "título com a contagem ao lado", o teste não pode exigir o título exato. Quando o teste falha numa entrega que cumpre o contrato, o erro é do teste.
 - **Revisão visual por subagente.** Mande salvar os screenshots dentro do projeto, numa pasta ignorada pelo git (ex.: `.revisao/`), porque o harness pode bloquear leitura fora das pastas da sessão. E não proíba no prompt o próprio ambiente de teste (sandbox, banco descartável) de que o revisor precisa para ver a tela.
 - **Conselheiro na revisão final.** Um segundo modelo opinando sobre a onda inteira acha riscos que as revisões item a item não veem, como concorrência entre requisições.
 

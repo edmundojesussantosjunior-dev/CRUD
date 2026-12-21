@@ -104,7 +104,7 @@ Para trabalho com mais de dois passos ou com arquivo no final, registre o plano 
 - `PLAN.md`: pedido, objetivo, definição de pronto, critérios de sucesso (com como verificar), decisões e premissas, etapas no formato `etapa → verificar` e riscos. Se `PLAN.md` **já existe**, atualize-o com edições pontuais e nunca o recrie, porque ele guarda o histórico de sessões anteriores. Só se não existe, crie-o a partir de `templates/plan.md` (se houver).
 - `STATE.md`: o estado atual e a **próxima ação concreta**. Use `templates/state.md` se existir.
 
-**Etapa pequena erra menos.** Quebre até cada etapa ter um resultado só, uma checagem só e poucos requisitos. Quando duas etapas dependem da mesma interface, decida o contrato antes (nomes, formatos, erros, casos-limite) e copie-o nas duas. Se a etapa vai para outro agente, o pedido dela cabe em um parágrafo com o local exato.
+**Etapa pequena erra menos.** Quebre até cada etapa ter um resultado só, uma checagem só e poucos requisitos. Quando duas etapas dependem da mesma interface, decida o contrato antes (nomes, formatos, erros, casos-limite) e copie-o nas duas. Se a etapa vai para outro agente, o pedido dela cabe em um parágrafo com o local exato. Aponte um arquivo do projeto que já faz algo parecido ("no estilo de X"): copiar um modelo acerta mais que seguir regras descritas. Antes de fechar o contrato, confira se cada nome citado existe no código e se cada ação tem uma etapa dona.
 
 A lista de tarefas visível espelha `PLAN.md`; quando os dois divergirem, vale o arquivo. Pergunta rápida e trabalho de uma sessão só, sem arquivo no final, não precisam disso.
 

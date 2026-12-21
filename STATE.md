@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Próxima ação
 
-Pedir ao usuário OK para commit e push do acompanhamento (arquivos explícitos, nunca dados-exemplo).
+Nenhuma pendente nesta frente; próximas ideias: sobras da crítica (CPF a 375 px, toasts de 8 s, seleção em lote em Grupos) e F14 (busca na Auditoria).
 
 ## Em andamento (pode estar incompleto)
 

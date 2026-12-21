@@ -128,6 +128,8 @@ Use este roteiro quando o usuário disser o que quer construir e pedir para segu
 
    Se duas micro-tarefas dependem da mesma interface (ex.: código e testes dele), **defina o contrato antes**, como decisão em `PLAN.md` §3: nomes e assinaturas das funções, formato de entrada e saída, desempates, erros e casos-limite. Copie o contrato nos dois prompts. Assim elas podem rodar em paralelo sem que uma adivinhe a outra.
 
+   O contrato de tela só cita classes, textos e componentes que **já existem no código** (confira com uma busca antes de mandar): um nome inventado passa nos testes e sai sem estilo. Cada botão ou ação do contrato tem **uma micro-tarefa dona**; o que fica sem dono (abrir o formulário a partir do quadro, ligar a seção na tela-mãe) vai listado na tarefa de integração.
+
    Marque quais podem rodar em paralelo, ou seja, as que não têm dependência entre si nem arquivos em comum. A última etapa é sempre a verificação final contra os critérios.
 4. **Escolher o modo.** Verifique se o harness tem delegação real. Com delegação e pedido do usuário, use `MULTIAGENTE`. Sem delegação, use `SIMPLES` e diga isso ao usuário em uma linha. Crie `STATE.md` com o modo e a próxima ação, e rode `python tools/checar_estado.py`.
 5. **Executar.**
