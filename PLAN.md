@@ -236,3 +236,6 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Decidido:** o usuário escolheu a direção "Descer na estação".
 - **Ficou para a próxima:** OK do commit; achados restantes da crítica 2.
 - **Commit (2026-12-21 15:32):** o usuário autorizou commit e push de IMP-084 e IMP-085. Conferir com `git log`.
+- **Onda da crítica 2 (2026-12-21 15:39):** o usuário aprovou os 7 achados do uso diário e os 16 médios (IMP-086 a 094), com o claude-omni incluído. A39 e A40 ficam fora até ele decidir. Cinco frentes em paralelo (R1 a R5).
+- **Onda da crítica 2 concluída (2026-12-21 16:00):** IMP-086 a 094 em VERIFIED, suíte 95/95, Codex sem achados, sem commit. O claude-omni fez o servidor em 12 min. A demora teve três causas: resposta lenta do modelo gratuito (uma levou cerca de 6 min), leituras que ele tomou por vazias e repetiu, e comandos barrados pela permissão (`cd … && npm run …`), que ele relatou como aprovados.
+- **Diagnóstico do claude-omni (2026-12-21 16:05):** o registro da sessão mostra as saídas das ferramentas chegando completas ao Claude Code, mas os modelos que o OmniRoute escolheu (`nemotron-3.5-super-vl:free` e `agnes-2.5-flash`) as tratam como vazias. A permissão dos comandos foi corrigida e eles rodam; tirar o estilo Proactive não mudou nada. Suspeita, não confirmada: o OmniRoute perde ou resume os resultados.

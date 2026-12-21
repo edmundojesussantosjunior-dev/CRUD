@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import type {
   AttachmentItem,
@@ -63,6 +63,7 @@ import {
   mergePersons,
   restoreBackup,
   restoreItem,
+  reopenImportRecords,
   restoreTotal,
   skipImportRecord,
   uploadImportFile,
@@ -919,9 +920,11 @@ function AttachmentsSection({ personId, onModalOpenChange }: { personId: number;
         <input
           id={`person-attachment-input-${personId}`}
           type="file"
+          aria-describedby={`person-attachment-help-${personId}`}
           disabled={busy}
           onChange={(e) => void handleUpload(e)}
         />
+        <p className="attachment-help" id={`person-attachment-help-${personId}`}>Até 2 MB por arquivo.</p>
       </div>
       <ul className="attachment-list">
         {items.map((item) => (
@@ -1151,8 +1154,8 @@ function MergeSection({
           Fundir pessoas
         </button>
       </div>
-      {isDirty ? (
-        <p className="field__error">Salve ou descarte as alterações antes de fundir.</p>
+      {chosenId !== undefined && isDirty ? (
+        <p className="attachment-help">Salve ou descarte as alterações antes de fundir.</p>
       ) : null}
 
       {showModal ? (
@@ -1556,8 +1559,20 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   };
 
   const linkSearchSeqRef = useRef<Map<number, number>>(new Map());
+  const [linkSearchStatus, setLinkSearchStatus] = useState<
+    Record<number, { kind: 'empty' } | { kind: 'error'; message: string }>
+  >({});
+  const clearLinkSearchStatus = (key: number) => {
+    setLinkSearchStatus((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
   const handleLinkSearch = async (row: LinkRow, text: string) => {
     patchLink(row.key, { search: text, otherPersonId: undefined, otherName: '', otherCpf: '', results: [] });
+    clearLinkSearchStatus(row.key);
     const token = (linkSearchSeqRef.current.get(row.key) ?? 0) + 1;
     linkSearchSeqRef.current.set(row.key, token);
     if (!text.trim()) return;
@@ -1567,9 +1582,16 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       const chosen = new Set(links.filter((r) => r.key !== row.key && r.otherPersonId !== undefined).map((r) => r.otherPersonId));
       const results = data.items.filter((p) => p.id !== initial?.id && !chosen.has(p.id));
       setLinks((rows) => rows.map((r) => (r.key === row.key ? { ...r, results } : r)));
-    } catch {
+      if (results.length === 0) {
+        setLinkSearchStatus((prev) => ({ ...prev, [row.key]: { kind: 'empty' } }));
+      }
+    } catch (err) {
       if (linkSearchSeqRef.current.get(row.key) !== token) return;
       setLinks((rows) => rows.map((r) => (r.key === row.key ? { ...r, results: [] } : r)));
+      setLinkSearchStatus((prev) => ({
+        ...prev,
+        [row.key]: { kind: 'error', message: errorMessage(err, 'Não foi possível buscar pessoas.') },
+      }));
     }
   };
 
@@ -2411,6 +2433,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         <div className="row-list">
           {links.map((row, i) => {
             const sentence = linkSentenceText(row);
+            const linkSearch = linkSearchStatus[row.key];
             const typeError = fieldErrorFor(`link-type-${row.key}`);
             const typeDescribedBy =
               [
@@ -2432,9 +2455,10 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                       type="button"
                       className="btn btn--secondary btn--small"
                       disabled={row.saved}
-                      onClick={() =>
-                        patchLink(row.key, { otherPersonId: undefined, otherName: '', otherCpf: '', search: '', results: [] })
-                      }
+                      onClick={() => {
+                        clearLinkSearchStatus(row.key);
+                        patchLink(row.key, { otherPersonId: undefined, otherName: '', otherCpf: '', search: '', results: [] });
+                      }}
                     >
                       Trocar pessoa
                     </button>
@@ -2453,6 +2477,12 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                       placeholder="Busque pelo nome ou CPF"
                       onChange={(e) => void handleLinkSearch(row, e.target.value)}
                     />
+                    {linkSearch?.kind === 'empty' ? <p role="status">Nenhuma pessoa encontrada.</p> : null}
+                    {linkSearch?.kind === 'error' ? (
+                      <div className="inline-error" role="alert">
+                        <p>{linkSearch.message}</p>
+                      </div>
+                    ) : null}
                     {row.results.length > 0 ? (
                       <ul className="link-picker-results">
                         {row.results.map((p) => (
@@ -2460,15 +2490,16 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                             <button
                               type="button"
                               className="btn btn--secondary btn--small"
-                              onClick={() =>
+                              onClick={() => {
+                                clearLinkSearchStatus(row.key);
                                 patchLink(row.key, {
                                   otherPersonId: p.id,
                                   otherName: p.name,
                                   otherCpf: p.cpf,
                                   search: '',
                                   results: [],
-                                })
-                              }
+                                });
+                              }}
                             >
                               {p.name} — CPF {formatCpf(p.cpf)}
                             </button>
@@ -2561,7 +2592,11 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
           className="btn btn--secondary"
           ref={addLinkButtonRef}
           disabled={links.some((r) => !r.saved)}
-          onClick={() => setLinks((rows) => [...rows, emptyLinkRow()])}
+          onClick={() => {
+            const row = emptyLinkRow();
+            setLinks((rows) => [...rows, row]);
+            setPendingRowFocus({ target: 'row', kind: 'link', rowKey: row.key });
+          }}
         >
           Adicionar vínculo
         </button>
@@ -2666,6 +2701,11 @@ const CSV_HEADERS: Record<CsvKind, string> = {
   contatos: 'cpf,tipo,valor',
   enderecos: 'cpf,cep,numero,complemento,logradouro,bairro,cidade,uf',
 };
+const CSV_HELP: Record<CsvKind, string> = {
+  pessoas: 'Colunas: nome, cpf, data_nascimento (dd/mm/aaaa ou aaaa-mm-dd) e informacoes_adicionais.',
+  contatos: 'Colunas: cpf, tipo (celular, telefone, email ou outro) e valor.',
+  enderecos: 'Colunas: cpf, cep, numero, complemento, logradouro, bairro, cidade e uf (sigla).',
+};
 function downloadTemplate(kind: CsvKind) {
   const blob = new Blob([`${CSV_HEADERS[kind]}\n`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -2692,8 +2732,13 @@ function toContactType(raw: string): ContactType | '' {
   return '';
 }
 
+function toBrazilUf(raw: string): string {
+  const v = raw.trim().toUpperCase();
+  return (BRAZIL_UFS as readonly string[]).includes(v) ? v : '';
+}
 interface ImportContactDraft { key: number; type: ContactType | ''; rawType: string; value: string }
-interface ImportAddressDraft { key: number; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }
+interface ImportAddressDraft { key: number; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string; rawUf: string }
+interface ImportConfirmError { message: string; targetId: string }
 interface ImportDraft {
   name: string;
   cpf: string;
@@ -2719,7 +2764,7 @@ const IMPORT_ADDRESS_FIELDS: Partial<Record<keyof ImportAddressDraft, AddressFie
   cidade: 'city',
   uf: 'state',
 };
-const emptyImportAddress = (): ImportAddressDraft => ({ key: nextRowKey(), cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' });
+const emptyImportAddress = (): ImportAddressDraft => ({ key: nextRowKey(), cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', rawUf: '' });
 function importBirthDateError(raw: string): string | undefined {
   if (!raw.trim() || toIsoDateOnly(raw)) return undefined;
   return `A data do arquivo ("${raw}") não é válida. Informe a data correta.`;
@@ -2730,6 +2775,10 @@ function importContactTypeError(c: ImportContactDraft): string | null {
     ? 'Escolha o tipo do contato.'
     : `Tipo "${c.rawType}" não reconhecido. Escolha um tipo.`;
 }
+function importAddressUfError(a: ImportAddressDraft): string | null {
+  if (a.uf !== '' || a.rawUf.trim() === '') return null;
+  return `UF "${a.rawUf.trim()}" não reconhecida. Escolha a UF.`;
+}
 function toImportDraft(r: ImportRecord): ImportDraft {
   return {
     name: r.person.nome,
@@ -2737,7 +2786,7 @@ function toImportDraft(r: ImportRecord): ImportDraft {
     birthDate: toIsoDateOnly(r.person.data_nascimento),
     additionalInfo: r.person.informacoes_adicionais,
     contacts: r.contacts.map((c) => ({ key: nextRowKey(), type: toContactType(c.tipo), rawType: c.tipo, value: c.valor })),
-    addresses: r.addresses.map((a) => ({ key: nextRowKey(), cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: a.uf })),
+    addresses: r.addresses.map((a) => ({ key: nextRowKey(), cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: toBrazilUf(a.uf), rawUf: a.uf })),
   };
 }
 
@@ -2788,14 +2837,25 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const [files, setFiles] = useState<Record<CsvKind, File | null>>({ pessoas: null, contatos: null, enderecos: null });
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [record, setRecord] = useState<ImportRecord | null>(null);
+  const recordRef = useRef(record);
+  recordRef.current = record;
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  type ImportRowFocus = { target: 'add'; kind: 'contact' | 'address' } | { target: 'row'; rowKey: number };
+  type RemovedImportRow =
+    | { kind: 'contact'; index: number; row: ImportContactDraft; lineNumber: number }
+    | { kind: 'address'; index: number; row: ImportAddressDraft; lineNumber: number };
+  const [rowFocus, setRowFocus] = useState<ImportRowFocus | null>(null);
+  const wizardRef = useRef<HTMLDivElement | null>(null);
+  const addContactButtonRef = useRef<HTMLButtonElement | null>(null);
+  const addAddressButtonRef = useRef<HTMLButtonElement | null>(null);
   const [confirmedCount, setConfirmedCount] = useState(0);
   const [orphans, setOrphans] = useState<ImportOrphans | 'error' | null>(null);
   const [cepSearching, setCepSearching] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmErrors, setConfirmErrors] = useState<ImportConfirmError[] | null>(null);
   const [errorSeq, setErrorSeq] = useState(0);
   const [skippedLines, setSkippedLines] = useState<number[]>([]);
   const [importErrors, setImportErrors] = useState<ImportErrors>(emptyImportErrors);
@@ -2828,9 +2888,48 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     el.scrollIntoView({ block: 'center' });
   }, [errorSeq]);
 
+  useEffect(() => {
+    if (phase !== 'sending' && phase !== 'review') return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!rowFocus) return;
+    if (rowFocus.target === 'add') {
+      (rowFocus.kind === 'contact' ? addContactButtonRef.current : addAddressButtonRef.current)?.focus();
+    } else {
+      wizardRef.current
+        ?.querySelector<HTMLElement>(`[data-row-key="${rowFocus.rowKey}"]`)
+        ?.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled)')
+        ?.focus();
+    }
+    setRowFocus(null);
+  }, [rowFocus]);
+
+  const clearReportedError = () => {
+    setError(null);
+    setConfirmErrors(null);
+  };
   const reportError = (message: string) => {
+    setConfirmErrors(null);
     setError(message);
     setErrorSeq((n) => n + 1);
+  };
+  const reportConfirmErrors = (items: ImportConfirmError[]) => {
+    setError(null);
+    setConfirmErrors(items);
+    setErrorSeq((n) => n + 1);
+  };
+  const focusImportTarget = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
   };
 
   const kinds: CsvKind[] = ['pessoas', 'contatos', 'enderecos'];
@@ -2844,6 +2943,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const currentStep = phase === 'sending' ? 'select' : phase;
 
   const applyNext = (next: ImportNext) => {
+    setConfirmErrors(null);
     if (next.done) {
       setImportErrors(emptyImportErrors());
       setRecord(null);
@@ -2860,6 +2960,10 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       const typeErr = importContactTypeError(c);
       if (typeErr) nextErrors.contactTypes[c.key] = typeErr;
     }
+    for (const a of nextDraft.addresses) {
+      const ufErr = importAddressUfError(a);
+      if (ufErr) nextErrors.addresses[`${a.key}:state`] = ufErr;
+    }
     setImportErrors(nextErrors);
     setRecord(next.record);
     setDraft(nextDraft);
@@ -2868,7 +2972,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
 
   const handleStart = async () => {
     if (!allReady || busy) return;
-    setBusy(true); setError(null); setConfirmedCount(0); setSkippedLines([]); setPhase('sending');
+    setBusy(true); clearReportedError(); setConfirmedCount(0); setSkippedLines([]); setPhase('sending');
     try {
       const created = await createImportSession();
       setSessionId(created.sessionId);
@@ -2887,46 +2991,48 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
   const handleConfirm = async () => {
     if (!sessionId || !record || !draft || busy) return;
     const errors: ImportErrors = emptyImportErrors();
-    const messages: string[] = [];
+    const items: ImportConfirmError[] = [];
     const nameErr = validateName(draft.name);
-    if (nameErr) { errors.name = nameErr; messages.push(nameErr); }
+    if (nameErr) { errors.name = nameErr; items.push({ message: nameErr, targetId: 'imp-name' }); }
     const cpfErr = validateCpf(draft.cpf);
-    if (cpfErr) { errors.cpf = cpfErr; messages.push(cpfErr); }
+    if (cpfErr) { errors.cpf = cpfErr; items.push({ message: cpfErr, targetId: 'imp-cpf' }); }
     const birthErr = draft.birthDate.trim()
       ? validateBirthDate(draft.birthDate)
       : importBirthDateError(record.person.data_nascimento) ?? validateBirthDate(draft.birthDate);
-    if (birthErr) { errors.birthDate = birthErr; messages.push(birthErr); }
-    if (draft.contacts.length === 0) messages.push('Cadastre ao menos 1 contato válido.');
+    if (birthErr) { errors.birthDate = birthErr; items.push({ message: birthErr, targetId: 'imp-birth' }); }
+    if (draft.contacts.length === 0) items.push({ message: 'Cadastre ao menos 1 contato válido.', targetId: 'imp-add-contact' });
     const typedContacts: Array<{ type: ContactType; value: string }> = [];
     draft.contacts.forEach((c, i) => {
       if (c.type === '') {
         const err = importContactTypeError(c) ?? 'Escolha o tipo do contato.';
         errors.contactTypes[c.key] = err;
-        messages.push(`Contato ${i + 1}: ${err}`);
+        items.push({ message: `Contato ${i + 1}: ${err}`, targetId: `imp-contact-type-${c.key}` });
         return;
       }
       typedContacts.push({ type: c.type, value: c.value });
       const err = validateContact(c.type, c.value, isPhoneType(c.type) ? phoneDigits(c.value) : undefined);
-      if (err) { errors.contacts[c.key] = err; messages.push(`Contato ${i + 1}: ${err}`); }
+      if (err) { errors.contacts[c.key] = err; items.push({ message: `Contato ${i + 1}: ${err}`, targetId: `imp-contact-value-${c.key}` }); }
     });
-    if (draft.addresses.length === 0) messages.push('Cadastre ao menos 1 endereço válido.');
+    if (draft.addresses.length === 0) items.push({ message: 'Cadastre ao menos 1 endereço válido.', targetId: 'imp-add-address' });
     draft.addresses.forEach((a, i) => {
       const fieldErrs = validateAddressFields({
         zipCode: a.cep, number: a.numero, street: a.logradouro,
         neighborhood: a.bairro, city: a.cidade, state: a.uf,
       });
       fieldErrs.forEach(({ field, message }) => {
-        errors.addresses[`${a.key}:${field}`] = message;
-        messages.push(`Endereço ${i + 1}: ${message}`);
+        const msg = field === 'state' ? importAddressUfError(a) ?? message : message;
+        errors.addresses[`${a.key}:${field}`] = msg;
+        items.push({ message: `Endereço ${i + 1}: ${msg}`, targetId: `imp-address-${a.key}-${field}` });
       });
     });
-    if (messages.length > 0) {
+    if (items.length > 0) {
       setImportErrors(errors);
-      reportError(`Corrija antes de confirmar: ${messages.join(' ')}`);
+      reportConfirmErrors(items);
       return;
     }
     setImportErrors(emptyImportErrors());
-    setBusy(true); setError(null);
+    clearReportedError();
+    setBusy(true);
     try {
       await confirmImportRecord(sessionId, record.lineNumber, {
         name: draft.name,
@@ -2969,14 +3075,27 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     } finally { setBusy(false); }
   };
 
+  const handleReopenSkipped = async () => {
+    if (!sessionId || busy || skippedLines.length === 0) return;
+    setBusy(true); setError(null);
+    try {
+      await reopenImportRecords(sessionId, skippedLines);
+      const next = await nextImportRecord(sessionId);
+      setSkippedLines([]);
+      applyNext(next);
+    } catch {
+      reportError('Não foi possível reabrir as pessoas puladas.');
+    } finally { setBusy(false); }
+  };
+
   const patchDraft = (patch: Partial<ImportDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   /* Corrigir um campo marcado fecha o resumo do topo, que ficaria desatualizado; os outros campos seguem marcados. */
   const clearPersonalError = (field: 'name' | 'cpf' | 'birthDate') => {
-    if (importErrors[field]) setError(null);
+    if (importErrors[field]) clearReportedError();
     setImportErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
   };
   const clearContactError = (key: number) => {
-    if (importErrors.contacts[key]) setError(null);
+    if (importErrors.contacts[key]) clearReportedError();
     setImportErrors((e) => {
       if (!(key in e.contacts)) return e;
       const contacts = { ...e.contacts };
@@ -2985,7 +3104,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     });
   };
   const clearContactTypeError = (key: number) => {
-    if (importErrors.contactTypes[key]) setError(null);
+    if (importErrors.contactTypes[key]) clearReportedError();
     setImportErrors((e) => {
       if (!(key in e.contactTypes)) return e;
       const contactTypes = { ...e.contactTypes };
@@ -2994,7 +3113,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     });
   };
   const clearAddressErrors = (key: number, fields: Array<keyof ImportAddressDraft>) => {
-    if (fields.some((f) => importErrors.addresses[`${key}:${IMPORT_ADDRESS_FIELDS[f]}`])) setError(null);
+    if (fields.some((f) => importErrors.addresses[`${key}:${IMPORT_ADDRESS_FIELDS[f]}`])) clearReportedError();
     setImportErrors((e) => {
       const addresses = { ...e.addresses };
       let changed = false;
@@ -3023,6 +3142,55 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     if (key !== undefined) clearAddressErrors(key, Object.keys(patch) as Array<keyof ImportAddressDraft>);
     setDraft((d) => (d ? { ...d, addresses: d.addresses.map((a, j) => (j === i ? { ...a, ...patch } : a)) } : d));
   };
+  const undoRemovedImportRow = (snapshot: RemovedImportRow) => {
+    const currentRecord = recordRef.current;
+    const currentDraft = draftRef.current;
+    if (!currentRecord || !currentDraft || currentRecord.lineNumber !== snapshot.lineNumber) return;
+    if (snapshot.kind === 'contact') {
+      setDraft((d) => {
+        if (!d) return d;
+        const contacts = [...d.contacts];
+        contacts.splice(Math.min(snapshot.index, contacts.length), 0, snapshot.row);
+        return { ...d, contacts };
+      });
+    } else {
+      setDraft((d) => {
+        if (!d) return d;
+        const addresses = [...d.addresses];
+        addresses.splice(Math.min(snapshot.index, addresses.length), 0, snapshot.row);
+        return { ...d, addresses };
+      });
+    }
+    setRowFocus({ target: 'row', rowKey: snapshot.row.key });
+  };
+  const removeImportContactRow = (index: number) => {
+    const currentDraft = draftRef.current;
+    const row = currentDraft?.contacts[index];
+    const lineNumber = recordRef.current?.lineNumber;
+    if (!currentDraft || !row || lineNumber === undefined) return;
+    clearContactError(row.key);
+    clearContactTypeError(row.key);
+    patchDraft({ contacts: currentDraft.contacts.filter((_, j) => j !== index) });
+    setRowFocus({ target: 'add', kind: 'contact' });
+    if (row.rawType.trim() === '' && row.value.trim() === '') return;
+    const snapshot: RemovedImportRow = { kind: 'contact', index, row: { ...row }, lineNumber };
+    pushToast('warning', 'Contato removido.', { label: 'Desfazer', onClick: () => undoRemovedImportRow(snapshot) });
+  };
+  const removeImportAddressRow = (index: number) => {
+    const currentDraft = draftRef.current;
+    const row = currentDraft?.addresses[index];
+    const lineNumber = recordRef.current?.lineNumber;
+    if (!currentDraft || !row || lineNumber === undefined) return;
+    clearAddressErrors(row.key, Object.keys(IMPORT_ADDRESS_FIELDS) as Array<keyof ImportAddressDraft>);
+    patchDraft({ addresses: currentDraft.addresses.filter((_, j) => j !== index) });
+    setRowFocus({ target: 'add', kind: 'address' });
+    const hasContent = [row.cep, row.logradouro, row.numero, row.complemento, row.bairro, row.cidade, row.uf].some(
+      (v) => v.trim() !== '',
+    );
+    if (!hasContent) return;
+    const snapshot: RemovedImportRow = { kind: 'address', index, row: { ...row }, lineNumber };
+    pushToast('warning', 'Endereço removido.', { label: 'Desfazer', onClick: () => undoRemovedImportRow(snapshot) });
+  };
   const addressError = (a: ImportAddressDraft, field: AddressField) => importErrors.addresses[`${a.key}:${field}`];
   const addressErrorProps = (a: ImportAddressDraft, field: AddressField) =>
     addressError(a, field) ? { 'aria-invalid': true, 'aria-describedby': `imp-address-${a.key}-${field}-error` } : {};
@@ -3038,7 +3206,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       return;
     }
     const rowKey = draftRef.current?.addresses[i]?.key;
-    setError(null);
+    clearReportedError();
     setCepSearching(i);
     try {
       const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
@@ -3077,6 +3245,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
 
   return (
     <div
+      ref={wizardRef}
       className="import-wizard"
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
@@ -3096,20 +3265,43 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           <li key={s.id} className="import-step" aria-current={currentStep === s.id ? 'step' : undefined}>{s.label}</li>
         ))}
       </ol>
-      {error ? <div ref={errorRef} className="inline-error" role="alert" tabIndex={-1}><p>{error}</p></div> : null}
+      {confirmErrors ? (
+        <div ref={errorRef} className="form-errors" role="alert" tabIndex={-1}>
+          <h3>Corrija antes de confirmar:</h3>
+          <ul>
+            {confirmErrors.map((item, i) => (
+              <li key={i}>
+                <a
+                  href={`#${item.targetId}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    focusImportTarget(item.targetId);
+                  }}
+                >
+                  {item.message}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : error ? (
+        <div ref={errorRef} className="inline-error" role="alert" tabIndex={-1}><p>{error}</p></div>
+      ) : null}
       {phase === 'select' || phase === 'sending' ? (
         <>
           {kinds.map((kind) => (
-            <fieldset key={kind} className="import-section" disabled={!enabled(kind) || busy}>
+            <fieldset key={kind} className="import-section">
               <legend>{CSV_TITLES[kind]}</legend>
               <div className="import-section__actions">
-                <button type="button" className="btn btn--secondary" onClick={() => downloadTemplate(kind)}>Baixar modelo CSV</button>
+                <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => downloadTemplate(kind)}>Baixar modelo CSV</button>
                 <div className="field field--grow">
                   <label htmlFor={`import-${kind}-file`}>Arquivo de {CSV_TITLES[kind].toLowerCase()} (CSV)</label>
                   <input id={`import-${kind}-file`} type="file" accept=".csv,text/csv" aria-label={`Arquivo de ${CSV_TITLES[kind].toLowerCase()}`}
+                    aria-describedby={`import-${kind}-help`} disabled={!enabled(kind) || busy}
                     onChange={(e) => { const f = e.target.files?.[0] ?? null; setFiles((prev) => ({ ...prev, [kind]: f })); }} />
                 </div>
               </div>
+              <p id={`import-${kind}-help`} className="import-file-info">{CSV_HELP[kind]}</p>
               {files[kind] ? <p className="import-file-info">{files[kind]?.name}</p> : null}
             </fieldset>
           ))}
@@ -3181,9 +3373,10 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
               <thead><tr><th scope="col">Tipo</th><th scope="col">Valor *</th><th scope="col">Ações</th></tr></thead>
               <tbody>
                 {draft.contacts.map((c, i) => (
-                  <tr key={c.key}>
+                  <tr key={c.key} data-row-key={c.key}>
                     <td data-label="Tipo">
                       <select
+                        id={`imp-contact-type-${c.key}`}
                         aria-label={`Tipo do contato ${i + 1}`}
                         value={c.type}
                         aria-invalid={importErrors.contactTypes[c.key] ? true : undefined}
@@ -3199,6 +3392,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                     </td>
                     <td data-label="Valor *">
                       <input
+                        id={`imp-contact-value-${c.key}`}
                         type="text"
                         aria-label={`Valor do contato ${i + 1}`}
                         aria-invalid={importErrors.contacts[c.key] ? true : undefined}
@@ -3209,13 +3403,13 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                       {importErrors.contacts[c.key] ? <p id={`imp-contact-${c.key}-error`} className="field__error">{importErrors.contacts[c.key]}</p> : null}
                     </td>
                     <td data-label="Ações">
-                      <button type="button" className="btn btn--danger-ghost" aria-label={`Remover contato ${i + 1}`} onClick={() => patchDraft({ contacts: draft.contacts.filter((_, j) => j !== i) })}>Remover</button>
+                      <button type="button" className="btn btn--danger-ghost" aria-label={`Remover contato ${i + 1}`} onClick={() => removeImportContactRow(i)}>Remover</button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', rawType: '', value: '' }] })}>Adicionar contato</button>
+            <button ref={addContactButtonRef} type="button" id="imp-add-contact" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', rawType: '', value: '' }] })}>Adicionar contato</button>
           </div>
 
           <div className="form-field">
@@ -3224,23 +3418,31 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
               <thead><tr><th scope="col">CEP *</th><th scope="col">Logradouro *</th><th scope="col">Número *</th><th scope="col">Complemento</th><th scope="col">Bairro *</th><th scope="col">Cidade *</th><th scope="col">UF *</th><th scope="col">Ações</th></tr></thead>
               <tbody>
                 {draft.addresses.map((a, i) => (
-                  <tr key={a.key}>
-                    <td data-label="CEP *"><input type="text" aria-label={`CEP do endereço ${i + 1}`} {...addressErrorProps(a, 'zipCode')} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'zipCode')}</td>
-                    <td data-label="Logradouro *"><input type="text" aria-label={`Logradouro do endereço ${i + 1}`} {...addressErrorProps(a, 'street')} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'street')}</td>
-                    <td data-label="Número *"><input type="text" aria-label={`Número do endereço ${i + 1}`} {...addressErrorProps(a, 'number')} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} />{addressErrorText(a, 'number')}</td>
-                    <td data-label="Complemento"><input type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
-                    <td data-label="Bairro *"><input type="text" aria-label={`Bairro do endereço ${i + 1}`} {...addressErrorProps(a, 'neighborhood')} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'neighborhood')}</td>
-                    <td data-label="Cidade *"><input type="text" aria-label={`Cidade do endereço ${i + 1}`} {...addressErrorProps(a, 'city')} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'city')}</td>
-                    <td data-label="UF *"><input type="text" aria-label={`UF do endereço ${i + 1}`} {...addressErrorProps(a, 'state')} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'state')}</td>
+                  <tr key={a.key} data-row-key={a.key}>
+                    <td data-label="CEP *"><input id={`imp-address-${a.key}-zipCode`} type="text" aria-label={`CEP do endereço ${i + 1}`} {...addressErrorProps(a, 'zipCode')} value={a.cep} onChange={(e) => patchAddress(i, { cep: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'zipCode')}</td>
+                    <td data-label="Logradouro *"><input id={`imp-address-${a.key}-street`} type="text" aria-label={`Logradouro do endereço ${i + 1}`} {...addressErrorProps(a, 'street')} value={a.logradouro} onChange={(e) => patchAddress(i, { logradouro: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'street')}</td>
+                    <td data-label="Número *"><input id={`imp-address-${a.key}-number`} type="text" aria-label={`Número do endereço ${i + 1}`} {...addressErrorProps(a, 'number')} value={a.numero} onChange={(e) => patchAddress(i, { numero: e.target.value })} />{addressErrorText(a, 'number')}</td>
+                    <td data-label="Complemento"><input id={`imp-address-${a.key}-complement`} type="text" aria-label={`Complemento do endereço ${i + 1}`} value={a.complemento} onChange={(e) => patchAddress(i, { complemento: e.target.value })} /></td>
+                    <td data-label="Bairro *"><input id={`imp-address-${a.key}-neighborhood`} type="text" aria-label={`Bairro do endereço ${i + 1}`} {...addressErrorProps(a, 'neighborhood')} value={a.bairro} onChange={(e) => patchAddress(i, { bairro: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'neighborhood')}</td>
+                    <td data-label="Cidade *"><input id={`imp-address-${a.key}-city`} type="text" aria-label={`Cidade do endereço ${i + 1}`} {...addressErrorProps(a, 'city')} value={a.cidade} onChange={(e) => patchAddress(i, { cidade: e.target.value })} disabled={cepSearching === i} />{addressErrorText(a, 'city')}</td>
+                    <td data-label="UF *">
+                      <select id={`imp-address-${a.key}-state`} aria-label={`UF do endereço ${i + 1}`} {...addressErrorProps(a, 'state')} value={a.uf} onChange={(e) => patchAddress(i, { uf: e.target.value })} disabled={cepSearching === i}>
+                        {a.uf === '' ? <option value="">Selecione</option> : null}
+                        {BRAZIL_UFS.map((uf) => (
+                          <option key={uf} value={uf}>{uf}</option>
+                        ))}
+                      </select>
+                      {addressErrorText(a, 'state')}
+                    </td>
                     <td data-label="Ações">
                       <button type="button" className="btn btn--secondary" aria-label={`Buscar CEP do endereço ${i + 1}`} disabled={busy || cepSearching !== null} onClick={() => void lookupCep(i, a.cep)}>{cepSearching === i ? 'Buscando…' : 'Buscar CEP'}</button>
-                      <button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} disabled={cepSearching !== null} onClick={() => patchDraft({ addresses: draft.addresses.filter((_, j) => j !== i) })}>Remover</button>
+                      <button type="button" className="btn btn--danger-ghost" aria-label={`Remover endereço ${i + 1}`} disabled={cepSearching !== null} onClick={() => removeImportAddressRow(i)}>Remover</button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <button type="button" className="btn btn--secondary btn--small" onClick={() => patchDraft({ addresses: [...draft.addresses, emptyImportAddress()] })}>Adicionar endereço</button>
+            <button ref={addAddressButtonRef} type="button" id="imp-add-address" className="btn btn--secondary btn--small" onClick={() => patchDraft({ addresses: [...draft.addresses, emptyImportAddress()] })}>Adicionar endereço</button>
           </div>
 
           <div className="form-footer">
@@ -3262,6 +3464,9 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
           {skippedCount > 0 ? <p>{skippedSummary}</p> : null}
           <div className="form-footer">
             <button type="button" className="btn btn--secondary" onClick={onBackToPeople}>Voltar às Pessoas</button>
+            {skippedCount > 0 ? (
+              <button type="button" className="btn btn--secondary" onClick={() => void handleReopenSkipped()} disabled={busy}>Rever as puladas</button>
+            ) : null}
             <button type="button" className="btn btn--primary" onClick={onGoConference}>Ir para a Conferência</button>
           </div>
         </>
@@ -3315,6 +3520,10 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
 interface ConferenceViewProps {
   pending: PendingImportPerson[];
   loadError: string | null;
+  selected: Set<number>;
+  setSelected: Dispatch<SetStateAction<Set<number>>>;
+  focusPersonId: number | null;
+  openBtnRefs: RefObject<Map<number, HTMLButtonElement>>;
   onReload: () => void;
   onBack: () => void;
   onOpenPerson: (item: PendingImportPerson) => void;
@@ -3322,19 +3531,37 @@ interface ConferenceViewProps {
   onConfirmed: () => void;
   pushToast: PushToast;
 }
-function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, onMergePerson, onConfirmed, pushToast }: ConferenceViewProps) {
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+function ConferenceView({ pending, loadError, selected, setSelected, focusPersonId, openBtnRefs, onReload, onBack, onOpenPerson, onMergePerson, onConfirmed, pushToast }: ConferenceViewProps) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
   const { dialogRef, captureTrigger } = useModalFocusTrap(showConfirm, () => setShowConfirm(false));
   const toggle = (id: number) => setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const allSelected = pending.length > 0 && pending.every((p) => selected.has(p.id));
+  const setOpenBtn = (id: number, el: HTMLButtonElement | null) => {
+    if (el) openBtnRefs.current.set(id, el);
+    else openBtnRefs.current.delete(id);
+  };
+  useEffect(() => {
+    const btn = focusPersonId !== null ? openBtnRefs.current.get(focusPersonId) : null;
+    if (btn) btn.focus();
+    else titleRef.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (focusPersonId === null) return;
+    if (pending.some((p) => p.id === focusPersonId)) return;
+    if (document.activeElement === document.body) titleRef.current?.focus();
+  }, [pending, focusPersonId]);
+  const selectedPending = pending.filter((p) => selected.has(p.id));
+  const selectedCount = selectedPending.length;
+  const allSelected = pending.length > 0 && selectedCount === pending.length;
   const handleConfirm = async () => {
     if (busy) return;
+    const ids = selectedPending.map((p) => p.id);
+    if (ids.length === 0) return;
     setBusy(true);
     try {
-      await confirmPendingImport(Array.from(selected));
-      pushToast('success', `${selected.size} ${selected.size === 1 ? 'pessoa conferida' : 'pessoas conferidas'} com sucesso.`);
+      await confirmPendingImport(ids);
+      pushToast('success', `${ids.length} ${ids.length === 1 ? 'pessoa conferida' : 'pessoas conferidas'} com sucesso.`);
       setSelected(new Set());
       setShowConfirm(false);
       onConfirmed();
@@ -3343,8 +3570,8 @@ function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, on
     } finally { setBusy(false); }
   };
   return (
-    <div className="import-wizard">
-      <div className="form-title-row"><h2>Conferência de importação</h2></div>
+    <div className="import-wizard conference-view">
+      <div className="form-title-row"><h2 ref={titleRef} tabIndex={-1}>Conferência de importação</h2></div>
       {loadError ? <InlineReadError message={loadError} onRetry={onReload} /> : null}
       <label className="conference-select-all">
         <input type="checkbox" checked={allSelected} disabled={pending.length === 0}
@@ -3366,7 +3593,7 @@ function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, on
               </label>
               {p.duplicateOf ? (
                 <div className="row-actions">
-                  <button type="button" className="btn btn--secondary btn--small" onClick={() => onOpenPerson(p)}>Abrir ficha</button>
+                  <button type="button" className="btn btn--secondary btn--small" ref={(el) => setOpenBtn(p.id, el)} onClick={() => onOpenPerson(p)}>Abrir ficha</button>
                   <button
                     type="button"
                     className="btn btn--secondary btn--small"
@@ -3377,24 +3604,24 @@ function ConferenceView({ pending, loadError, onReload, onBack, onOpenPerson, on
                   </button>
                 </div>
               ) : (
-                <button type="button" className="btn btn--secondary btn--small" onClick={() => onOpenPerson(p)}>Abrir ficha</button>
+                <button type="button" className="btn btn--secondary btn--small" ref={(el) => setOpenBtn(p.id, el)} onClick={() => onOpenPerson(p)}>Abrir ficha</button>
               )}
             </li>
           ))}
         </ul>
       )}
-      <div className="form-footer">
+      <div className="form-footer conference-footer">
         <button type="button" className="btn btn--secondary" onClick={onBack}>Voltar</button>
-        <button type="button" className="btn btn--primary" disabled={selected.size === 0 || busy}
+        <button type="button" className="btn btn--primary" disabled={selectedCount === 0 || busy}
           onClick={() => { captureTrigger(); setShowConfirm(true); }}>
-          {`Marcar selecionados como conferidos (${selected.size})`}
+          {`Marcar selecionados como conferidos (${selectedCount})`}
         </button>
       </div>
       {showConfirm ? (
         <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) setShowConfirm(false); }}>
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-pending-title" aria-describedby="confirm-pending-desc" className="modal">
             <h2 id="confirm-pending-title">Marcar como conferidas?</h2>
-            <p id="confirm-pending-desc">Marcar {selected.size} {selected.size === 1 ? 'pessoa' : 'pessoas'} como conferidas? O registro fica auditado.</p>
+            <p id="confirm-pending-desc">Marcar {selectedCount} {selectedCount === 1 ? 'pessoa' : 'pessoas'} como conferidas? O registro fica auditado.</p>
             <div className="modal__actions">
               <button type="button" className="btn btn--secondary" autoFocus disabled={busy} onClick={() => setShowConfirm(false)}>Cancelar</button>
               <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void handleConfirm()}>{busy ? 'Marcando…' : 'Marcar como conferidas'}</button>
@@ -4346,6 +4573,14 @@ export default function App() {
   const [pendingImport, setPendingImport] = useState<PendingImportPerson[]>([]);
   const [pendingError, setPendingError] = useState<string | null>(null);
   const returnToConferenceRef = useRef(false);
+  const [conferenceSelected, setConferenceSelected] = useState<Set<number>>(new Set());
+  const [conferenceFocusId, setConferenceFocusId] = useState<number | null>(null);
+  const conferenceOpenBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const importBtnRef = useRef<HTMLButtonElement | null>(null);
+  const screenReturnRef = useRef<'import' | 'conference' | null>(null);
+  const conferenceBtnRef = useRef<HTMLButtonElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingDeleteFocusRef = useRef<{ index: number; wasLast: boolean } | null>(null);
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -4542,6 +4777,19 @@ export default function App() {
     }
   }, []);
   useEffect(() => { void loadPending(); }, [loadPending]);
+  useEffect(() => {
+    setConferenceSelected((prev) => {
+      if (prev.size === 0) return prev;
+      const pendingIds = new Set(pendingImport.map((p) => p.id));
+      let changed = false;
+      const next = new Set<number>();
+      for (const id of prev) {
+        if (pendingIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [pendingImport]);
 
   /* IMP-039: aviso único de falha do snapshot de abertura (1 fetch no mount). */
   const backupStartupWarningShownRef = useRef(false);
@@ -4572,6 +4820,7 @@ export default function App() {
       })
       .catch((err: unknown) => {
         if (loadSeq.current !== seq) return;
+        pendingDeleteFocusRef.current = null;
         setListCount(null);
         setListError(errorMessage(err, 'Não foi possível carregar a lista de pessoas.'));
       })
@@ -4579,6 +4828,24 @@ export default function App() {
         if (loadSeq.current === seq) setListLoading(false);
       });
   }, [search, page, reloadKey]);
+
+  /* Depois de excluir, o foco vai para a linha que ficou no lugar; só com a lista já redesenhada. */
+  useEffect(() => {
+    const target = pendingDeleteFocusRef.current;
+    if (target === null) return;
+    pendingDeleteFocusRef.current = null;
+    if (document.activeElement !== document.body) return;
+    const next = target.wasLast ? items[items.length - 1] : items[Math.min(target.index, items.length - 1)];
+    if (next) editBtnRefs.current.get(next.id)?.focus();
+    else searchInputRef.current?.focus();
+  }, [items]);
+  /* Ao voltar da importação ou da Conferência, o foco vai para o botão de origem. */
+  useEffect(() => {
+    const target = screenReturnRef.current;
+    screenReturnRef.current = null;
+    if (screen !== 'people' || target === null) return;
+    ((target === 'conference' ? conferenceBtnRef.current : null) ?? importBtnRef.current)?.focus();
+  }, [screen]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const peopleCount = listCount && listCount.total > 0
@@ -4633,6 +4900,7 @@ export default function App() {
       const detail = await getPerson(item.id);
       returnToConferenceRef.current = true;
       formLauncherRef.current = { kind: 'edit', id: item.id };
+      setConferenceFocusId(item.id);
       setScreen('people');
       setFormSession({ kind: 'edit', person: detail, mergePreset });
     } catch (err) {
@@ -4670,6 +4938,8 @@ export default function App() {
     deletingRef.current = true;
     setDeleting(true);
     try {
+      const deletedIndex = items.findIndex((it) => it.id === pendingDelete.id);
+      const deletedWasLast = deletedIndex < 0 || deletedIndex === items.length - 1;
       await deletePerson(pendingDelete.id);
       pushToast('success', `Pessoa “${pendingDelete.name}” excluída com sucesso.`, {
         label: 'Restaurar em Auditoria',
@@ -4678,6 +4948,7 @@ export default function App() {
           setRestoreTotalRequest((n) => n + 1);
         },
       });
+      pendingDeleteFocusRef.current = { index: Math.max(0, deletedIndex), wasLast: deletedWasLast };
       setPendingDelete(null);
       if (items.length <= 1 && page > 1) setPage((p) => p - 1);
       else setReloadKey((k) => k + 1);
@@ -4773,16 +5044,31 @@ export default function App() {
           {screen === 'import' && !formSession ? (
             <ImportWizard
               pushToast={pushToast}
-              onBackToPeople={() => { setScreen('people'); setReloadKey((k) => k + 1); }}
-              onGoConference={() => setScreen('conference')}
+              onBackToPeople={() => {
+                screenReturnRef.current = 'import';
+                setScreen('people');
+                setReloadKey((k) => k + 1);
+              }}
+              onGoConference={() => {
+                setConferenceFocusId(null);
+                setScreen('conference');
+              }}
               onImported={() => { void loadPending(); setReloadKey((k) => k + 1); }}
             />
           ) : screen === 'conference' && !formSession ? (
             <ConferenceView
               pending={pendingImport}
               loadError={pendingError}
+              selected={conferenceSelected}
+              setSelected={setConferenceSelected}
+              focusPersonId={conferenceFocusId}
+              openBtnRefs={conferenceOpenBtnRefs}
               onReload={() => void loadPending()}
-              onBack={() => setScreen('people')}
+              onBack={() => {
+                screenReturnRef.current = 'conference';
+                setScreen('people');
+                setConferenceFocusId(null);
+              }}
               onOpenPerson={(item) => void openFromConference(item)}
               onMergePerson={(item) => void openFromConference(item, item.duplicateOf)}
               onConfirmed={() => void loadPending()}
@@ -4818,6 +5104,7 @@ export default function App() {
                   <label htmlFor="people-search">Busca (nome ou CPF)</label>
                   <input
                     id="people-search"
+                    ref={searchInputRef}
                     type="search"
                     value={search}
                     placeholder="Digite trecho do nome ou do CPF"
@@ -4840,6 +5127,7 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn--secondary"
+                  ref={importBtnRef}
                   onClick={() => setScreen('import')}
                 >
                   Importar
@@ -4848,7 +5136,11 @@ export default function App() {
                   <button
                     type="button"
                     className="btn btn--secondary"
-                    onClick={() => setScreen('conference')}
+                    ref={conferenceBtnRef}
+                    onClick={() => {
+                      setConferenceFocusId(null);
+                      setScreen('conference');
+                    }}
                   >
                     {`Conferência de importação (${pendingImport.length})`}
                   </button>
@@ -4857,34 +5149,27 @@ export default function App() {
 
               {search.trim() === '' ? (
               <section className="birthdays" aria-labelledby="birthdays-heading">
-                <h2 id="birthdays-heading" className="birthdays__title">{`Aniversários próximos (${birthdays.length})`}</h2>
-                {birthdaysError ? (
-                  <InlineReadError
-                    message={birthdaysError}
-                    onRetry={() => setReloadKey((k) => k + 1)}
-                  />
-                ) : birthdays.length === 0 ? (
-                  <p>Nenhum aniversário nos próximos 30 dias.</p>
+                {birthdaysError || birthdays.length === 0 ? (
+                  <>
+                    <h2 id="birthdays-heading" className="birthdays__title">{`Aniversários próximos (${birthdays.length})`}</h2>
+                    {birthdaysError ? (
+                      <InlineReadError
+                        message={birthdaysError}
+                        onRetry={() => setReloadKey((k) => k + 1)}
+                      />
+                    ) : (
+                      <p>Nenhum aniversário nos próximos 30 dias.</p>
+                    )}
+                  </>
                 ) : (
                   <>
-                    <ul className="birthdays__list" id="birthdays-list">
-                      {(birthdaysExpanded ? birthdays : birthdays.slice(0, 3)).map((b) => (
-                        <li key={b.id}>
-                          <button
-                            type="button"
-                            className="birthdays__item"
-                            aria-label={`Abrir ficha de ${b.name}`}
-                            onClick={() => void openEdit({ id: b.id })}
-                          >
-                            <span className="birthdays__name">{b.name}</span>
-                            {` completa ${b.turningAge} anos, ${
-                              b.daysUntil === 0 ? 'hoje' : b.daysUntil === 1 ? 'amanhã' : `em ${b.daysUntil} dias`
-                            }`}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    {birthdays.length > 3 ? (
+                    <div className="birthdays__bar">
+                      <h2 id="birthdays-heading" className="birthdays__title">{`Aniversários próximos (${birthdays.length})`}</h2>
+                      <p className="birthdays__next">
+                        {`Próximo: ${birthdays[0].name}, ${
+                          birthdays[0].daysUntil === 0 ? 'hoje' : birthdays[0].daysUntil === 1 ? 'amanhã' : `em ${birthdays[0].daysUntil} dias`
+                        }`}
+                      </p>
                       <button
                         type="button"
                         className="btn btn--secondary btn--small"
@@ -4894,6 +5179,25 @@ export default function App() {
                       >
                         {birthdaysExpanded ? 'Ver menos' : `Ver todos (${birthdays.length})`}
                       </button>
+                    </div>
+                    {birthdaysExpanded ? (
+                      <ul className="birthdays__list" id="birthdays-list">
+                        {birthdays.map((b) => (
+                          <li key={b.id}>
+                            <button
+                              type="button"
+                              className="birthdays__item"
+                              aria-label={`Abrir ficha de ${b.name}`}
+                              onClick={() => void openEdit({ id: b.id })}
+                            >
+                              <span className="birthdays__name">{b.name}</span>
+                              {` completa ${b.turningAge} anos, ${
+                                b.daysUntil === 0 ? 'hoje' : b.daysUntil === 1 ? 'amanhã' : `em ${b.daysUntil} dias`
+                              }`}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
                   </>
                 )}
@@ -4964,6 +5268,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className="btn btn--secondary btn--small"
+                                aria-label={`Editar ${item.name}`}
                                 ref={(el) => {
                                   if (el) editBtnRefs.current.set(item.id, el);
                                   else editBtnRefs.current.delete(item.id);
@@ -4976,6 +5281,7 @@ export default function App() {
                               <button
                                 type="button"
                                 className="btn btn--danger-outline btn--small"
+                                aria-label={`Excluir ${item.name}`}
                                 onClick={() => {
                                   captureDeleteTrigger();
                                   setPendingDelete(item);

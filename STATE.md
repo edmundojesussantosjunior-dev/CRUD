@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 15:32
+- **Atualizado em:** 2026-12-21 16:05
 - **Sessão:** S03
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S03: alinhamento do vínculo e transição entre a tabela e a ficha concluídos
+- **Etapa ou fase atual:** S03: 23 achados da crítica 2 (IMP-086 a 094) concluídos
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-084 e 085 VERIFIED; typecheck 0, build 0 e suíte completa 87 passed em 2026-12-21; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-086 a 094 VERIFIED; typecheck 0, build 0, suíte completa 95 passed e Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-Separar por impacto os achados restantes de `.impeccable/critique/2026-12-19T23-20-35Z__client-src-app-tsx.md` (descontar IMP-076 a 083), mostrar ao usuário os que atrapalham o uso diário e corrigir os que ele aprovar.
+Decidir A39 e A40 com o usuário; depois, os achados baixos da crítica 2 (A19, A22, A23, A25, A28, A37).
 
 ## Em andamento (pode estar incompleto)
 
@@ -32,15 +32,17 @@ Separar por impacto os achados restantes de `.impeccable/critique/2026-12-19T23-
 ## Aguardando o usuário
 
 - F14: permitir busca na Auditoria (contraria PRODUCT.md)?
-- Os achados restantes do critique 2 (26/40): quais corrigir?
+- A39 (restaurações antes das histórias na Auditoria) e A40 (Salvar confirma sozinho as linhas válidas): posso seguir minhas recomendações? Contrariam PRODUCT.md.
 - freebuff: pode gastar horas do saldo? Parado até a resposta.
 
 ## Bloqueios e riscos ativos
 
+- claude-omni por `-p`: os modelos escolhidos pelo OmniRoute tratam as saídas das ferramentas como vazias; não confiar no relatório dele (Diário de 2026-12-21).
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 
 ## Não confiar sem checar
 
+- Commit e push de IMP-086 a 094 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-084 e 085 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
@@ -53,6 +55,6 @@ Separar por impacto os achados restantes de `.impeccable/critique/2026-12-19T23-
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…085
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…094
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte

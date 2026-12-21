@@ -329,3 +329,10 @@ export function skipImportRecord(sessionId: string, lineNumber: number): Promise
     body: JSON.stringify({ lineNumber }),
   });
 }
+
+export function reopenImportRecords(sessionId: string, lineNumbers: number[]): Promise<{ reopened: number }> {
+  return request<{ reopened: number }>(`/import/sessions/${idSegment(sessionId)}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify({ lineNumbers }),
+  });
+}

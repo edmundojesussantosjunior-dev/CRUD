@@ -26,7 +26,10 @@
 .ef-aviso-acao:focus-visible { outline: 2px solid var(--ef-cor); }
 .ef-aviso-tempo { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--ef-cor); opacity: .75; transform-origin: 0 50%; }
 .ef-aviso { flex-wrap: wrap; align-items: flex-start; } .ef-aviso-fechar { order: 3; } .ef-aviso-acao { order: 4; flex: 1 1 100%; text-align: right; }
-@media (max-width: 480px) { .ef-avisos { left: 12px; right: 12px; bottom: 12px; width: auto; } }`;
+@media (max-width: 480px) { .ef-avisos { left: 12px; right: 12px; bottom: 12px; width: auto; }
+/* No celular o aviso cobre campos: sem o ícone e, se couber, com a ação ao lado do texto. */
+.ef-aviso { align-items: center; gap: 0 8px; padding: 2px 4px 2px 12px; } .ef-aviso-texto { flex: 1 1 130px; } .ef-aviso-icone { display: none; }
+.ef-aviso-fechar { margin: 0; } .ef-aviso-acao { order: 2; flex: 0 1 auto; margin-left: auto; } }`;
     document.head.append(s);
   }
   const semMovimento = matchMedia("(prefers-reduced-motion: reduce)").matches;

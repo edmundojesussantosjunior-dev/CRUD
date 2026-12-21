@@ -49,7 +49,7 @@ import {
   spawnRestart,
   shouldAutoRestart,
 } from "./backup.js";
-import { listOrphans, nextPending, markImported, readCsvHeader } from "./import-stream.js";
+import { listOrphans, nextPending, markImported, reopenSkipped, readCsvHeader } from "./import-stream.js";
 
 const app = express();
 /* MT-05: 4mb p/ upload de anexo em base64 (teto de 2 MiB binário) e p/ os
@@ -1745,6 +1745,24 @@ app.post("/api/import/sessions/:id/skip", (req, res) => {
       const lineNumber = parseLineNumber(req.body?.lineNumber);
       await markImported(dir, lineNumber, 2);
       res.status(204).end();
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+});
+
+// POST /api/import/sessions/:id/reopen -> reabre registros pulados (IsImported de 2 para 0)
+app.post("/api/import/sessions/:id/reopen", (req, res) => {
+  void withImportLock(req.params.id, async () => {
+    try {
+      const dir = importSessionDir(req.params.id);
+      const { lineNumbers } = req.body ?? {};
+      if (!Array.isArray(lineNumbers) || lineNumbers.length === 0) {
+        throw new HttpError(400, "Informe os números das linhas a reabrir.");
+      }
+      lineNumbers.forEach(parseLineNumber);
+      const reopened = await reopenSkipped(dir, lineNumbers);
+      res.status(200).json({ reopened });
     } catch (err) {
       sendError(res, err);
     }

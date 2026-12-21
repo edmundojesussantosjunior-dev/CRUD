@@ -174,7 +174,7 @@ test('2. busca por nome minúsculo, por dígitos do CPF e termo inexistente', as
 test('3. editar o nome e ver o novo nome na lista', async ({ page }) => {
   await page.goto('/');
   await expectPersonInList(page, NAME_A);
-  await rowByName(page, NAME_A).getByRole('button', { name: 'Editar', exact: true }).click();
+  await rowByName(page, NAME_A).getByRole('button', { name: /^Editar/ }).click();
   await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
   await expect(nomeInput(page)).toHaveValue(NAME_A);
   await nomeInput(page).fill(NAME_A2);
@@ -186,7 +186,7 @@ test('3. editar o nome e ver o novo nome na lista', async ({ page }) => {
 test('4. excluir (modal com nome/CPF) e restaurar total pela Auditoria', async ({ page }) => {
   await page.goto('/');
   await expectPersonInList(page, NAME_A2);
-  await rowByName(page, NAME_A2).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await rowByName(page, NAME_A2).getByRole('button', { name: /^Excluir/ }).click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -266,7 +266,7 @@ test('8. auditoria: Cadastro → Exclusão → Restauração → Atualização n
 
   await page.goto('/');
   await expectPersonInList(page, NAME_D);
-  await rowByName(page, NAME_D).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await rowByName(page, NAME_D).getByRole('button', { name: /^Excluir/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(NAME_D);
   await dialog.getByRole('button', { name: 'Excluir pessoa', exact: true }).click();
@@ -278,7 +278,7 @@ test('8. auditoria: Cadastro → Exclusão → Restauração → Atualização n
   // no teste 4 para este teste conseguir seguir até a asserção de auditoria.
   await page.goto('/');
   await expectPersonInList(page, NAME_D);
-  await rowByName(page, NAME_D).getByRole('button', { name: 'Editar', exact: true }).click();
+  await rowByName(page, NAME_D).getByRole('button', { name: /^Editar/ }).click();
   await expect(page.getByRole('heading', { name: 'Editar pessoa' })).toBeVisible();
   await nomeInput(page).fill(NAME_D2);
   await saveButton(page).click();

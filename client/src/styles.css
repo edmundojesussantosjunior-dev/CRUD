@@ -903,16 +903,21 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .conference-select-all { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 12px; min-height: 44px; }
 .conference-row__main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
 .conference-row__main input[type="checkbox"] { margin-top: 4px; flex: none; }
+.conference-view :is(input, button) { scroll-margin-bottom: 140px; }
+.conference-footer { position: sticky; bottom: 0; z-index: 1; background: var(--surface); border-top: 1px solid var(--border); padding-top: 12px; padding-bottom: 12px; }
 
 /* MT-03 (onda 2): seção de próximos aniversários na tela de Pessoas */
 .birthdays { border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-alt); margin: 0 0 16px; padding: 12px 14px; }
 .birthdays__title { margin: 0 0 8px; font-size: 16px; }
-.birthdays__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.birthdays__bar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 44px; }
+.birthdays__bar .birthdays__title { margin: 0; }
+.birthdays__next { margin: 0; color: var(--ink-soft); }
+.birthdays__bar .btn { margin-left: auto; }
+.birthdays__list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .birthdays__item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; min-height: 44px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--ink); padding: 8px 12px; cursor: pointer; font: inherit; }
 .birthdays__item:hover:not(:disabled) { border-color: var(--primary-blue); color: var(--primary-blue); }
 .birthdays__item:focus-visible { outline: 2px solid var(--primary-blue); outline-offset: 2px; }
 .birthdays__name { font-weight: 650; overflow-wrap: anywhere; }
-.birthdays__list + .btn { margin-top: 8px; }
 
 /* W1B: com rodapé de formulário visível, os avisos sobem acima dos botões do rodapé
    (que fica acima do padding inferior de .app: 48px, ou 40px em telas estreitas). */

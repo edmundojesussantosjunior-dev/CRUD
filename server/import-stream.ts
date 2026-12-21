@@ -520,15 +520,15 @@ function waitWrite(out: WriteStream, event: 'drain' | 'finish'): Promise<void> {
   });
 }
 
-export async function markImported(dir: string, lineNumber: number, value: 1 | 2 = 1): Promise<void> {
-  const src = join(dir, 'pessoas.csv');
-  const tmp = `${src}.tmp`;
-  // Cache só vale se mtime e size de pessoas.csv ainda batem com ele antes da reescrita.
-  const before = await stat(src);
-  const cacheOk = (() => {
-    const e = pendingCache.get(dir);
-    return !!e && e.mtimeMs === before.mtimeMs && e.size === before.size;
-  })();
+// Reescreve o CSV em stream: lê src linha a linha, aplica `transform` a cada
+// linha e grava em tmp; ao final renomeia tmp sobre src com segurança (fd
+// fechado antes do rename, limpeza em caso de erro). Reaproveitado por
+// markImported e reopenSkipped.
+async function rewriteCsvTemp(
+  src: string,
+  tmp: string,
+  transform: (raw: string, lineNumber: number, delim: string) => string,
+): Promise<void> {
   const out = createWriteStream(tmp, { encoding: 'utf8' });
   let outErr = null as Error | null;
   out.on('error', (e) => {
@@ -541,33 +541,9 @@ export async function markImported(dir: string, lineNumber: number, value: 1 | 2
 
   const stream = createReadStream(src, { encoding: 'utf8' });
   const rl = createInterface({ input: stream, crlfDelay: Infinity });
-  let fileDelim = ',';
-  let idx = -1;
-  let becameDone = false;
   try {
     for await (const { raw, lineNumber: n, delim } of readCsvRecords(rl)) {
-      if (n === 1) {
-        fileDelim = delim;
-        const header = splitCsvLine(raw, fileDelim).map((h) => h.trim().toLowerCase());
-        idx = header.indexOf('isimported');
-        await put(idx < 0 ? `${raw}${fileDelim}isimported\n` : `${raw}\n`);
-        continue;
-      }
-      if (n === lineNumber) {
-        if (idx >= 0) {
-          const fields = splitCsvLine(raw, fileDelim);
-          while (fields.length <= idx) fields.push('');
-          const prev = (fields[idx] ?? '').trim();
-          becameDone = !(prev === '1' || prev === '2');
-          fields[idx] = String(value);
-          await put(fields.map((f) => quoteField(f, fileDelim)).join(fileDelim) + '\n');
-        } else {
-          becameDone = true; // sem coluna, a linha era pendente
-          await put(`${raw}${fileDelim}${value}\n`);
-        }
-      } else {
-        await put(idx < 0 && raw.trim() !== '' ? `${raw}${fileDelim}\n` : `${raw}\n`);
-      }
+      await put(transform(raw, n, delim));
     }
     // Fecha o leitor antes do rename (no Windows, rename sobre arquivo aberto falha).
     rl.close();
@@ -580,15 +556,6 @@ export async function markImported(dir: string, lineNumber: number, value: 1 | 2
     if (!out.closed) await once(out, 'close');
     if (outErr) throw outErr;
     await rename(tmp, src);
-    const entry = pendingCache.get(dir);
-    if (entry && cacheOk) {
-      if (becameDone) entry.processed++;
-      const after = await stat(src);
-      entry.mtimeMs = after.mtimeMs;
-      entry.size = after.size;
-    } else {
-      pendingCache.delete(dir);
-    }
   } catch (err) {
     rl.close();
     stream.destroy();
@@ -600,4 +567,97 @@ export async function markImported(dir: string, lineNumber: number, value: 1 | 2
     rl.close();
     stream.destroy();
   }
+}
+
+export async function markImported(dir: string, lineNumber: number, value: 1 | 2 = 1): Promise<void> {
+  const src = join(dir, 'pessoas.csv');
+  const tmp = `${src}.tmp`;
+  // Cache só vale se mtime e size de pessoas.csv ainda batem com ele antes da reescrita.
+  const before = await stat(src);
+  const cacheOk = (() => {
+    const e = pendingCache.get(dir);
+    return !!e && e.mtimeMs === before.mtimeMs && e.size === before.size;
+  })();
+  let idx = -1;
+  let becameDone = false;
+
+  await rewriteCsvTemp(src, tmp, (raw, n, delim) => {
+    if (n === 1) {
+      const header = splitCsvLine(raw, delim).map((h) => h.trim().toLowerCase());
+      idx = header.indexOf('isimported');
+      return idx < 0 ? `${raw}${delim}isimported\n` : `${raw}\n`;
+    }
+    if (n === lineNumber) {
+      if (idx >= 0) {
+        const fields = splitCsvLine(raw, delim);
+        while (fields.length <= idx) fields.push('');
+        const prev = (fields[idx] ?? '').trim();
+        becameDone = !(prev === '1' || prev === '2');
+        fields[idx] = String(value);
+        return fields.map((f) => quoteField(f, delim)).join(delim) + '\n';
+      } else {
+        becameDone = true; // sem coluna, a linha era pendente
+        return `${raw}${delim}${value}\n`;
+      }
+    } else {
+      return idx < 0 && raw.trim() !== '' ? `${raw}${delim}\n` : `${raw}\n`;
+    }
+  });
+
+  const entry = pendingCache.get(dir);
+  if (entry && cacheOk) {
+    if (becameDone) entry.processed++;
+    const after = await stat(src);
+    entry.mtimeMs = after.mtimeMs;
+    entry.size = after.size;
+  } else {
+    pendingCache.delete(dir);
+  }
+}
+
+export async function reopenSkipped(dir: string, lineNumbers: number[]): Promise<number> {
+  const src = join(dir, 'pessoas.csv');
+  const tmp = `${src}.tmp`;
+  if (!existsSync(src)) return 0;
+
+  const before = await stat(src);
+  const cacheOk = (() => {
+    const e = pendingCache.get(dir);
+    return !!e && e.mtimeMs === before.mtimeMs && e.size === before.size;
+  })();
+
+  const targets = new Set(lineNumbers);
+  let changed = 0;
+  let idx = -1;
+
+  await rewriteCsvTemp(src, tmp, (raw, n, delim) => {
+    if (n === 1) {
+      const header = splitCsvLine(raw, delim).map((h) => h.trim().toLowerCase());
+      idx = header.indexOf('isimported');
+      return `${raw}\n`;
+    }
+    if (idx >= 0 && targets.has(n)) {
+      const fields = splitCsvLine(raw, delim);
+      while (fields.length <= idx) fields.push('');
+      const prev = (fields[idx] ?? '').trim();
+      if (prev === '2') {
+        fields[idx] = '0';
+        changed++;
+        return fields.map((f) => quoteField(f, delim)).join(delim) + '\n';
+      }
+    }
+    return `${raw}\n`;
+  });
+
+  const entry = pendingCache.get(dir);
+  if (entry && cacheOk) {
+    entry.processed -= changed;
+    const after = await stat(src);
+    entry.mtimeMs = after.mtimeMs;
+    entry.size = after.size;
+  } else {
+    pendingCache.delete(dir);
+  }
+
+  return changed;
 }
