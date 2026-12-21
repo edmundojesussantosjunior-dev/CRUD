@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 19:40
+- **Atualizado em:** 2026-12-21 19:45
 - **Sessão:** S05
 - **Modo:** MULTIAGENTE
-- **Estado:** AGUARDANDO_USUÁRIO
+- **Estado:** CONCLUÍDO
 
 ## Objetivo
 
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S05: acompanhamento verificado (IMP-100)
+- **Etapa ou fase atual:** S05 fechada: acompanhamento com kanban entregue (IMP-100)
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-097 VERIFIED; typecheck 0, build 0, suíte 98/99 e o teste 30 corrigido em seguida; Codex sem achados em 2026-12-21; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-100 VERIFIED; suíte 113/113; Codex com 3 achados corrigidos; banco real intacto; commits 510ff39 e b22822e enviados.
 
 ## Próxima ação
 
-Nenhuma pendente nesta frente; próximas ideias: sobras da crítica (CPF a 375 px, toasts de 8 s, seleção em lote em Grupos) e F14 (busca na Auditoria).
+Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras da crítica (CPF a 375 px, toasts de 8 s, seleção em lote em Grupos) e F14 (busca na Auditoria).
 
 ## Em andamento (pode estar incompleto)
 
@@ -41,9 +41,8 @@ Nenhuma pendente nesta frente; próximas ideias: sobras da crítica (CPF a 375 p
 ## Não confiar sem checar
 
 - Teste 6b falhou 2 vezes em paralelo numa rodada e passou nas seguintes (6/6 em série, 113/113 na última); intermitente, causa não confirmada.
-- Sem commit: K0 do acompanhamento (PRODUCT.md, DESIGN.md, App.tsx, server/index.ts, teste 66, cinco arquivos novos de stub e lib/followupsApi.ts). Os stubs lançam \"não implementado\"; `initFollowups()` ainda não é chamado na subida, então o app real segue funcionando.
+- Ao subir o app real, a tabela Followups será criada no database.sqlite real (além das de Grupos e Pendências).
 - Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
-- Commit e push do fechamento da S03 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
 - IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
