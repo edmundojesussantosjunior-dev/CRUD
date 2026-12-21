@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 17:42
+- **Atualizado em:** 2026-12-21 18:10
 - **Sessão:** S04
 - **Modo:** MULTIAGENTE
 - **Estado:** VERIFICANDO
@@ -22,7 +22,7 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Próxima ação
 
-Pedir ao usuário o OK para commit e push dos arquivos de Grupos e Pendências (lista em \"Não confiar sem checar\"); depois, fechamento com revisão das skills e do checador.
+Pedir OK para commit e push das correções da crítica (Groups.tsx, Pending.tsx, pending.css, teste 64); depois, fechamento com revisão das skills, do checador e do aprendizado \"tarefas menores\".
 
 ## Em andamento (pode estar incompleto)
 
@@ -40,7 +40,7 @@ Pedir ao usuário o OK para commit e push dos arquivos de Grupos e Pendências (
 
 ## Não confiar sem checar
 
-- Sem commit: Grupos e Pendências (17 arquivos de código e testes, mais STATE, PLAN e Ledger). Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
+- Sem commit: correções da crítica (client/src/Groups.tsx, client/src/Pending.tsx, client/src/pending.css, tests/smoke/grupos-pendencias.spec.ts), mais STATE e PLAN. Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending serão criadas no database.sqlite real.
 - Commit e push do fechamento da S03 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.

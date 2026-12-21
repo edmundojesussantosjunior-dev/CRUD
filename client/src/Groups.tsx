@@ -58,6 +58,11 @@ function GroupForm({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (savingRef.current) return;
+    if (name.trim() === '') {
+      setNameError('Informe o nome do grupo.');
+      nameRef.current?.focus();
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     setNameError(null);
@@ -70,7 +75,16 @@ function GroupForm({
       await onSaved();
       pushToast('success', group ? 'Grupo atualizado.' : 'Grupo criado.');
     } catch (err) {
-      setNameError(errorMessage(err, 'Não foi possível salvar o grupo.'));
+      const message = errorMessage(err, 'Não foi possível salvar o grupo.');
+      if (
+        message === 'Já existe um grupo com esse nome.' ||
+        message.startsWith('O nome do grupo') ||
+        message === 'Informe o nome do grupo.'
+      ) {
+        setNameError(message);
+      } else {
+        pushToast('error', message);
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -401,6 +415,7 @@ function GroupView({
           {group.name}
         </h2>
         <p className="group-subnote">{peopleLabel(memberTotal)}</p>
+        {group.description ? <p className="audit-help">{group.description}</p> : null}
       </div>
 
       <div className="field">
@@ -818,7 +833,6 @@ export function Groups({ active, pushToast, onOpenPerson }: GroupsProps) {
                 id="groups-deleted"
                 title="Grupos excluídos"
                 count={deletedGroups.length}
-                defaultOpen
               >
                 <ul className="restore-list">
                   {deletedGroups.map((g) => (

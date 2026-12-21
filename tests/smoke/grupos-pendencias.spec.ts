@@ -146,6 +146,8 @@ test('64. pendências: telefone repetido, ignorar, desfazer, voltar a mostrar e 
   await pessoa(request, b, tel, `b${RUN}@x.com`);
   await abrir(page, 'Pendências');
   const painel = page.locator('#panel-pendencias');
+  // A tela abre no primeiro tipo com algo aberto; aqui há telefone repetido, mas escolhemos de propósito.
+  await botao(page, /^Telefone repetido \(\d+\)$/).click();
   await expect(botao(page, /^Telefone repetido \(\d+\)$/)).toHaveAttribute('aria-pressed', 'true');
   const acha = async (n: string) => {
     const linha = painel.locator('.pending-row', { hasText: n });

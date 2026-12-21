@@ -45,6 +45,7 @@ export function Pending(props: PendingProps) {
   const loadSeqRef = useRef(0);
   const savingRef = useRef(false);
   const focusNonceRef = useRef(0);
+  const firstKindRef = useRef(true);
 
   const loadAll = useCallback(async () => {
     const token = ++loadSeqRef.current;
@@ -61,6 +62,13 @@ export function Pending(props: PendingProps) {
       setPageSize(data.pageSize);
       setLoadError(null);
       if (data.page !== page) setPage(data.page);
+      if (firstKindRef.current) {
+        firstKindRef.current = false;
+        if ((nextSummary.find((c) => c.kind === kind)?.open ?? 0) === 0) {
+          const firstOpen = nextSummary.find((c) => c.open > 0);
+          if (firstOpen) setKind(firstOpen.kind);
+        }
+      }
     } catch (err) {
       if (loadSeqRef.current !== token) return;
       setLoadError(errorMessage(err, 'Não foi possível carregar as pendências.'));
@@ -126,6 +134,39 @@ export function Pending(props: PendingProps) {
         ),
       );
       requestFocus(index);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function toggleIgnoredMany(keys: PendingKey[], targetIgnored: boolean) {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await setPendingIgnored(keys, targetIgnored);
+      await loadAllRef.current();
+      titleRef.current?.focus();
+      const n = keys.length;
+      pushToast(
+        'success',
+        targetIgnored
+          ? (n === 1 ? '1 pendência ignorada.' : `${n} pendências ignoradas.`)
+          : (n === 1 ? '1 pendência voltou para a lista.' : `${n} pendências voltaram para a lista.`),
+        { label: 'Desfazer', onClick: () => void toggleIgnoredMany(keys, !targetIgnored) },
+      );
+    } catch (err) {
+      titleRef.current?.focus();
+      pushToast(
+        'error',
+        errorMessage(
+          err,
+          targetIgnored
+            ? 'Não foi possível ignorar as pendências.'
+            : 'Não foi possível voltar a mostrar as pendências.',
+        ),
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -210,6 +251,22 @@ export function Pending(props: PendingProps) {
 
       {loadError ? <InlineReadError message={loadError} onRetry={() => void loadAllRef.current()} /> : null}
 
+      {!ignored && items.length > 0 ? (
+        <button
+          type="button"
+          className="btn btn--secondary btn--small"
+          disabled={saving}
+          onClick={() =>
+            void toggleIgnoredMany(
+              items.map((item) => ({ kind: item.kind, personId: item.personId, fingerprint: item.fingerprint })),
+              true,
+            )
+          }
+        >
+          Ignorar as {items.length} desta página
+        </button>
+      ) : null}
+
       <ul className="restore-list" ref={listRef} aria-busy={loading}>
         {items.map((item, index) => (
           <li key={`${item.kind}-${item.personId}-${item.fingerprint}`} className="restore-row pending-row">
@@ -244,6 +301,10 @@ export function Pending(props: PendingProps) {
           </li>
         ))}
       </ul>
+
+      {loading && items.length === 0 ? (
+        <p className="empty-note">Carregando pendências…</p>
+      ) : null}
 
       {!loading && !loadError && items.length === 0 ? (
         <p className="empty-note">
