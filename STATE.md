@@ -1,10 +1,8 @@
 # STATE — onde o projeto está agora
-
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-
-- **Atualizado em:** 2026-12-21 19:45
+- **Atualizado em:** 2026-12-21 19:53
 - **Sessão:** S05
 - **Modo:** MULTIAGENTE
 - **Estado:** CONCLUÍDO
@@ -19,13 +17,9 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-100 VERIFIED; suíte 113/113; Codex com 3 achados corrigidos; banco real intacto; commits 510ff39 e b22822e enviados.
-
 ## Próxima ação
-
 Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras da crítica (CPF a 375 px, toasts de 8 s, seleção em lote em Grupos) e F14 (busca na Auditoria).
-
 ## Em andamento (pode estar incompleto)
-
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
 |---|---|---|---|---|
 
@@ -37,7 +31,6 @@ Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras
 
 - claude-omni por `-p`: os modelos escolhidos pelo OmniRoute tratam as saídas das ferramentas como vazias; não confiar no relatório dele (Diário de 2026-12-21).
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
-
 ## Não confiar sem checar
 
 - Teste 6b falhou 2 vezes em paralelo numa rodada e passou nas seguintes (6/6 em série, 113/113 na última); intermitente, causa não confirmada.
