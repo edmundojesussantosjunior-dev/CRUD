@@ -2,16 +2,16 @@
 
 ## Resumo (reescrito a cada checkpoint)
 
-- **Atualizado em:** 2026-12-19 15:50
+- **Atualizado em:** 2026-12-21 10:40
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-084
+- **Próximo ID de finding livre:** IMP-086
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
+| VERIFIED | IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
 | DEFERRED | IMP-002, IMP-017 |
 | REJECTED | IMP-051, IMP-044, IMP-001 |
 
@@ -751,7 +751,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01, S02
+- **Sessões que trabalharam nesta execução:** S01, S02, S03
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -770,6 +770,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S02 | `freebuff` (interativo) | DeepSeek | sim, uma tarefa por vez | completo em 4 min 12 s; gasta horas do saldo do usuário: parado até o OK |
 | S02 | `kilo run` | automático, gratuito | sim | completo em 4 min 50 s, usado só no teste comparativo |
 | S02 | `opencode run` e `claude-omni -p` (nova rodada, noite) | os mesmos das linhas acima | sim | opencode: 7 min 39 s, com 1 defeito corrigido; claude-omni: 18 min sem entregar |
+| S03 | codex exec, só leitura | verificado em 2026-12-21 10:40: revisão do IMP-085, 4 achados | - | - |
 
 ### Atribuições
 
@@ -1673,3 +1674,32 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-19 21:04 | IN_PROGRESS → REVIEW_PENDING | coordenadora (S02) | N3 (Qoder, 50 s) integrada sem mudança; typecheck 0, build 0, teste 42 passa; telas conferidas em 1440 e 390; REV-N3 e suíte completa em andamento |
 | 2026-12-19 21:05 | REVIEW_PENDING (sem mudança) | coordenadora (S02) | REV-N3 (Codex): 1 achado, descartado. Manter o total anterior até a resposta chegar é o contrato (número e palavra mudam juntos); limpar a cada tecla faria a linha piscar. Ajuste do IMP-082: sem defeito. Falta a suíte completa |
 | 2026-12-19 21:09 | REVIEW_PENDING → VERIFIED | coordenadora (S02) | suíte completa 83/83, typecheck 0, build 0, banco real intacto; revisado pelo Codex |
+
+#### IMP-084 - Linha de vínculo desalinhada
+
+- **Status:** VERIFIED
+- **Executor:** coordenadora (sessão S03)
+- **Priority:** LOW
+- **Local:** client/src/styles.css (`.link-row`)
+- **Autor:** usuário (S03)
+- **Problema:** nome e frase do Tipo recuados em relação aos rótulos; coluna Tipo cortava "Cônjuge/companheiro(a)".
+- **Critérios de aceitação:** textos alinhados com os rótulos e tipo inteiro visível.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 10:40 | → VERIFIED | coordenadora (S03) | conferido na tela em 1172 px; suíte 87/87; sem revisão independente (só CSS) |
+
+#### IMP-085 - Descer na estação: transição entre a tabela e a ficha
+
+- **Status:** VERIFIED
+- **Executor:** coordenadora (sessão S03)
+- **Priority:** MEDIUM
+- **Local:** client/src/App.tsx, client/src/styles.css, tests/smoke/adversarial.spec.ts
+- **Autor:** usuário (S03), escolha no overdrive do Impeccable
+- **Problema:** abrir e fechar a ficha trocava a tela sem continuidade, e a rolagem da lista não era guardada.
+- **Critérios de aceitação:** nó e nome viajam na ida e na volta; volta à mesma linha, rolagem e foco; funciona sem suporte e com movimento reduzido.
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 10:40 | → REVIEW_PENDING | coordenadora (S03) | testes 43 (três modos); quadros conferidos em 1440 e 390 |
+| 2026-12-21 10:40 | REVIEW_PENDING → VERIFIED | coordenadora (S03) | Codex: 4 achados; corrigidos lista lenta, abertura atrasada (defeito antigo) e rolagem na outra aba (teste 44); descartados "ficha inacessível" (ela espera em Pessoas) e "número obsoleto" (o número muda para o da posição nova). Correções pós-revisão conferidas só pela coordenadora. Suíte 87/87, em quatro partes com bancos separados; typecheck 0, build 0, banco real intacto. Teste 12: medição corrigida (dois elementos lidos em momentos diferentes) |

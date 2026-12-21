@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   AttachmentItem,
   AuditLog,
@@ -1213,9 +1214,11 @@ interface PersonFormProps {
   onSaved: (mode: 'create' | 'edit') => void;
   isPendingImport?: boolean;
   mergePreset?: PendingImportDuplicate | null;
+  /** Número do nó na lista; vazio quando a pessoa não veio de uma linha visível. */
+  station?: string;
 }
 
-function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = false, mergePreset = null }: PersonFormProps) {
+function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = false, mergePreset = null, station = '' }: PersonFormProps) {
   const isEdit = initial != null;
   const draftKey = draftKeyFor(initial);
   const [restoredDraft] = useState<FormDraft | null>(() => loadFormDraft(draftKey));
@@ -1969,7 +1972,9 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
       }}
     >
       <div className="form-title-row">
+        {station ? <span className="station-node form-station" aria-hidden="true">{station}</span> : null}
         <h2>{isEdit ? 'Editar pessoa' : 'Nova pessoa'}</h2>
+        {initial ? <p className="form-person-name">{initial.name}</p> : null}
       </div>
       <p className="form-required-legend">* obrigatórios</p>
 
@@ -4303,7 +4308,31 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
 type TabId = 'pessoas' | 'auditoria';
 type FormSession =
   | { kind: 'new' }
-  | { kind: 'edit'; person: PersonDetail; mergePreset?: PendingImportDuplicate | null };
+  | { kind: 'edit'; person: PersonDetail; mergePreset?: PendingImportDuplicate | null; station?: string };
+
+/* Troca de tela com o nó e o nome viajando entre a linha e a ficha (View Transitions).
+   Sem suporte ou com movimento reduzido, `update` roda direto e a tela só troca.
+   Resolve quando a tela nova já está montada, sem esperar a animação. */
+async function morphView(update: () => void | Promise<void>, onFinished?: () => void): Promise<void> {
+  if (
+    typeof document.startViewTransition !== 'function' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    await update();
+    onFinished?.();
+    return;
+  }
+  const transition = document.startViewTransition(update);
+  /* Animação pulada (aba oculta, outra troca em seguida) não é erro: a tela já mudou. */
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {}).finally(() => onFinished?.());
+  await transition.updateCallbackDone;
+}
+
+function markRowForMorph(row: HTMLElement | null, on: boolean): void {
+  row?.querySelector<HTMLElement>('.station-node')?.style.setProperty('view-transition-name', on ? 'person-station' : 'none');
+  row?.querySelector<HTMLElement>('.person-name')?.style.setProperty('view-transition-name', on ? 'person-name' : 'none');
+}
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('pessoas');
@@ -4372,6 +4401,47 @@ export default function App() {
   const newPersonBtnRef = useRef<HTMLButtonElement | null>(null);
   const editBtnRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const formLauncherRef = useRef<{ kind: 'new' } | { kind: 'edit'; id: number } | null>(null);
+
+  const listScrollRef = useRef(0);
+  const listRequestRef = useRef<Promise<void>>(Promise.resolve());
+  /* Só a abertura mais recente vale: resposta atrasada não troca a ficha já aberta. */
+  const openSeqRef = useRef(0);
+  const peoplePanelRef = useRef<HTMLElement | null>(null);
+
+  /* Volta da ficha para a linha de onde ela saiu: mesma rolagem, foco no Editar. */
+  const returnToRow = (id: number, update: () => void) => {
+    let row: HTMLElement | null = null;
+    const seq = openSeqRef.current;
+    const waitForRow = async (ms: number) => {
+      const deadline = performance.now() + ms;
+      while (!editBtnRefs.current.has(id) && performance.now() < deadline) {
+        await new Promise((r) => window.setTimeout(r, 10));
+      }
+    };
+    const land = () => {
+      const button = editBtnRefs.current.get(id);
+      if (!button || peoplePanelRef.current?.hidden) return;
+      window.scrollTo(0, listScrollRef.current);
+      button.focus();
+      row = button.closest('tr');
+    };
+    void morphView(async () => {
+      flushSync(update);
+      /* Depois de salvar a lista recarrega; espera curta, primeiro a lista e
+         depois a linha: antes da resposta, a linha antiga ainda pode estar na tela. */
+      const started = performance.now();
+      await Promise.race([listRequestRef.current, new Promise((r) => window.setTimeout(r, 300))]);
+      await waitForRow(300 - (performance.now() - started));
+      land();
+      markRowForMorph(row, true);
+    }, () => markRowForMorph(row, false)).then(async () => {
+      if (row) return;
+      /* Lista lenta: a tela já trocou; pousa quando ela chegar, se ninguém mexeu no foco. */
+      await listRequestRef.current;
+      await waitForRow(300);
+      if (openSeqRef.current === seq && document.activeElement === document.body) land();
+    });
+  };
 
   const restoreFormLauncherFocus = () => {
     const launcher = formLauncherRef.current;
@@ -4491,7 +4561,7 @@ export default function App() {
     const seq = ++loadSeq.current;
     setListLoading(true);
     setListError(null);
-    listPersons(search, page)
+    listRequestRef.current = listPersons(search, page)
       .then((data) => {
         if (loadSeq.current !== seq) return;
         setItems(data.items);
@@ -4526,19 +4596,35 @@ export default function App() {
 
   const openEdit = async (item: Pick<PersonListItem, 'id'>) => {
     /* IMP-023(4): "Abrindo…" só neste botão; os demais seguem operáveis. */
+    const seq = ++openSeqRef.current;
     setOpeningEditId(item.id);
     setEditError(null);
     setEditErrorItem(null);
     try {
       const detail = await getPerson(item.id);
+      if (openSeqRef.current !== seq) return;
       formLauncherRef.current = { kind: 'edit', id: item.id };
-      setFormSession({ kind: 'edit', person: detail });
+      const row = editBtnRefs.current.get(item.id)?.closest('tr') ?? null;
+      const station = row?.querySelector('.station-node')?.textContent?.trim() ?? '';
+      /* Se a pessoa trocou de aba, a ficha espera em Pessoas sem rolar a outra tela. */
+      if (peoplePanelRef.current?.hidden) {
+        listScrollRef.current = 0;
+        setFormSession({ kind: 'edit', person: detail, station });
+        return;
+      }
+      listScrollRef.current = window.scrollY;
+      markRowForMorph(row, true);
+      await morphView(() => {
+        flushSync(() => setFormSession({ kind: 'edit', person: detail, station }));
+        window.scrollTo(0, 0);
+      });
     } catch (err) {
+      if (openSeqRef.current !== seq) return;
       /* Abrir edição é leitura: inline na lista, com retry (IMP-011/F8). */
       setEditError(errorMessage(err, 'Não foi possível abrir a pessoa para edição.'));
       setEditErrorItem(item);
     } finally {
-      setOpeningEditId(null);
+      if (openSeqRef.current === seq) setOpeningEditId(null);
     }
   };
 
@@ -4555,6 +4641,15 @@ export default function App() {
   };
 
   const handleFormSaved = (mode: 'create' | 'edit') => {
+    const launcher = formLauncherRef.current;
+    if (launcher?.kind === 'edit' && !returnToConferenceRef.current) {
+      void loadPending();
+      returnToRow(launcher.id, () => {
+        setFormSession(null);
+        setReloadKey((k) => k + 1);
+      });
+      return;
+    }
     setFormSession(null);
     if (mode === 'create') {
       setSearch('');
@@ -4671,6 +4766,7 @@ export default function App() {
         <section
           role="tabpanel"
           id="panel-pessoas"
+          ref={peoplePanelRef}
           aria-labelledby="tab-pessoas"
           hidden={tab !== 'pessoas'}
         >
@@ -4699,7 +4795,13 @@ export default function App() {
               isPendingImport={formSession.kind === 'edit' && pendingImport.some((p) => p.id === formSession.person.id)}
               mergePreset={formSession.kind === 'edit' ? formSession.mergePreset ?? null : null}
               pushToast={pushToast}
+              station={formSession.kind === 'edit' ? formSession.station : ''}
               onCancel={() => {
+                const launcher = formLauncherRef.current;
+                if (launcher?.kind === 'edit' && !returnToConferenceRef.current) {
+                  returnToRow(launcher.id, () => setFormSession(null));
+                  return;
+                }
                 setFormSession(null);
                 if (returnToConferenceRef.current) {
                   returnToConferenceRef.current = false;
@@ -4727,6 +4829,8 @@ export default function App() {
                   className="btn btn--primary"
                   ref={newPersonBtnRef}
                   onClick={() => {
+                    openSeqRef.current += 1;
+                    setOpeningEditId(null);
                     formLauncherRef.current = { kind: 'new' };
                     setFormSession({ kind: 'new' });
                   }}
@@ -4851,7 +4955,7 @@ export default function App() {
                               Estação {String((page - 1) * pageSize + index + 1).padStart(2, '0')}
                             </span>
                           </td>
-                          <td data-label="Nome">{item.name}</td>
+                          <td data-label="Nome"><span className="person-name">{item.name}</span></td>
                           <td data-label="CPF">{formatCpf(item.cpf)}</td>
                           <td data-label="Nascimento">{formatDateLocal(item.birthDate)}</td>
                           <td data-label="Idade">{isBirthDateValid(item.birthDate) ? formatAge(calculateAge(item.birthDate)) : '—'}</td>

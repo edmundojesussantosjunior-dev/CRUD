@@ -380,6 +380,14 @@ input:disabled, select:disabled, textarea:disabled {
 /* Accordions e formulário */
 .person-form { display: flex; flex-direction: column; gap: 12px; }
 .form-title-row h2 { margin: 0 0 4px; font-size: 19px; }
+/* Ficha aberta: a estação e o nome da linha seguem no topo (destino da transição). */
+.form-title-row:has(.form-person-name) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.form-title-row:has(.form-person-name) h2 { grid-column: 2; margin: 0; }
+.form-title-row:not(:has(.form-station)) h2,
+.form-title-row:not(:has(.form-station)) .form-person-name { grid-column: 1 / -1; }
+.form-station { grid-row: 1 / span 2; width: 44px; height: 44px; font-size: 15px; view-transition-name: person-station; }
+.form-person-name { grid-column: 2; justify-self: start; margin: 0; font-size: 16px; overflow-wrap: anywhere; view-transition-name: person-name; }
+.person-name { display: inline-block; max-width: 100%; }
 
 .accordion {
   background: var(--surface);
@@ -504,12 +512,15 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 }
 /* IMP-040: linha de vínculo reaproveita .contact-row; só remapa as áreas. */
 .contact-row.link-row {
-  grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr) auto;
   grid-template-areas: "pessoa tipo obs acoes";
 }
 .contact-row.link-row > .link-field--pessoa { grid-area: pessoa; }
 .contact-row.link-row > .link-field--tipo { grid-area: tipo; }
 .contact-row.link-row > .link-field--obs { grid-area: obs; }
+/* Texto lido alinha com o rótulo (sem recuo) na linha de vínculo. */
+.contact-row.link-row .field__read-only { padding-inline-start: 0; }
+.contact-row.link-row .link-field--pessoa .btn { align-self: flex-start; }
 .link-picker-results { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .link-picker-results .btn { text-align: left; }
 .merge .row-actions { margin-top: 10px; }
@@ -859,6 +870,17 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 @media (prefers-reduced-motion: no-preference) {
   .tab, .btn, .accordion__trigger { transition: background-color 120ms ease; }
 }
+
+/* Descer na estação: só o nó e o nome viajam; o resto da folha troca por baixo. */
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+/* A folha nova surge por cima da antiga, que fica opaca: a faixa do topo não pisca. */
+::view-transition-old(root) { animation: none; }
+/* Animação própria: a padrão do navegador soma as cores das duas telas e clareia tudo. */
+::view-transition-new(root) { animation: sheet-in 160ms ease-out both; }
+@keyframes sheet-in { from { opacity: 0; } }
+::view-transition-group(person-station),
+::view-transition-group(person-name) { z-index: 1; }
 
 /* IMP-041b: importação + conferência (só tokens existentes) */
 .import-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; }

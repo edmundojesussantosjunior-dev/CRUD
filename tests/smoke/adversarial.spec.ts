@@ -1099,11 +1099,9 @@ test('12. erro em contato/endereco nao desloca campo (sem layout shift)', async 
   // campos" pode empurrar o formulário inteiro p/ baixo (esperado), mas o campo não
   // pode subir DENTRO da sua linha — esse é o defeito relatado (IMP-035).
   const relTop = async (loc: ReturnType<typeof contactRow>, anchor: ReturnType<typeof contactRow>) => {
-    const [field, box] = await Promise.all([
-      loc.evaluate((el) => el.getBoundingClientRect().top),
-      anchor.evaluate((el) => el.getBoundingClientRect().top),
-    ]);
-    return field - box;
+    // Mesmo instante para os dois: a tela pode rolar entre duas medições separadas.
+    const row = await anchor.elementHandle();
+    return loc.evaluate((el, r) => el.getBoundingClientRect().top - r!.getBoundingClientRect().top, row);
   };
   await openNewPerson(page);
 
@@ -3124,5 +3122,109 @@ test('42. lista: total de pessoas visível, anunciado e coerente com a busca', a
   await searchInput(page).fill('zzzz ninguem');
   await expect(page.getByText(/Nenhuma pessoa encontrada/)).toBeVisible();
   await expect(count).toHaveText('');
+  await expectClean(w);
+});
+
+for (const modo of ['animado', 'movimento reduzido', 'sem suporte'] as const) {
+  test(`43. ficha: abre da linha e volta à mesma linha (${modo})`, async ({ page, request }) => {
+    const w = watch(page);
+    const tag = uName(`Estacao ${modo}`);
+    for (let i = 0; i < 9; i += 1) await seedPerson(request, `${tag} ${String.fromCharCode(65 + i)}`, nextCpfDigits(), [cellPayload], [addrPayload('4301')]);
+    await page.emulateMedia({ reducedMotion: modo === 'movimento reduzido' ? 'reduce' : 'no-preference' });
+    await page.addInitScript((semSuporte) => {
+      const alvo = window as unknown as { morphs: string[][] };
+      alvo.morphs = [];
+      if (semSuporte) { Object.defineProperty(Document.prototype, 'startViewTransition', { value: undefined }); return; }
+      const nativo = Document.prototype.startViewTransition;
+      Document.prototype.startViewTransition = function (cb) {
+        const t = nativo.call(this, cb);
+        void t.ready.then(() => alvo.morphs.push(
+          document.getAnimations()
+            .map((a) => (a.effect as KeyframeEffect).pseudoElement ?? '')
+            .filter((p) => p.startsWith('::view-transition-group(person-')).sort(),
+        ), () => alvo.morphs.push(['pulada']));
+        return t;
+      };
+    }, modo === 'sem suporte');
+    await page.setViewportSize({ width: 1000, height: 500 });
+    await page.goto('/');
+    await searchInput(page).fill(tag.toLowerCase());
+    await expect(page.locator('.people-table tbody tr')).toHaveCount(9);
+    const nome = `${tag} H`;
+    const editar = rowByName(page, nome).getByRole('button', { name: 'Editar', exact: true });
+    await editar.scrollIntoViewIfNeeded();
+    const antes = await page.evaluate(() => window.scrollY);
+    expect(antes).toBeGreaterThan(0);
+
+    await editar.click();
+    await expect(page.locator('.form-station')).toHaveText('08');
+    await expect(page.locator('.form-person-name')).toHaveText(nome);
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(editar).toBeFocused();
+    await expect(editar).toBeInViewport();
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - antes)).toBeLessThanOrEqual(2);
+
+    // Salvar recarrega a lista: a volta ainda acha a linha.
+    await page.waitForTimeout(400);
+    await editar.click();
+    await expect(nomeInput(page)).toHaveValue(nome);
+    await saveButton(page).click();
+    await expect(editar).toBeFocused();
+    await expect(editar).toBeInViewport();
+    await page.waitForTimeout(400);
+    const pares = ['::view-transition-group(person-name)', '::view-transition-group(person-station)'];
+    expect(await page.evaluate(() => (window as unknown as { morphs: string[][] }).morphs))
+      .toEqual(modo === 'animado' ? [pares, pares, pares, pares] : []);
+    await expectClean(w);
+  });
+}
+
+test('44. ficha: lista lenta após salvar devolve o foco; abertura atrasada não troca a ficha; outra aba não rola', async ({ page, request }) => {
+  const w = watch(page);
+  const tag = uName('Corrida');
+  for (const l of ['A', 'B']) await seedPerson(request, `${tag} ${l}`, nextCpfDigits(), [cellPayload], [addrPayload('4401')]);
+  await page.setViewportSize({ width: 1000, height: 400 });
+  await page.goto('/');
+  await searchInput(page).fill(tag.toLowerCase());
+  await expect(page.locator('.people-table tbody tr')).toHaveCount(2);
+  const editar = (l: string) => rowByName(page, `${tag} ${l}`).getByRole('button', { name: 'Editar', exact: true });
+
+  await editar('B').click();
+  await expect(nomeInput(page)).toHaveValue(`${tag} B`);
+  await page.route(/\/api\/persons\?/, async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue(); });
+  await saveButton(page).click();
+  await expect(editar('B')).toBeFocused();
+  await expect(editar('B')).toBeInViewport();
+  await page.unroute(/\/api\/persons\?/);
+
+  // A demora mais que B: quem vale é o último clique.
+  let primeira = true;
+  await page.route(/\/api\/persons\/\d+$/, async (route) => {
+    const atrasa = primeira; primeira = false;
+    if (atrasa) await new Promise((r) => setTimeout(r, 1000));
+    await route.continue();
+  });
+  await editar('A').click();
+  await editar('B').click();
+  await expect(nomeInput(page)).toHaveValue(`${tag} B`);
+  await page.waitForTimeout(1300);
+  await expect(nomeInput(page)).toHaveValue(`${tag} B`);
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(editar('B')).toBeFocused();
+
+  // Trocar de aba durante a abertura: a Auditoria não rola e a ficha espera em Pessoas.
+  primeira = true;
+  await page.waitForTimeout(400);
+  const resposta = page.waitForResponse((r) => /\/api\/persons\/\d+$/.test(r.url()));
+  await editar('A').click();
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await page.evaluate(() => window.scrollTo(0, 120));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(0);
+  await resposta;
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  await page.getByRole('tab', { name: 'Pessoas' }).click();
+  await expect(nomeInput(page)).toHaveValue(`${tag} A`);
   await expectClean(w);
 });

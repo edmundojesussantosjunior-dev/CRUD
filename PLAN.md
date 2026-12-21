@@ -227,3 +227,12 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **2026-12-19 22:02 — S02 (commit):** o usuário autorizou commit e push de IMP-078 a 083. Conferir com `git log`.
 - **2026-12-19 23:32 — S02 (fechamento):** IMP-056 a 083 no GitHub (`6935156`); suíte completa 83 de 83. Aprendizados levados ao kit: cópia isolada, teste de aceitação não mostrado ao executor, sinal de vida e troca de executor, custo e permissões, confirmar o achado do revisor antes de corrigir, testar resposta rápida e lenta, dados de teste sem repetição. Para a próxima: achados restantes da crítica 2, F14 e freebuff com o usuário.
 - **2026-12-19 23:46 — S02 (commit do fechamento):** o usuário autorizou commit e push dos registros e do kit atualizado. Conferir com `git log`.
+- **2026-12-21 10:40 — S03 (vínculo e overdrive):** IMP-084 (alinhamento da linha de vínculo) e IMP-085 (transição "descer na estação", direção escolhida pelo usuário) VERIFIED; testes 43 e 44; suíte 87 de 87; Codex com 4 achados, 3 tratados. Teste 12 deixou de oscilar por erro de medição. Sem commit. Próximo: OK do commit.
+
+### S03 — 2026-12-21 10:40
+
+- **Feito:** IMP-084 e IMP-085.
+- **Verificado:** suíte 87 de 87, typecheck 0, build 0, telas em 1440 e 390.
+- **Decidido:** o usuário escolheu a direção "Descer na estação".
+- **Ficou para a próxima:** OK do commit; achados restantes da crítica 2.
+- **Commit (2026-12-21 15:32):** o usuário autorizou commit e push de IMP-084 e IMP-085. Conferir com `git log`.

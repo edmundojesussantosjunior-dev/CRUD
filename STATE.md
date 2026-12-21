@@ -4,10 +4,10 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-19 23:46
-- **Sessão:** S02
+- **Atualizado em:** 2026-12-21 15:32
+- **Sessão:** S03
 - **Modo:** MULTIAGENTE
-- **Estado:** PAUSADO
+- **Estado:** AGUARDANDO_USUÁRIO
 
 ## Objetivo
 
@@ -15,10 +15,10 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S02 fechada: ondas do front, importação e seis achados da crítica 2 concluídos (26/40 na última nota, antes das correções)
+- **Etapa ou fase atual:** S03: alinhamento do vínculo e transição entre a tabela e a ficha concluídos
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-066 a 083 VERIFIED; typecheck 0, build 0 e suíte completa 83 passed em 2026-12-19; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-084 e 085 VERIFIED; typecheck 0, build 0 e suíte completa 87 passed em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
@@ -38,11 +38,11 @@ Separar por impacto os achados restantes de `.impeccable/critique/2026-12-19T23-
 ## Bloqueios e riscos ativos
 
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
-- Teste 12 da suíte oscilou uma vez em 2026-12-18 e passou 3 de 3 na repetição.
 
 ## Não confiar sem checar
 
-- Commit e push do fechamento da S02 autorizados em 2026-12-19: conferir com `git status` e `git log origin/master`.
+- Commit e push de IMP-084 e 085 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
+- IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
 - Importações gravadas antes do IMP-072 continuam com a hora em UTC (3 horas adiantada); não foram convertidas.
 - IMP-065: a correção posterior à revisão do Codex (fila e CPF vazio) foi conferida só pela coordenadora, em teste fora da suíte.
 - IMP-061: a correção do foco, posterior à revisão, foi conferida só pela coordenadora (teste 23 e suíte 65 passed).
@@ -53,6 +53,6 @@ Separar por impacto os achados restantes de `.impeccable/critique/2026-12-19T23-
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…083
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…085
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte
