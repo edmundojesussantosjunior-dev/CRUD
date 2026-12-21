@@ -143,7 +143,64 @@ function quoteField(f: string, delim: string): string {
 }
 
 function detectDelim(headerLine: string): string {
-  return headerLine.includes(';') ? ';' : ',';
+  let semi = 0;
+  let comma = 0;
+  let quoted = false;
+  for (let i = 0; i < headerLine.length; i++) {
+    const c = headerLine[i];
+    if (quoted) {
+      if (c === '"') {
+        if (headerLine[i + 1] === '"') {
+          i++;
+        } else {
+          quoted = false;
+        }
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ';') {
+      semi++;
+    } else if (c === ',') {
+      comma++;
+    }
+  }
+  return semi > comma ? ';' : ',';
+}
+
+// Lê o valor da coluna `isimported` do registro que começa na linha física
+// `lineNumber` de pessoas.csv (mesmo tratamento de BOM, aspas e separador).
+// Devolve null para a linha 1 (cabeçalho), linha em branco e linha inexistente.
+export async function lineState(
+  dir: string,
+  lineNumber: number,
+): Promise<0 | 1 | 2 | null> {
+  const file = join(dir, 'pessoas.csv');
+  if (!existsSync(file)) return null;
+  const stream = createReadStream(file, { encoding: 'utf8' });
+  const rl = createInterface({ input: stream, crlfDelay: Infinity });
+  let header: string[] | null = null;
+  try {
+    for await (const { raw, lineNumber: n, delim } of readCsvRecords(rl)) {
+      if (n === 1) {
+        header = splitCsvLine(raw, delim).map((h) => h.trim().toLowerCase());
+        if (lineNumber === 1) return null;
+        continue;
+      }
+      if (n > lineNumber) break;
+      if (n < lineNumber) continue;
+      if (raw.trim() === '') return null;
+      const idx = header ? header.indexOf('isimported') : -1;
+      const v = idx >= 0 ? (splitCsvLine(raw, delim)[idx] ?? '').trim() : '';
+      if (v === '1') return 1;
+      if (v === '2') return 2;
+      return 0;
+    }
+    return null;
+  } finally {
+    rl.close();
+    stream.destroy();
+    if (!stream.closed) await once(stream, 'close');
+  }
 }
 
 // Lê só o cabeçalho do CSV, com as mesmas regras de scanCsv (BOM, delimitador, aspas, trim, minúsculas).

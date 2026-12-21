@@ -55,7 +55,8 @@ import { initPending } from "./pending-db.js";
 import { initFollowups, moveFollowupsToPerson } from "./followups-db.js";
 import { registerFollowupRoutes } from "./followups-routes.js";
 import { registerPendingRoutes } from "./pending-routes.js";
-import { listOrphans, nextPending, markImported, reopenSkipped, readCsvHeader } from "./import-stream.js";
+import { listOrphans, nextPending, markImported, reopenSkipped, readCsvHeader, lineState } from "./import-stream.js";
+import { normalizeCsvEncoding, CsvEncodingError } from "./csv-encoding.js";
 
 const app = express();
 /* MT-05: 4mb p/ upload de anexo em base64 (teto de 2 MiB binário) e p/ os
@@ -1676,6 +1677,7 @@ app.put("/api/import/sessions/:id/files/:kind", (req, res) => {
         responded = true;
         void (async () => {
           try {
+            await normalizeCsvEncoding(partPath);
             const header = await readCsvHeader(partPath);
             const missing = IMPORT_REQUIRED_COLUMNS[kind as (typeof IMPORT_KINDS)[number]].filter((c) => !header.includes(c));
             if (missing.length > 0) {
@@ -1689,9 +1691,11 @@ app.put("/api/import/sessions/:id/files/:kind", (req, res) => {
             }
             await fs.promises.rename(partPath, finalPath);
             if (!res.writableEnded && !res.destroyed) res.status(204).end();
-          } catch {
+          } catch (err) {
             await fs.promises.rm(partPath, { force: true }).catch(() => {});
-            if (!res.writableEnded && !res.destroyed) sendError(res, new HttpError(500, "Não foi possível gravar o arquivo."));
+            if (!res.writableEnded && !res.destroyed) {
+              sendError(res, err instanceof CsvEncodingError ? new HttpError(400, err.message) : new HttpError(500, "Não foi possível gravar o arquivo."));
+            }
           }
         })();
       });
@@ -1743,6 +1747,8 @@ app.post("/api/import/sessions/:id/confirm", (req, res) => {
       const dir = importSessionDir(req.params.id);
       const lineNumber = parseLineNumber(req.body?.lineNumber);
       const canonical = parsePersonPayload(req.body?.person);
+      // Linha já importada, pulada ou inexistente: recusa antes de gravar (evita importar duas vezes).
+      if ((await lineState(dir, lineNumber)) !== 0) throw new HttpError(409, "Este registro já foi importado ou pulado.");
       const operationId = randomUUID();
       const createdAt = nowLocalTimestamp();
       const personId = withTransaction(() => {
@@ -1756,7 +1762,21 @@ app.post("/api/import/sessions/:id/confirm", (req, res) => {
         for (const a of canonical.addresses) insertAddress(id, a, operationId, createdAt);
         return id;
       });
-      await markImported(dir, lineNumber, 1);
+      try {
+        await markImported(dir, lineNumber, 1);
+      } catch {
+        // O arquivo não aceitou a marca (bloqueado, disco): desfaz a gravação para a linha não ficar presa
+        // como pendente com o CPF já cadastrado. A operação é nova, então apagar por OperationId é exato.
+        withTransaction(() => {
+          // Só os filhos que esta operação criou (pela própria auditoria), nunca outros da mesma pessoa.
+          for (const table of ["Contacts", "Addresses"] as const) {
+            db.prepare(`DELETE FROM ${table} WHERE PersonId = ? AND Id IN (SELECT RecordId FROM AuditLogs WHERE OperationId = ? AND TableName = ?)`).run(personId, operationId, table);
+          }
+          db.prepare(`DELETE FROM AuditLogs WHERE OperationId = ?`).run(operationId);
+          db.prepare(`DELETE FROM Persons WHERE Id = ?`).run(personId);
+        });
+        throw new HttpError(500, "Não foi possível marcar o registro no arquivo; nada foi gravado. Feche o arquivo se estiver aberto e tente de novo.");
+      }
       res.status(201).json({ personId });
     } catch (err) {
       sendError(res, err);

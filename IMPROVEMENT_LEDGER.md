@@ -5,15 +5,14 @@
 - **Atualizado em:** 2026-12-21 16:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-102
+- **Próximo ID de finding livre:** IMP-103
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-101, IMP-100, IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
-| DEFERRED | IMP-002, IMP-017 |
-| REJECTED | IMP-051, IMP-044, IMP-001 |
+| VERIFIED | IMP-102, IMP-101, IMP-100, IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
+| REJECTED | IMP-002, IMP-017, IMP-051, IMP-044, IMP-001 |
 
 | Execução | Estado | Início | Fim |
 |---|---|---|---|
@@ -95,7 +94,7 @@ Regras de delegação desta run: microtarefas de cenário único, teto de ~15 mi
 
 #### IMP-002 - Toast de informação também fecha em ~5s
 
-- **Status:** DEFERRED
+- **Status:** REJECTED
 - **Priority:** LOW
 - **Local:** `client/src/App.tsx:979` (`kind === 'success' || kind === 'info'` → timeout 5000 ms)
 - **Impacto:** baixo e ambíguo — PRODUCT.md só disciplina sucesso (~5s) e erro/aviso (manual); em nenhum fluxo atual da v1 um toast `info` é emitido.
@@ -103,6 +102,7 @@ Regras de delegação desta run: microtarefas de cenário único, teto de ~15 mi
 - **Historico:**
   - 2026-12-14 16:55:55 - IDENTIFIED (revisor, Entrega 1) -> DEFERRED (coordenadora, triagem): premissa adotada registrada como emenda de interpretação do CP-09 — `info` comporta-se como sucesso (auto-fecho ~5s) enquanto não houver fluxo `info` na v1; reabrir se um fluxo `info` real for criado. Motivo do adiamento: nenhum comportamento especificado é violado.
 | 2026-12-18 18:07 | DEFERRED (sem mudança) | coordenadora (S01) | revisto a pedido do usuário: nenhum comportamento atual falha; IMP-002 sem toast info emitido em nenhum fluxo. Recomendação: manter adiado (ou REJECTED se o usuário preferir) |
+| 2026-12-21 20:25 | DEFERRED → REJECTED | coordenadora (S06) | revisto na S06: o PRODUCT.md atual fixa sucesso e informação em ~5 s, e o único aviso de informação (rascunho restaurado) segue isso; nada a corrigir |
 
 ### Evidência declarada (não validada — aguarda revisor independente)
 
@@ -415,7 +415,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 #### IMP-017 - Robustez pós-gate da rodada visual (observações não-bloqueantes)
 
-- **Status:** DEFERRED
+- **Status:** REJECTED
 - **Priority:** LOW
 - **Local:** `client/src/lib/validation.ts`+`App.tsx` (`addressFieldErrors`); identidade da auditoria; `useModalFocusTrap`; guard de Enter; ação do toast "Desfazer"
 - **Autor:** revisor final (Entrega 2) -> triagem da coordenadora
@@ -425,6 +425,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 - **Historico:**
   - 2026-12-14 17:57:03 - IDENTIFIED (revisor, Entrega 2) -> DEFERRED (coordenadora)
 | 2026-12-18 18:07 | DEFERRED (sem mudança) | coordenadora (S01) | revisto a pedido do usuário: nenhum comportamento atual falha; IMP-002 sem toast info emitido em nenhum fluxo. Recomendação: manter adiado (ou REJECTED se o usuário preferir) |
+| 2026-12-21 20:25 | DEFERRED → REJECTED | coordenadora (S06) | revisto na S06: foco após fechamento destrutivo, guarda do Enter e Desfazer foram resolvidos depois (IMP-071, 075, 092); fonte única das mensagens de endereço é só organização; o cabeçalho com nome antigo virou parte do IMP-102 |
 
 #### Evidência declarada E4 — executor `ses_d89a771b0ffecFVwb6zCLcGmj7`, 2026-12-14 17:59:12
 
@@ -889,6 +890,9 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | k8 | IMP-100 | Executor (Qoder) | linha de comando | S05 | cópia isolada `arena/k8` | VERIFICADA | 2026-12-21 19:34; 19 s; teste 70 passa |
 | m1 | IMP-101 | Executor (Qoder) | `qodercli` | S06 | cópia isolada `arena/m1` | VERIFICADA | 2026-12-21 20:20; busca na Auditoria; timebox 10 min ; 32 s, certo na primeira; teste 74 passa |
 | m2 | IMP-101 | Executor (Kilo) | `kilo run` | S06 | cópia isolada `arena/m2` | VERIFICADA | 2026-12-21 20:20; Selecionar todas em Grupos; timebox 10 min ; 214 s, certo na primeira; teste 75 passa; caixa desalinhada (classe reaproveitada) corrigida pela coordenadora |
+| i1 | IMP-102 | Executor (Kilo) | linha de comando | S06 | cópia isolada `arena/i1` | VERIFICADA | 2026-12-21 20:25; separador fora de aspas e lineState; timebox 10 min; 95 s; oculto 6/6 |
+| i2 | IMP-102 | Executor (Qoder) | linha de comando | S06 | cópia isolada `arena/i2` | VERIFICADA | 2026-12-21 20:25; normalizeCsvEncoding em arquivo novo; timebox 10 min; 27 s; oculto 5/5 |
+| i4 | IMP-102 | Executor (opencode) | linha de comando | S06 | cópia isolada `arena/i4` | VERIFICADA | 2026-12-21 20:25; nome atual no cartão da Auditoria; timebox 10 min; 463 s; teste 78 passa |
 | b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações
@@ -1943,3 +1947,16 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 |---|---|---|---|
 | 2026-12-21 20:20 | → IN_PROGRESS | coordenadora (S06) | M1 e M2 disparados; 6b com espera pela ficha fechar (12/12 em paralelo, mas a versão antiga também passou 12/12: causa não confirmada) |
 | 2026-12-21 20:12 | IN_PROGRESS → VERIFIED | coordenadora (S06) | M1 e M2 certos na primeira; meu teste 74 tinha dígitos no nome e casava com o CPF (corrigido); teste 27 antigo pegava o rótulo novo "Buscar na história" (restrito ao painel de Pessoas); M3 feita; olho a 375 px; suíte 115/115; banco real intacto |
+
+#### IMP-102 - Importação endurecida (codificação, separador, confirmação dupla, falha ao marcar) e nome atual na Auditoria
+
+- **Status:** VERIFIED
+- **Executor:** Kilo (I1), Qoder (I2), opencode (I4), coordenadora (I3: rotas), sessão S06
+- **Priority:** HIGH
+- **Autor:** revisão adversária do Codex (só leitura) triada pela coordenadora; IMP-017 (nome antigo)
+- **Problema e critérios:** CSV em Latin-1/UTF-16 corrompia acentos; `;` entre aspas trocava o separador; a mesma linha podia ser confirmada duas vezes; falha ao marcar a linha deixava a pessoa gravada e o registro preso; cartão da Auditoria com nome antigo. Testes ocultos `i-unit.mts` e 76–78, conferidos falhando antes. Descartados do parecer: CPF com letras (irreal), CPF vazio (comportamento combinado), dois processos (fora do uso local).
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 20:25 | → IN_PROGRESS | coordenadora (S06) | I1, I2 e I4 disparados |
+| 2026-12-21 20:39 | IN_PROGRESS → VERIFIED | coordenadora (S06) | I1 6/6, I2 5/5, I4 com o teste 78; I3 (rotas) revista pelo Codex: 3 achados, 2 corrigidos (UTF-16 corrompido vira 400; desfazer só apaga filhos auditados da operação), 1 aceito (arquivo lido inteiro na memória, limite de 200 MB); testes 76–78; suíte 118/118; banco real intacto. Não testado: desfazer quando o arquivo está bloqueado |

@@ -3607,23 +3607,39 @@ interface PersonIdentity {
 }
 
 /**
- * Dono por nome/CPF a partir das próprias linhas Insert da auditoria
- * (Persons: recordId é a pessoa; filhos: personId). Sem Insert no recorte,
- * o cabeçalho cai para "Pessoa #N" (IMP-010).
+ * Nome/CPF mais recentes por pessoa a partir das linhas Insert e Update da
+ * auditoria em Persons (recordId é a pessoa). Para cada pessoa/campo fica o
+ * valor da linha de maior log.id (os logs não vêm ordenados); valor vazio não
+ * apaga o anterior. Sem linha no recorte, o cabeçalho cai para "Pessoa #N" (IMP-010).
  */
 function buildPersonIdentityMap(logs: AuditLog[]): Map<number, PersonIdentity> {
-  const map = new Map<number, PersonIdentity>();
+  const latest = new Map<number, { name: string; nameId: number; cpf: string | null; cpfId: number }>();
   for (const log of logs) {
-    if (log.operation !== 'Insert' || log.tableName !== 'Persons') continue;
-    const personId = log.recordId;
+    if (log.tableName !== 'Persons') continue;
+    if (log.operation !== 'Insert' && log.operation !== 'Update') continue;
     const field = log.fieldName.trim().toLowerCase();
     if (field !== 'name' && field !== 'cpf') continue;
+    const personId = log.recordId;
     const value = log.newValue != null && String(log.newValue).trim() !== '' ? log.newValue : null;
-    if (!value) continue;
-    const identity = map.get(personId) ?? { name: '', cpf: null };
-    if (field === 'name') identity.name = value;
-    else identity.cpf = value;
-    map.set(personId, identity);
+    if (value === null) continue;
+    let s = latest.get(personId);
+    if (!s) {
+      s = { name: '', nameId: -1, cpf: null, cpfId: -1 };
+      latest.set(personId, s);
+    }
+    if (field === 'name') {
+      if (log.id <= s.nameId) continue;
+      s.name = value;
+      s.nameId = log.id;
+    } else {
+      if (log.id <= s.cpfId) continue;
+      s.cpf = value;
+      s.cpfId = log.id;
+    }
+  }
+  const map = new Map<number, PersonIdentity>();
+  for (const [personId, s] of latest) {
+    map.set(personId, { name: s.name, cpf: s.cpf });
   }
   return map;
 }

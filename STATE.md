@@ -2,7 +2,7 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-21 20:12
+- **Atualizado em:** 2026-12-21 20:39
 - **Sessão:** S06
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -13,7 +13,7 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S06: IMP-101 verificado (busca na Auditoria, Selecionar todas, CPF sem quebra, 6b)
+- **Etapa ou fase atual:** S06: IMP-102 entregue e enviado
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
 - **Última coisa concluída *e verificada*:** IMP-101 VERIFIED; suíte 115/115; banco real intacto.
@@ -33,6 +33,7 @@ Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
+- Não testado: desfazer a gravação quando o arquivo de pessoas está bloqueado.
 - Teste 6b: correção provável (espera a ficha fechar antes de navegar); a falha não foi reproduzida nem com a versão antiga (12/12), então a causa segue sem confirmação.
 - Ao subir o app real, a tabela Followups será criada no database.sqlite real (além das de Grupos e Pendências).
 - Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
