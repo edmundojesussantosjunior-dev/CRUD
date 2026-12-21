@@ -23,6 +23,11 @@ export function PersonFollowups(_props: PersonFollowupsProps) {
   const [editItem, setEditItem] = useState<FollowupItem | null>(null);
 
   const seqRef = useRef(0);
+  const newBtnRef = useRef<HTMLButtonElement>(null);
+  const voltarFoco = useRef(false);
+  useEffect(() => {
+    if (!formOpen && voltarFoco.current) { voltarFoco.current = false; newBtnRef.current?.focus(); }
+  }, [formOpen]);
   const loadFollowups = useCallback(async () => {
     const token = ++seqRef.current;
     setLoading(true);
@@ -44,6 +49,7 @@ export function PersonFollowups(_props: PersonFollowupsProps) {
   const handleSave = async (item: FollowupItem) => {
     try {
       await loadFollowups();
+      voltarFoco.current = true;
       setFormOpen(false);
     } catch (err) {
       setError(errorMessage(err, 'Não foi possível salvar o acompanhamento.'));
@@ -51,6 +57,7 @@ export function PersonFollowups(_props: PersonFollowupsProps) {
   };
 
   const handleCancel = () => {
+    voltarFoco.current = true;
     setFormOpen(false);
   };
 
@@ -58,14 +65,12 @@ export function PersonFollowups(_props: PersonFollowupsProps) {
     <section className="person-followups">
       <h3>Acompanhamentos</h3>
       {!formOpen ? (
-        <button type="button" className="btn btn--primary" onClick={() => setFormOpen(true)}>
+        <button ref={newBtnRef} type="button" className="btn btn--primary" onClick={() => setFormOpen(true)}>
           Novo acompanhamento
         </button>
       ) : null}
       {loading && (
-        <div className="loading-spinner">
-          <span>Carregando...</span>
-        </div>
+        <p className="empty-note" role="status">Carregando acompanhamentos…</p>
       )}
       {error && (
         <InlineReadError 

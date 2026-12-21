@@ -101,8 +101,18 @@ export function Followups({ active, pushToast, onOpenPerson }: FollowupsProps) {
         e.preventDefault();
         setOpenMenuId(null);
         focusMoveButton(openMenuId);
+        return;
       }
+      const items = Array.from(menuWrapRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+      if (items.length === 0 || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+        : e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      items[next].focus();
     };
+    // Ao abrir, o foco vai para a primeira opção (padrão de menu).
+    menuWrapRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
@@ -166,8 +176,8 @@ export function Followups({ active, pushToast, onOpenPerson }: FollowupsProps) {
         <FollowupForm
           initial={editing === 'novo' ? undefined : editing}
           pushToast={pushToast}
-          onSaved={() => { setEditing(null); setReload((k) => k + 1); }}
-          onCancel={() => { setEditing(null); setReload((k) => k + 1); }}
+          onSaved={(item) => { setEditing(null); setReload((k) => k + 1); setFocusTarget({ id: item.id, status: item.status }); }}
+          onCancel={() => { setEditing(null); setReload((k) => k + 1); headingRef.current?.focus(); }}
           onRestored={() => setReload((k) => k + 1)}
         />
       ) : null}

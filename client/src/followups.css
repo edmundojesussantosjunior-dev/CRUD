@@ -1,7 +1,7 @@
 /* Quadro de acompanhamento (DESIGN.md, "Quadro de acompanhamento"). */
 .kanban { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; margin-top: 12px; }
 .kanban-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 10px; min-width: 0; }
-.kanban-col h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 14px; }
+.kanban-col h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 15px; }
 .kanban-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .kanban-col--alvo { outline: 2px dashed var(--primary-blue); outline-offset: 2px; }
 .followup-card { position: relative; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: grid; gap: 6px; overflow-wrap: anywhere; }
