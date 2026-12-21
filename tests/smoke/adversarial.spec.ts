@@ -452,8 +452,8 @@ test('2a. dois contatos (Celular+E-mail) e dois enderecos salvos e conferidos vi
   await expect(page.getByRole('button', { name: 'Adicionar endereço' })).toBeEnabled();
   await page.getByRole('button', { name: 'Adicionar endereço' }).click();
   await confirmAddressRow(page, 2, { number: '2000', street: 'Rua Augusta' });
-  await expect(page.getByText('Contatos confirmados 2/2')).toBeVisible();
-  await expect(page.getByText('Endereços confirmados 2/2')).toBeVisible();
+  await expect(page.getByText('Contatos prontos 2/2')).toBeVisible();
+  await expect(page.getByText('Endereços prontos 2/2')).toBeVisible();
   await saveButton(page).click();
   await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
   // Sonda inequívoca: o nome completo contém os dígitos do RUN e a busca OR
@@ -512,28 +512,81 @@ test('2c. remover TODOS os contatos: Salvar bloqueia com erro de secao e nao cri
   await expectClean(w);
 });
 
-test('2d. linha nova sem Confirmar bloqueia o Salvar apontando contato 2 e endereco 2', async ({ page, request }) => {
+test('2d. Salvar aceita linhas válidas sem Confirmar e segue barrando as inválidas', async ({ page, request }) => {
   const w = watch(page);
   const name = uName('NaoConfirmadas');
+  const mail = `naoconf${RUN}@exemplo.com`;
   await openNewPerson(page);
   await fillPersonal(page, name, formatCpf(nextCpfDigits()));
   await confirmContactRow(page, 1, 'Celular', CELL);
   await page.getByRole('button', { name: 'Adicionar contato' }).click();
   await page.getByLabel('Tipo do contato 2 *').selectOption({ label: 'E-mail' });
-  await page.getByLabel('Valor do contato 2 *').fill(`naoconf${RUN}@exemplo.com`);
-  await confirmAddressRow(page, 1);
+  await page.getByLabel('Valor do contato 2 *').fill('a..b@exemplo.com');
+  await expandIfClosed(page, /Endereços \(/);
+  await fillAddressRow(page, 1, { number: '3000', street: 'Rua Oscar Freire' });
+  await expect(page.getByText('Contatos prontos 1/2')).toBeVisible();
+  await expect(page.getByText('Endereços prontos 1/1')).toBeVisible();
   await saveButton(page).click();
-  await expect(page.getByText('Confirme o contato 2 antes de salvar a pessoa.')).toBeVisible();
-  await expect(saveButton(page)).toBeVisible();
+  await expect(contactRow(page, 2).getByText('E-mail inválido.')).toBeVisible();
+  await expect(page.getByText(/antes de salvar a pessoa/)).toHaveCount(0);
+  await expect(page.locator('.form-errors li')).toHaveCount(1);
+  expect((await searchPersonsApi(request, name)).total).toBe(0);
 
-  // Corrige o contato 2, deixa endereco 2 preenchido sem confirmar: bloqueia de novo.
-  await contactRow(page, 2).getByRole('button', { name: 'Confirmar' }).click();
-  await expect(contactRow(page, 2).getByText('Confirmado nesta tela')).toBeVisible();
-  await page.getByRole('button', { name: 'Adicionar endereço' }).click();
-  await fillAddressRow(page, 2, { number: '3000', street: 'Rua Oscar Freire' });
+  await page.getByLabel('Valor do contato 2 *').fill(mail);
+  await expect(page.getByText('Contatos prontos 2/2')).toBeVisible();
   await saveButton(page).click();
-  await expect(page.getByText('Confirme o endereço 2 antes de salvar a pessoa.')).toBeVisible();
-  expect((await searchPersonsApi(request, 'NaoConfirmadas')).total).toBe(0);
+  await expect(page.getByText('Pessoa cadastrada com sucesso.')).toBeVisible();
+  const id = (await searchPersonsApi(request, name)).items[0].id;
+  const saved = await (await request.get(`/api/persons/${id}`)).json();
+  expect(saved.contacts.map((c: any) => c.value)).toContain(mail);
+  expect(saved.addresses[0]).toMatchObject({ number: '3000', street: 'Rua Oscar Freire' });
+
+  // Editar uma linha gravada e salvar sem confirmar grava o valor novo; vínculo válido também.
+  const outro = uName('NaoConfOutro');
+  await seedPerson(request, outro, nextCpfDigits(), [cellPayload], [addrPayload('2401')]);
+  await openEditByName(page, name);
+  await contactRow(page, 2).getByRole('button', { name: 'Editar' }).click();
+  await page.getByLabel('Valor do contato 2 *').fill(`novo${mail}`);
+  await page.getByRole('button', { name: 'Adicionar vínculo' }).click();
+  await page.getByLabel('Pessoa do vínculo 1 *').fill(outro);
+  await page.locator('.link-picker-results button').first().click();
+  await page.locator('.link-row select').selectOption({ index: 1 });
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
+  const edited = await (await request.get(`/api/persons/${id}`)).json();
+  expect(edited.contacts.map((c: any) => c.value)).toContain(`novo${mail}`);
+  expect(edited.links).toHaveLength(1);
+  await expectClean(w);
+});
+
+test('2h. Salvar espera a busca de CEP em andamento', async ({ page, request }) => {
+  const w = watch(page);
+  const name = uName('CepAndando');
+  await seedPerson(request, name, nextCpfDigits(), [cellPayload], [addrPayload('2402')]);
+  let solta: () => void = () => {};
+  const espera = new Promise<void>((ok) => { solta = ok; });
+  await page.route('**/viacep.com.br/**', async (r) => {
+    await espera;
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cep: '20040-020', logradouro: 'Praça Pio X', bairro: 'Centro', localidade: 'Rio de Janeiro', uf: 'RJ' }) });
+  });
+  await openEditByName(page, name);
+  await addressRow(page, 1).getByRole('button', { name: 'Editar' }).click();
+  await page.getByLabel('CEP do endereço 1 *').fill('20040020');
+  await addressRow(page, 1).getByRole('button', { name: 'Buscar' }).click();
+  const aguarde = page.getByText('Aguarde a busca do CEP do endereço 1.');
+  await saveButton(page).click();
+  await expect(aguarde).toBeVisible();
+  // Editar outro campo cancela a busca e apaga a mensagem.
+  await page.getByLabel('Complemento do endereço 1').fill('sala 1');
+  await expect(aguarde).toHaveCount(0);
+  await addressRow(page, 1).getByRole('button', { name: 'Buscar' }).click();
+  await saveButton(page).click();
+  await expect(aguarde).toBeVisible();
+  solta();
+  await expect(page.getByLabel('Logradouro do endereço 1 *')).toHaveValue('Praça Pio X');
+  await expect(aguarde).toHaveCount(0);
+  await saveButton(page).click();
+  await expect(page.getByText('Alterações salvas com sucesso.')).toBeVisible();
   await expectClean(w);
 });
 
@@ -2814,7 +2867,7 @@ test('34. acabamento: trilho contínuo, CPF numa linha, fechar aviso com 44px e 
   await expect(chip).toHaveText('Salvo');
   await expect(page.locator('.address-row .row-chip').first()).toHaveText('Salvo');
   await contactRow(page).getByRole('button', { name: 'Editar' }).click();
-  await expect(chip).toHaveText('Falta confirmar');
+  await expect(chip).toHaveText('Em edição');
   await contactRow(page).getByRole('button', { name: 'Confirmar' }).click();
   await expect(chip).toHaveText('Confirmado nesta tela');
   await contactRow(page).getByRole('button', { name: 'Remover' }).click();
@@ -3546,4 +3599,12 @@ test('52. aviso no celular: uma linha, ação ao lado do texto e alvos de 44px',
     }
     await aviso.getByRole('button', { name: 'Desfazer' }).click();
   }
+});
+
+test('53. auditoria: restaurações vêm antes da História', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await expect(page.locator('#audit-history-trigger')).toBeVisible();
+  const ids = await page.locator('.audit-panel > .accordion .accordion__trigger').evaluateAll((els) => els.map((e) => e.id).filter((i) => /^audit-(backups|restore|history)/.test(i)));
+  expect(ids).toEqual(['audit-backups-trigger', 'audit-restore-total-trigger', 'audit-restore-items-trigger', 'audit-history-trigger']);
 });

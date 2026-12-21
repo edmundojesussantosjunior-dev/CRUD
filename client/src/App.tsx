@@ -1505,7 +1505,9 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   };
   const patchAddress = (key: number, patch: Partial<AddressRow>, opts?: { fromSearch?: boolean }) => {
     const cleared: string[] = [];
-    if (patch.zipCode !== undefined) cleared.push(`address-zip-${key}`);
+    /* Qualquer fim da busca (sucesso, falha ou edição) apaga o "Aguarde a busca do CEP". */
+    const endsSearch = patch.searching !== true && addressesRef.current.some((r) => r.key === key && r.searching);
+    if (patch.zipCode !== undefined || endsSearch) cleared.push(`address-zip-${key}`);
     if (patch.number !== undefined) cleared.push(`address-number-${key}`);
     if (patch.street !== undefined) cleared.push(`address-street-${key}`);
     if (patch.neighborhood !== undefined) cleared.push(`address-neighborhood-${key}`);
@@ -1819,33 +1821,27 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
 
     if (contacts.length === 0)
       errors.push({ section: 'contacts', message: 'Cadastre ao menos 1 contato válido.' });
-    contacts.forEach((row, i) => {
+    contacts.forEach((row) => {
       const fieldId = `contact-value-${row.key}`;
       const err = contactRowError(row);
       if (err) {
         errors.push({ fieldId, section: 'contacts', message: err });
-      } else if (!row.saved) {
-        errors.push({
-          fieldId,
-          section: 'contacts',
-          message: `Confirme o contato ${i + 1} antes de salvar a pessoa.`,
-        });
       }
     });
 
     if (addresses.length === 0)
       errors.push({ section: 'addresses', message: 'Cadastre ao menos 1 endereço válido.' });
     addresses.forEach((row, i) => {
-      const fieldErrs = addressFieldErrors(row);
-      if (fieldErrs.length > 0) {
-        errors.push(...fieldErrs);
-      } else if (!row.saved) {
+      /* Salvar no meio da busca gravaria o CEP novo com o endereço antigo. */
+      if (row.searching) {
         errors.push({
           fieldId: `address-zip-${row.key}`,
           section: 'addresses',
-          message: `Confirme o endereço ${i + 1} antes de salvar a pessoa.`,
+          message: `Aguarde a busca do CEP do endereço ${i + 1}.`,
         });
+        return;
       }
+      errors.push(...addressFieldErrors(row));
     });
 
     const linksPayload: Array<{ id?: number; otherPersonId: number; type: PersonLinkType; observation: string }> = [];
@@ -1856,14 +1852,6 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         return;
       }
       if (row.otherPersonId === undefined || row.type === '') return;
-      if (!row.saved) {
-        errors.push({
-          fieldId: `link-person-${row.key}`,
-          section: 'links',
-          message: `Confirme o vínculo ${i + 1} antes de salvar a pessoa.`,
-        });
-        return;
-      }
       linksPayload.push({
         ...(row.id != null ? { id: row.id } : {}),
         otherPersonId: row.otherPersonId,
@@ -1946,17 +1934,10 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   };
 
   const age = birthDate && isBirthDateValid(birthDate) ? calculateAge(birthDate) : null;
-  const confirmedContacts = contacts.filter((r) => r.saved).length;
-  const confirmedAddresses = addresses.filter((r) => r.saved).length;
-  const contactsBadge =
-    contacts.length > 0 &&
-    contacts.every(
-      (r) => r.saved && !validateContact(r.type, r.value, isPhoneType(r.type) ? phoneDigits(r.value) : undefined),
-    )
-      ? 'concluído'
-      : 'pendente';
-  const addressesBadge =
-    addresses.length > 0 && addresses.every((r) => r.saved && !validateAddress(r)) ? 'concluído' : 'pendente';
+  const validContacts = contacts.filter((r) => contactRowError(r) === null).length;
+  const validAddresses = addresses.filter((r) => validateAddress(r) === null).length;
+  const contactsBadge = contacts.length > 0 && validContacts === contacts.length ? 'concluído' : 'pendente';
+  const addressesBadge = addresses.length > 0 && validAddresses === addresses.length ? 'concluído' : 'pendente';
 
   /* IMP-020(1): o resumo é só índice (seção + contagem); a mensagem vive inline
      junto ao campo — ou, para erro sem campo, no topo da própria seção. */
@@ -2008,14 +1989,14 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
 
       <div className="form-steps" aria-label="Etapas do cadastro">
         <p className="form-steps__line">
-          <strong>1 Confirme cada contato e endereço</strong>
+          <strong>1 Preencha os contatos e endereços</strong>
         </p>
         <p className="form-steps__line">
           <strong>2 Salve a pessoa</strong>
         </p>
         <p className="form-steps__counters">
-          Contatos confirmados {confirmedContacts}/{contacts.length} · Endereços confirmados{' '}
-          {confirmedAddresses}/{addresses.length}
+          Contatos prontos {validContacts}/{contacts.length} · Endereços prontos{' '}
+          {validAddresses}/{addresses.length}
         </p>
       </div>
 
@@ -2180,7 +2161,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                       ? 'Salvo'
                       : 'Confirmado nesta tela'
                     : row.touched
-                      ? 'Falta confirmar'
+                      ? 'Em edição'
                       : 'Aguardando preenchimento'}
                 </span>
                 <button
@@ -2386,7 +2367,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                       ? 'Salvo'
                       : 'Confirmado nesta tela'
                     : row.touched
-                      ? 'Falta confirmar'
+                      ? 'Em edição'
                       : 'Aguardando preenchimento'}
                 </span>
                 <button
@@ -2565,7 +2546,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                       ? 'Salvo'
                       : 'Confirmado nesta tela'
                     : row.touched
-                      ? 'Falta confirmar'
+                      ? 'Em edição'
                       : 'Aguardando preenchimento'}
                 </span>
                 <button
@@ -4311,10 +4292,6 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
   return (
     <div className="audit-panel">
       <h2 className="visually-hidden">Auditoria</h2>
-      <p className="audit-help">
-        Cada cartão conta a história de uma pessoa, do cadastro à última mudança. O título mostra o
-        nome, o CPF e se ela está ativa ou excluída.
-      </p>
       {auditError ? (
         <InlineReadError message={auditError} onRetry={() => void loadAll()} />
       ) : null}
@@ -4371,14 +4348,6 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
               </li>
             ))}
           </ul>
-        )}
-      </Accordion>
-
-      <Accordion id="audit-history" title="História por pessoa" count={personTimelines.length} defaultOpen>
-        {personTimelines.length ? (
-          <PersonTimelineList key={active ? 'active' : 'inactive'} timelines={personTimelines} />
-        ) : (
-          <p className="empty-note">Nenhum registro de auditoria.</p>
         )}
       </Accordion>
 
@@ -4459,6 +4428,18 @@ function AuditPanel({ active, pushToast, restoreTotalRequest, onRestored }: Audi
               </li>
             ))}
           </ul>
+        )}
+      </Accordion>
+
+      <Accordion id="audit-history" title="História por pessoa" count={personTimelines.length} defaultOpen>
+        <p className="audit-help">
+          Cada cartão conta a história de uma pessoa, do cadastro à última mudança. O título mostra o
+          nome, o CPF e se ela está ativa ou excluída.
+        </p>
+        {personTimelines.length ? (
+          <PersonTimelineList key={active ? 'active' : 'inactive'} timelines={personTimelines} />
+        ) : (
+          <p className="empty-note">Nenhum registro de auditoria.</p>
         )}
       </Accordion>
 

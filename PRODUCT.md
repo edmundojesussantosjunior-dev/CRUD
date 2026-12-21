@@ -80,7 +80,7 @@ Estados iniciais: cadastro novo abre **só Dados pessoais**; edição abre **os 
 
 #### Salvar/Cancelar
 
-- Salvar da linha = confirma/trava **só na tela**, com validação completa da linha. Gravação definitiva apenas no **Salvar principal**, que exige todas as linhas presentes salvas e válidas.
+- Salvar da linha = confirma/trava **só na tela**, com validação completa da linha. Gravação definitiva apenas no **Salvar principal**, que exige todas as linhas presentes **válidas** e aceita as que ainda não foram confirmadas (emenda 2026-12-21 — IMP-096).
 - Remoção de linha existente só persiste (como soft delete individual) no Salvar principal.
 - Cancelar descarta alterações não salvas e volta à lista. Salvar volta à lista: criação → página 1 sem busca; edição → preserva busca/página.
 
@@ -95,7 +95,7 @@ Estados iniciais: cadastro novo abre **só Dados pessoais**; edição abre **os 
 
 ## Auditoria
 
-Três accordions **abertos por padrão** (emenda 2026-12-15 — IMP-027): História por pessoa (linha do tempo cronológica; um accordion por pessoa, fechados por padrão — emenda 2026-12-15, IMP-028), Restaurar total (cascata), Restaurar individual (pós-cascata).
+Três accordions **abertos por padrão** (emenda 2026-12-15 — IMP-027): História por pessoa (linha do tempo cronológica; um accordion por pessoa, fechados por padrão — emenda 2026-12-15, IMP-028), Restaurar total (cascata), Restaurar individual (pós-cascata). As duas restaurações vêm **antes** da História, para não ficarem abaixo de uma lista longa (emenda 2026-12-21 — IMP-095).
 
 - Granularidade **por campo**, uniforme para inserir/atualizar/soft-delete/restaurar; agrupada por pessoa em linha do tempo cronológica (capítulos por operação, do cadastro à última exclusão), pessoa mais recentemente movimentada primeiro entre os cartões; sem busca/filtro/paginação; rolagem contínua por accordion.
 - Só mutações persistidas e campos alterados geram linha. Leitura, busca, validação e travar linha na tela não geram auditoria. Inserção registra somente campos preenchidos.

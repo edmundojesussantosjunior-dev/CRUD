@@ -4,7 +4,7 @@
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
 
-- **Atualizado em:** 2026-12-21 16:05
+- **Atualizado em:** 2026-12-21 16:19
 - **Sessão:** S03
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -15,14 +15,14 @@ Recuperar um estado confiável do cadastro de pessoas e entregar a importação 
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S03: 23 achados da crítica 2 (IMP-086 a 094) concluídos
+- **Etapa ou fase atual:** S03: A39 e A40 (IMP-095 e 096) concluídos
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-086 a 094 VERIFIED; typecheck 0, build 0, suíte completa 95 passed e Codex sem achados em 2026-12-21; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-095 e 096 VERIFIED; typecheck 0, build 0, suíte completa 97 passed e Codex sem achados em 2026-12-21; banco real intacto.
 
 ## Próxima ação
 
-Decidir A39 e A40 com o usuário; depois, os achados baixos da crítica 2 (A19, A22, A23, A25, A28, A37).
+Achados baixos da crítica 2 (A19, A22, A23, A25, A28, A37), se o usuário quiser; senão, fechamento da sessão.
 
 ## Em andamento (pode estar incompleto)
 
@@ -32,7 +32,6 @@ Decidir A39 e A40 com o usuário; depois, os achados baixos da crítica 2 (A19, 
 ## Aguardando o usuário
 
 - F14: permitir busca na Auditoria (contraria PRODUCT.md)?
-- A39 (restaurações antes das histórias na Auditoria) e A40 (Salvar confirma sozinho as linhas válidas): posso seguir minhas recomendações? Contrariam PRODUCT.md.
 - freebuff: pode gastar horas do saldo? Parado até a resposta.
 
 ## Bloqueios e riscos ativos
@@ -42,6 +41,7 @@ Decidir A39 e A40 com o usuário; depois, os achados baixos da crítica 2 (A19, 
 
 ## Não confiar sem checar
 
+- Commit e push de IMP-095 e 096 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push do kit atualizado autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-086 a 094 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-084 e 085 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
@@ -56,6 +56,6 @@ Decidir A39 e A40 com o usuário; depois, os achados baixos da crítica 2 (A19, 
 ## Arquivos do projeto
 
 - `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…094
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…096
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte
