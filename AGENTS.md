@@ -70,7 +70,12 @@ O teste é: **uma sessão nova, só com `STATE.md`, sabe qual é a próxima aç�
 1. Atualize `STATE.md`: o estado atual, a próxima ação, o que está em andamento, as pendências e o que não foi verificado.
 2. Acrescente uma entrada ao Diário de `PLAN.md`: o que foi feito, verificado e decidido, e o que ficou para a próxima.
 3. Se houver mudanças sem commit, liste-as em `STATE.md` → "Não confiar sem checar". Faça commit só se o usuário tiver pedido.
-4. Rode `python tools/checar_estado.py` e corrija até sair `OK`.
+4. **No fechamento da sessão, evolua o kit** (numa pausa, pule este passo). Só entra o que vale para qualquer projeto; o que é deste projeto fica no `PLAN.md`.
+   - Escolha os aprendizados que mudariam a próxima sessão, com evidência do que aconteceu. Se não houver, diga isso e siga.
+   - Escreva-os **primeiro no kit deste projeto** (`AGENTS.md`, `MULTIAGENT_IMPROVEMENT_PROTOCOL.md`, `templates/`, skills): edições pontuais, sem citar projeto, dado pessoal, caminho absoluto nem preferência de modelo. Melhore uma regra existente antes de criar outra.
+   - Depois leve-os **ao kit de origem**, a pasta de onde este kit foi copiado (registrada em `PLAN.md` §3; se não estiver, pergunte uma vez e registre). Compare os arquivos antes: se a origem tiver mudanças que este projeto não tem, junte as duas, nunca sobrescreva.
+   - Diga ao usuário o que mudou no kit.
+5. Rode `python tools/checar_estado.py` e corrija até sair `OK`.
 
 ## Quem escreve o quê
 
@@ -79,7 +84,7 @@ O teste é: **uma sessão nova, só com `STATE.md`, sabe qual é a próxima aç�
 | `STATE.md` | Onde estamos agora e a próxima ação | Sessão principal ou coordenadora | Reescrito a cada checkpoint |
 | `PLAN.md` | Objetivo, critérios, decisões, etapas e diário | Sessão principal ou coordenadora | Etapas atualizadas no lugar; Diário só acrescenta |
 | `IMPROVEMENT_LEDGER.md` | Findings do protocolo multiagente | Só a coordenadora | Só acrescenta; o `Resumo` do topo é reescrito |
-| `templates/` | Modelos | Ninguém durante o projeto | Só leitura |
+| `templates/` | Modelos | Ninguém durante o projeto; a sessão principal, no fechamento | Só leitura; evolução do kit no "Fim da sessão" |
 | `tools/checar_estado.py` | Checador de coerência dos três arquivos | Ninguém durante o projeto | Só executar |
 
 Subagentes **nunca** editam esses três arquivos. Eles devolvem relatórios, e a coordenadora transcreve.

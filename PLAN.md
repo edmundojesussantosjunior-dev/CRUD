@@ -90,6 +90,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **D3:** completar o código sem commit da onda 2 (decisão do dono, 2026-12-18), em vez de voltar ao commit.
 - **D2:** coordenadora = Claude; subagente executor = Haiku via `Agent` (esforço baixo), timebox de 15 min.
 - **D7 (usuário, 2026-12-19):** desenvolvimento pelo claude-omni e pelo opencode, em terminal; revisão de código pelo Codex; testes de tela pelo Haiku em esforço médio (`Agent`), com o Playwright. Vale no lugar da D2 para esses casos.
+- **D8 (usuário, 2026-12-21):** kit de origem: `C:\Prompts`. O aprendizado entra primeiro no kit deste projeto e, no fechamento, vai para a origem.
 
 ## 4. Etapas (micro-tarefas)
 

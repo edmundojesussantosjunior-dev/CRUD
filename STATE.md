@@ -42,6 +42,7 @@ Decidir A39 e A40 com o usuário; depois, os achados baixos da crítica 2 (A19, 
 
 ## Não confiar sem checar
 
+- Commit e push do kit atualizado autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-086 a 094 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - Commit e push de IMP-084 e 085 autorizados em 2026-12-21: conferir com `git status` e `git log origin/master`.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
