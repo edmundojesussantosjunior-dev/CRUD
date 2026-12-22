@@ -2,10 +2,10 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-22 14:56
+- **Atualizado em:** 2026-12-22 15:05
 - **Sessão:** S08
 - **Modo:** MULTIAGENTE
-- **Estado:** AGUARDANDO_USUÁRIO
+- **Estado:** PAUSADO
 
 ## Objetivo
 
@@ -20,7 +20,7 @@ Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo us
 
 ## Próxima ação
 
-Pedir OK de commit e push da exportação (server/export-csv.ts, server/index.ts, server/import-stream.ts, client/src/App.tsx, client/src/styles.css, tests/smoke/s07.spec.ts e registros); depois, fechamento da sessão quando o usuário pedir.
+Na S09: perguntar ao usuário a próxima frente (conforto: contato/endereço principal e modo escuro; impressão/relatório; ou os achados maiores da crítica de Pendências: trilho de metrô nos itens e ignorar todas de um tipo).
 
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
@@ -28,7 +28,7 @@ Pedir OK de commit e push da exportação (server/export-csv.ts, server/index.ts
 
 ## Aguardando o usuário
 
-- OK de commit e push da exportação em CSV.
+- Nada pendente.
 
 ## Bloqueios e riscos ativos
 
@@ -36,7 +36,7 @@ Pedir OK de commit e push da exportação (server/export-csv.ts, server/index.ts
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Sem commit: exportação em CSV (6 arquivos de código e teste) e registros da S08.
+- Sem commit: registros do fechamento da S08 (STATE, PLAN) até o OK do usuário.
 - O script `build:server` não existe no package.json; só `npm run build` recompila o servidor. Verificações finais sempre usaram `npm run build`.
 - O `STATE.md` ficou com a "Próxima ação" desatualizada de S06 a S07: os scripts de checkpoint procuravam a seção com linha em branco e não a encontravam; corrigido nesta reescrita.
 
