@@ -50,6 +50,8 @@ Decida pelo custo de um palpite errado. Perguntar demais trava o usuário; pergu
 | Usuário não está acompanhando | Siga a leitura mais razoável e registre qual foi no topo do trabalho |
 | Conversa comum | Responda o que já dá e faça no máximo uma pergunta |
 
+**Procure o que já existe antes de propor.** Antes de perguntar "onde fica" ou "como se chama" um recurso novo, busque no código por telas, tabelas e rotas parecidas (pelo assunto, não pelo nome que você imaginou). Numa rodada, a aba "Qualidade" foi aprovada e depois descartada porque já existia uma aba "Pendências" com metade do recurso; a pergunta certa era "estender o que existe?".
+
 "Caro de refazer" quer dizer várias entregas, uma operação em lote ou algo difícil de reverter. "Não está acompanhando" cobre tarefa agendada ou um "volto depois".
 
 Quando houver mais de uma interpretação, apresente as opções em vez de escolher uma por conta própria. Se existir um caminho mais simples que o pedido, diga antes de executar. Se o usuário já disse como prefere ("pergunte primeiro" ou "decida e sinalize"), vale o que ele disse.

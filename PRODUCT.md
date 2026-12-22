@@ -159,6 +159,8 @@ Substitui o lote atômico "tudo ou nada", que carregava os arquivos inteiros e e
 - Os CSVs de cada sessão ficam em `importacoes/<sessão>/` e **não são apagados** (decisão do usuário, 2026-12-18). A marca `isimported` é feita nessa cópia, não no arquivo original do usuário.
 - Todo importado nasce **pendente de conferência**. A tela **Conferência de importação** permite abrir a ficha ou marcar como conferidos em lote, com auditoria.
 - Duplicatas prováveis são **sinalizadas na conferência, sem bloquear e sem fundir**; CPF já existente no banco impede a gravação do registro.
+- **Arquivos de planilha do Windows** (emenda S06, IMP-102): CSV em Latin-1 ou UTF-16 é convertido para UTF-8 ao ser enviado; UTF-16 corrompido é recusado com mensagem. O separador (`;` ou `,`) é escolhido contando só o que está fora de aspas.
+- **Confirmação segura** (IMP-102): a mesma linha não é importada duas vezes ("Este registro já foi importado ou pulado."); se o arquivo não aceitar a marca (aberto em outro programa), a gravação daquela pessoa é desfeita e a mensagem pede para fechar o arquivo e tentar de novo.
 - **Limitações conhecidas:** campo com quebra de linha entre aspas é aceito até 200 linhas, mas uma aspa aberta por engano pode juntar linhas sem aviso; a primeira pessoa de cada sessão demora mais, porque monta o índice por CPF; contatos e endereços sem pessoa correspondente não são importados, e a tela mostra quantos são e as 50 primeiras linhas de cada arquivo; a tela não retoma uma sessão interrompida.
 
 ### Onda 2 (emenda 2026-12-19)

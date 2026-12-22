@@ -70,7 +70,7 @@ Menor mudança que cumpre o pedido. Mantenha as assinaturas, os tipos e os nomes
 PEDIDO:
 Em `<arquivo>`, <o que fazer>, no estilo de `<arquivo do projeto que já faz algo parecido>` (use <funções e componentes existentes>).
 - <requisito verificável 1> … (até uns cinco, com textos e mensagens exatos)
-PRONTO QUANDO: o pedido está feito e `<checagem>` não dá erro.
+PRONTO QUANDO: o pedido está feito, cada arquivo listado foi alterado (se o pedido cita dois, os dois mudam) e `<checagem>` não dá erro.
 RELATÓRIO (até 8 linhas): FEITO ou PARCIAL; o que fez; saída real da checagem; o que não verificou.
 ```
 
