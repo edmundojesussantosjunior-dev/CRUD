@@ -267,6 +267,8 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Abertura (2026-12-21 20:49):** continuação direta da S06 na mesma conversa; fechamento da S06 enviado (5a0cacb). Grill-me da próxima frente → D14; plano na §9.
 - **Disparo (2026-12-21 20:52):** auditoria do ignorar incluída (Q-g, Q7). Teste oculto `q-banco.mts` conferido falhando (15 de 17) no código atual. Tipos do cliente e limite da chave nas rotas feitos pela coordenadora. Q-a → Qoder, Q-d → Kilo, em cópias.
 - **Entrega IMP-103 (2026-12-21 21:07):** os oito tipos na aba Pendências, Fundir com a outra pessoa já escolhida, Criar acompanhamento, Ignorar auditado e legível na Auditoria. Qoder 52/40/20 s, Kilo 198 s, todos aprovados de primeira; dois erros de teste da coordenadora (G contava auditoria de antes; 79 corria com a lista carregando). Codex: 2 de 6 achados procediam. Suíte 119/119. Barra de oito botões empilhada a 375 px funciona, mas ocupa a primeira tela inteira no celular (melhoria possível: lista de seleção).
+- **Lista de tipos no celular (2026-12-21 21:24):** até 560 px os oito botões viram uma lista de seleção (teste 80). Qoder fez o `<select>` em 25 s mas não o CSS; completei.
+- **Kit (2026-12-21 22:08):** skill de verificar ganhou "Todos os arquivos pedidos mudaram?" (entrega com um só dos dois arquivos; seletor por rótulo casando com o grupo de botões), no crud e no C:\Prompts.
 
 ## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
 

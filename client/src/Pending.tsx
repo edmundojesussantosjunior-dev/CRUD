@@ -234,6 +234,21 @@ export function Pending(props: PendingProps) {
         O que falta conferir ou corrigir no cadastro. Abra a ficha para resolver ou ignore o que está certo assim.
       </p>
 
+      <div className="field pending-kind-select">
+        <label htmlFor="pending-kind-select">Tipo de pendência</label>
+        <select
+          id="pending-kind-select"
+          value={kind}
+          onChange={(e) => changeKind(e.target.value as PendingKind)}
+        >
+          {KIND_ORDER.map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABELS[k]} ({countFor(k)?.open ?? 0})
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="pending-kind-group" role="group" aria-label="Tipo de pendência">
         {KIND_ORDER.map((k) => (
           <button

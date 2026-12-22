@@ -63,9 +63,16 @@
 .pending-row .row-actions {
   justify-content: flex-end;
 }
+/* No celular, a lista de seleção substitui os oito botões de tipo. */
+.pending .pending-kind-select {
+  display: none;
+}
 @media (max-width: 560px) {
+  .pending .pending-kind-select {
+    display: block;
+  }
   .pending-kind-group {
-    grid-template-columns: minmax(0, 1fr);
+    display: none;
   }
   .pending-row .row-actions {
     justify-content: flex-start;

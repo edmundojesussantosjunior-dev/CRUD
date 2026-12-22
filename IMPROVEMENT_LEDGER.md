@@ -898,6 +898,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | qd | IMP-103 | Executor (Kilo) | linha de comando | S07 | cópia isolada `arena/qd` | VERIFICADA | 2026-12-21 20:52; oito tipos e botões Fundir/Criar acompanhamento; timebox 10 min; 198 s; props opcionais tornadas obrigatórias na integração; teste 79 |
 | qb | IMP-103 | Executor (Qoder) | linha de comando | S07 | cópia isolada `arena/qb` | VERIFICADA | 2026-12-21 21:07; sem contato, sem endereço, suspeitos; 40 s; oculto b 13/13 |
 | qg | IMP-103 | Executor (Qoder) | linha de comando | S07 | cópia isolada `arena/qg` | VERIFICADA | 2026-12-21 21:07; auditoria do ignorar; 20 s; oculto g 17/17 (o teste G da coordenadora estava errado e foi corrigido) |
+| qs | IMP-103 | Executor (Qoder) | linha de comando | S07 | cópia isolada `arena/qs` | PARCIAL | 2026-12-21 21:24; lista de seleção no celular; 25 s; fez o select mas não o CSS pedido; CSS completado pela coordenadora (especificidade `.pending .pending-kind-select` por causa de `.field`); teste 80 |
 | b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações
@@ -1978,3 +1979,4 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 |---|---|---|---|
 | 2026-12-21 20:52 | → IN_PROGRESS | coordenadora (S07) | Q-a e Q-d disparados |
 | 2026-12-21 21:07 | IN_PROGRESS → VERIFIED | coordenadora (S07) | Q-a, Q-b, Q-g (Qoder) e Q-d (Kilo) aprovados de primeira; Q-c e Q-e pela coordenadora. Codex na integração: 6 achados, 2 corrigidos (formulário fechava só ao salvar e ficava aberto ao trocar de aba, agora fecha e devolve o foco; guarda contra fundir consigo), 4 rejeitados com evidência (a aba recarrega ao voltar; criar acompanhamento não resolve pendência; 100 mil pessoas < 1 s medido). Conferência visual: 375 px sem rolagem; Auditoria mostrava 'Cadastro' e 'no-email:' cru, corrigido para 'Pendência ignorada' e o nome do tipo. Teste 79; suíte 119/119; banco real intacto |
+| 2026-12-21 21:24 | VERIFIED (sem mudança) | coordenadora (S07) | melhoria pedida pelo usuário: tipos de pendência como lista de seleção até 560 px (teste 80) |

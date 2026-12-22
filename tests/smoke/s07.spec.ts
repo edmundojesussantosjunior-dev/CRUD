@@ -107,3 +107,21 @@ test('79. pendências: e-mail repetido abre a fusão já escolhida e cria acompa
   expect(c?.status).toBe('todo');
   expect(c?.personName).toBe(`Pen${LET} Dois`);
 });
+
+test('80. pendências no celular: tipo escolhido numa lista, sem os oito botões', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Pendências' }).click();
+  const lista = page.getByRole('combobox', { name: 'Tipo de pendência' });
+  await expect(lista).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Dado suspeito \(\d+\)$/ })).toBeHidden();
+  await expect(lista.locator('option')).toHaveCount(8);
+  await expect(lista.locator('option').nth(1)).toHaveText(/^E-mail repetido \(\d+\)$/);
+  await lista.selectOption({ label: (await lista.locator('option').nth(7).textContent())! });
+  await expect(lista).toHaveValue('suspicious');
+  await expect(page.getByRole('button', { name: /^Abertas \(\d+\)$/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole('button', { name: /^Dado suspeito \(\d+\)$/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(lista).toBeHidden();
+});
