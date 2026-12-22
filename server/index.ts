@@ -31,6 +31,9 @@ import {
   insertContact,
   insertAddress,
   applyPersonPayload,
+  ensurePrimary,
+  withPrimary,
+  setPrimary,
 } from "./db.js";
 import {
   HttpError,
@@ -421,8 +424,9 @@ async function importConfirm(peopleCsv: string, contactsCsv: string, addressesCs
       const personId = Number(info.lastInsertRowid);
       
       applyPersonPayload(personId, canonical, operationId, createdAt, true);
-      for (const c of canonical.contacts) insertContact(personId, c, operationId, createdAt);
-      for (const a of canonical.addresses) insertAddress(personId, a, operationId, createdAt);
+      for (const c of withPrimary(canonical.contacts)) insertContact(personId, c, operationId, createdAt);
+      for (const a of withPrimary(canonical.addresses)) insertAddress(personId, a, operationId, createdAt);
+      ensurePrimary(personId, operationId, createdAt);
       
       importedCount++;
     }
@@ -475,11 +479,36 @@ app.get("/api/persons", (req, res) => {
     const filtered = filterPersons(searchRaw);
     const total = filtered.length;
     const slice = filtered.slice((page - 1) * pageSize, page * pageSize);
+    const primaryContactByPerson = new Map<number, string>();
+    const cityByPerson = new Map<number, string>();
+    if (slice.length > 0) {
+      const ids = slice.map((r) => r.Id);
+      const placeholders = ids.map(() => "?").join(", ");
+      const contacts = db
+        .prepare(`SELECT PersonId, FormattedValue FROM Contacts WHERE PersonId IN (${placeholders}) AND IsDeleted = 0 AND IsPrimary = 1 ORDER BY Id ASC`)
+        .all(...ids) as unknown as Array<{ PersonId: number; FormattedValue: string }>;
+      for (const c of contacts) {
+        if (!primaryContactByPerson.has(c.PersonId)) primaryContactByPerson.set(c.PersonId, c.FormattedValue);
+      }
+      const addresses = db
+        .prepare(`SELECT PersonId, City FROM Addresses WHERE PersonId IN (${placeholders}) AND IsDeleted = 0 AND IsPrimary = 1 ORDER BY Id ASC`)
+        .all(...ids) as unknown as Array<{ PersonId: number; City: string }>;
+      for (const a of addresses) {
+        if (!cityByPerson.has(a.PersonId)) cityByPerson.set(a.PersonId, a.City);
+      }
+    }
     res.json({
       total,
       page,
       pageSize,
-      items: slice.map((r) => ({ id: r.Id, name: r.Name, cpf: maskCpf(r.Cpf), birthDate: r.BirthDate })),
+      items: slice.map((r) => ({
+        id: r.Id,
+        name: r.Name,
+        cpf: maskCpf(r.Cpf),
+        birthDate: r.BirthDate,
+        primaryContact: primaryContactByPerson.get(r.Id) ?? null,
+        city: cityByPerson.get(r.Id) ?? null,
+      })),
     });
   } catch (err) {
     sendError(res, err);
@@ -789,7 +818,7 @@ app.post("/api/merge", (req, res) => {
             // Duplicata em A: item de B é soft-delete no grupo Merge.
             softDeleteContact(c, "Merge", mergeGroupId, operationId, createdAt);
           } else {
-            db.prepare(`UPDATE Contacts SET PersonId = ? WHERE Id = ?`).run(survivorId, c.Id);
+            db.prepare(`UPDATE Contacts SET PersonId = ?, IsPrimary = 0 WHERE Id = ?`).run(survivorId, c.Id);
             logAudit({
               operationId, operation: "Update", origin: null, personId: c.PersonId,
               tableName: "Contacts", recordId: c.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
@@ -802,7 +831,7 @@ app.post("/api/merge", (req, res) => {
           if (dup) {
             softDeleteAddress(a, "Merge", mergeGroupId, operationId, createdAt);
           } else {
-            db.prepare(`UPDATE Addresses SET PersonId = ? WHERE Id = ?`).run(survivorId, a.Id);
+            db.prepare(`UPDATE Addresses SET PersonId = ?, IsPrimary = 0 WHERE Id = ?`).run(survivorId, a.Id);
             logAudit({
               operationId, operation: "Update", origin: null, personId: a.PersonId,
               tableName: "Addresses", recordId: a.Id, fieldName: "Pessoa", oldValue: loserId, newValue: survivorId, createdAt,
@@ -858,6 +887,7 @@ app.post("/api/merge", (req, res) => {
         // 5. Participações em grupos passam para o sobrevivente, sem repetir.
         moveMemberships(loserId, survivorId, operationId, createdAt);
         moveFollowupsToPerson(loserId, survivorId, operationId, createdAt);
+        ensurePrimary(survivorId, operationId, createdAt);
         // 6. Soft-delete do perdedor (B) com origem Merge (CPF fica reservado).
         const loserRow = getPerson(loserId)!;
         db.prepare(`UPDATE Persons SET IsDeleted = 1, DeleteOrigin = 'Merge', CascadeGroupId = ? WHERE Id = ?`)
@@ -904,8 +934,15 @@ app.post("/api/persons", (req, res) => {
         .run(payload.name, payload.cpfDigits, payload.birthDate, payload.additionalInfo);
       const id = Number(info.lastInsertRowid);
       applyPersonPayload(id, payload, operationId, createdAt, true);
-      for (const c of payload.contacts) insertContact(id, c, operationId, createdAt);
-      for (const a of payload.addresses) insertAddress(id, a, operationId, createdAt);
+      const contactIds: number[] = [];
+      for (const c of withPrimary(payload.contacts)) contactIds.push(insertContact(id, c, operationId, createdAt));
+      const addressIds: number[] = [];
+      for (const a of withPrimary(payload.addresses)) addressIds.push(insertAddress(id, a, operationId, createdAt));
+      const primaryContactIdx = payload.contacts.findIndex((c) => c.isPrimary === true);
+      if (primaryContactIdx >= 0) setPrimary("Contacts", id, contactIds[primaryContactIdx], operationId, createdAt);
+      const primaryAddressIdx = payload.addresses.findIndex((a) => a.isPrimary === true);
+      if (primaryAddressIdx >= 0) setPrimary("Addresses", id, addressIds[primaryAddressIdx], operationId, createdAt);
+      ensurePrimary(id, operationId, createdAt);
       if (payload.links && payload.links.length > 0) {
         validateLinks(id, payload.links, true);
         for (const l of payload.links) insertLinkPair(id, l, operationId, createdAt);
@@ -942,29 +979,38 @@ app.put("/api/persons/:id", (req, res) => {
       }
       diffPerson(existing, payload, operationId, createdAt);
       const keptContactIds = new Set<number>();
+      let primaryContactId: number | null = null;
       for (const c of payload.contacts) {
         if (c.id !== undefined) {
           keptContactIds.add(c.id);
           diffContact(contactById.get(c.id)!, c, operationId, createdAt);
+          if (c.isPrimary === true) primaryContactId = c.id;
         } else {
-          insertContact(id, c, operationId, createdAt);
+          const newId = insertContact(id, { ...c, isPrimary: false }, operationId, createdAt);
+          if (c.isPrimary === true) primaryContactId = newId;
         }
       }
       for (const oldC of oldContacts) {
         if (!keptContactIds.has(oldC.Id)) softDeleteContact(oldC, "Individual", null, operationId, createdAt);
       }
+      if (primaryContactId !== null) setPrimary("Contacts", id, primaryContactId, operationId, createdAt);
       const keptAddressIds = new Set<number>();
+      let primaryAddressId: number | null = null;
       for (const a of payload.addresses) {
         if (a.id !== undefined) {
           keptAddressIds.add(a.id);
           diffAddress(addressById.get(a.id)!, a, operationId, createdAt);
+          if (a.isPrimary === true) primaryAddressId = a.id;
         } else {
-          insertAddress(id, a, operationId, createdAt);
+          const newId = insertAddress(id, { ...a, isPrimary: false }, operationId, createdAt);
+          if (a.isPrimary === true) primaryAddressId = newId;
         }
       }
       for (const oldA of oldAddresses) {
         if (!keptAddressIds.has(oldA.Id)) softDeleteAddress(oldA, "Individual", null, operationId, createdAt);
       }
+      if (primaryAddressId !== null) setPrimary("Addresses", id, primaryAddressId, operationId, createdAt);
+      ensurePrimary(id, operationId, createdAt);
       if (payload.links !== undefined) {
         validateLinks(id, payload.links, false);
         const oldLinks = activeLinkRows(id);
@@ -1017,6 +1063,7 @@ app.delete("/api/persons/:id", (req, res) => {
       });
       for (const c of contacts) softDeleteContact(c, "Cascade", groupId, operationId, createdAt);
       for (const a of addresses) softDeleteAddress(a, "Cascade", groupId, operationId, createdAt);
+      ensurePrimary(id, operationId, createdAt);
       const links = db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 0 AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`).all(id, id) as unknown as PersonLinkRow[];
       for (const l of links) softDeleteLinkRow(l, "Cascade", groupId, operationId, createdAt);
       /* MT-07: anexos entram na cascata como soft delete — arquivo preservado p/ restore total. */
@@ -1354,6 +1401,7 @@ app.post("/api/persons/:id/restore-total", (req, res) => {
           fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
         });
       }
+      ensurePrimary(id, operationId, createdAt);
       const cascadeLinks = (groupId
         ? db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND CascadeGroupId = ? ORDER BY Id ASC`).all(groupId)
         : db.prepare(`SELECT * FROM PersonLinks WHERE IsDeleted = 1 AND DeleteOrigin = 'Cascade' AND (PersonId = ? OR OtherPersonId = ?) ORDER BY Id ASC`).all(id, id)) as unknown as PersonLinkRow[];
@@ -1451,6 +1499,7 @@ app.post("/api/restores/items/:kind/:id", (req, res) => {
           operationId, operation: "Restore", origin: "Individual", personId: row.PersonId, tableName: "Contacts", recordId: id,
           fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
         });
+        ensurePrimary(row.PersonId, operationId, createdAt);
         const updated = db.prepare(`SELECT * FROM Contacts WHERE Id = ?`).get(id) as unknown as ContactRow;
         return { kind, ...contactToApi(updated), personId: updated.PersonId };
       }
@@ -1463,6 +1512,7 @@ app.post("/api/restores/items/:kind/:id", (req, res) => {
         operationId, operation: "Restore", origin: "Individual", personId: row.PersonId, tableName: "Addresses", recordId: id,
         fieldName: "IsDeleted", oldValue: 1, newValue: 0, createdAt,
       });
+      ensurePrimary(row.PersonId, operationId, createdAt);
       const updated = db.prepare(`SELECT * FROM Addresses WHERE Id = ?`).get(id) as unknown as AddressRow;
       return { kind, ...addressToApi(updated), personId: updated.PersonId };
     });
@@ -1797,8 +1847,9 @@ app.post("/api/import/sessions/:id/confirm", (req, res) => {
           .run(canonical.name, canonical.cpfDigits, canonical.birthDate, canonical.additionalInfo, createdAt);
         const id = Number(info.lastInsertRowid);
         applyPersonPayload(id, canonical, operationId, createdAt, true);
-        for (const c of canonical.contacts) insertContact(id, c, operationId, createdAt);
-        for (const a of canonical.addresses) insertAddress(id, a, operationId, createdAt);
+        for (const c of withPrimary(canonical.contacts)) insertContact(id, c, operationId, createdAt);
+        for (const a of withPrimary(canonical.addresses)) insertAddress(id, a, operationId, createdAt);
+        ensurePrimary(id, operationId, createdAt);
         return id;
       });
       try {

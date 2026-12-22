@@ -24,6 +24,7 @@ export interface ContactRow {
   IsDeleted: number;
   DeleteOrigin: string | null;
   CascadeGroupId: string | null;
+  IsPrimary: number;
 }
 
 export interface AddressRow {
@@ -39,6 +40,7 @@ export interface AddressRow {
   IsDeleted: number;
   DeleteOrigin: string | null;
   CascadeGroupId: string | null;
+  IsPrimary: number;
 }
 
 export interface PersonLinkRow {
@@ -189,6 +191,27 @@ if (!columnNames.includes('ImportedAt')) {
   db.exec("ALTER TABLE Persons ADD COLUMN ImportedAt TEXT");
 }
 
+const contactColumns = db.prepare("PRAGMA table_info(Contacts)").all() as Array<{ name: string }>;
+if (!contactColumns.map(c => c.name).includes("IsPrimary")) {
+  db.exec("ALTER TABLE Contacts ADD COLUMN IsPrimary INTEGER NOT NULL DEFAULT 0");
+}
+const addressColumns = db.prepare("PRAGMA table_info(Addresses)").all() as Array<{ name: string }>;
+if (!addressColumns.map(c => c.name).includes("IsPrimary")) {
+  db.exec("ALTER TABLE Addresses ADD COLUMN IsPrimary INTEGER NOT NULL DEFAULT 0");
+}
+// Índice por pessoa (as consultas de principal e de ficha filtram por PersonId) e
+// preenchimento numa passada só: em cada pessoa sem principal ativo, o menor Id ativo.
+db.exec(`
+CREATE INDEX IF NOT EXISTS idx_contacts_person ON Contacts(PersonId);
+CREATE INDEX IF NOT EXISTS idx_addresses_person ON Addresses(PersonId);
+UPDATE Contacts SET IsPrimary = 1 WHERE Id IN (
+  SELECT MIN(Id) FROM Contacts WHERE IsDeleted = 0 GROUP BY PersonId HAVING MAX(IsPrimary) = 0
+);
+UPDATE Addresses SET IsPrimary = 1 WHERE Id IN (
+  SELECT MIN(Id) FROM Addresses WHERE IsDeleted = 0 GROUP BY PersonId HAVING MAX(IsPrimary) = 0
+);
+`);
+
 export function withTransaction<T>(fn: () => T): T {
   db.exec("BEGIN");
   try {
@@ -299,6 +322,7 @@ export function contactToApi(c: ContactRow) {
     value: c.FormattedValue,
     formattedValue: c.FormattedValue,
     digitsValue: c.DigitsValue,
+    isPrimary: c.IsPrimary === 1,
   };
 }
 
@@ -312,6 +336,7 @@ export function addressToApi(a: AddressRow) {
     neighborhood: a.Neighborhood,
     city: a.City,
     state: a.State,
+    isPrimary: a.IsPrimary === 1,
   };
 }
 
@@ -381,10 +406,66 @@ export function auditInsertFields(
   }
 }
 
+function primaryActiveRows(table: "Contacts" | "Addresses", personId: number): Array<{ Id: number; IsPrimary: number }> {
+  const sql = table === "Contacts"
+    ? `SELECT Id, IsPrimary FROM Contacts WHERE PersonId = ? AND IsDeleted = 0 ORDER BY Id ASC`
+    : `SELECT Id, IsPrimary FROM Addresses WHERE PersonId = ? AND IsDeleted = 0 ORDER BY Id ASC`;
+  return db.prepare(sql).all(personId) as unknown as Array<{ Id: number; IsPrimary: number }>;
+}
+
+function applyPrimary(table: "Contacts" | "Addresses", personId: number, row: { Id: number; IsPrimary: number }, desired: number, operationId: string, createdAt: string): void {
+  if ((row.IsPrimary === 1 ? 1 : 0) === desired) return;
+  const sql = table === "Contacts"
+    ? `UPDATE Contacts SET IsPrimary = ? WHERE Id = ?`
+    : `UPDATE Addresses SET IsPrimary = ? WHERE Id = ?`;
+  db.prepare(sql).run(desired, row.Id);
+  logAudit({
+    operationId,
+    operation: "Update",
+    origin: null,
+    personId,
+    tableName: table,
+    recordId: row.Id,
+    fieldName: "IsPrimary",
+    oldValue: String(row.IsPrimary === 1 ? 1 : 0),
+    newValue: String(desired),
+    createdAt,
+  });
+}
+
+/** Pessoa nova: o item marcado (ou o primeiro) já entra como principal, sem gerar "Atualização" na Auditoria. */
+export function withPrimary<T extends { isPrimary?: boolean }>(items: T[]): T[] {
+  const idx = Math.max(0, items.findIndex((x) => x.isPrimary === true));
+  return items.map((x, i) => ({ ...x, isPrimary: i === idx }));
+}
+
+export function ensurePrimary(personId: number, operationId: string, createdAt: string): void {
+  for (const table of ["Contacts", "Addresses"] as const) {
+    const rows = primaryActiveRows(table, personId);
+    if (rows.length === 0) continue;
+    const primaries = rows.filter(r => r.IsPrimary === 1);
+    if (primaries.length === 0) {
+      applyPrimary(table, personId, rows[0], 1, operationId, createdAt);
+    } else if (primaries.length > 1) {
+      const keepId = primaries[0].Id;
+      for (const r of primaries) {
+        if (r.Id !== keepId) applyPrimary(table, personId, r, 0, operationId, createdAt);
+      }
+    }
+  }
+}
+
+export function setPrimary(table: "Contacts" | "Addresses", personId: number, recordId: number, operationId: string, createdAt: string): void {
+  const rows = primaryActiveRows(table, personId);
+  for (const r of rows) {
+    applyPrimary(table, personId, r, r.Id === recordId ? 1 : 0, operationId, createdAt);
+  }
+}
+
 export function insertContact(personId: number, c: CanonicalContact, operationId: string, createdAt: string): number {
   const info = db
-    .prepare(`INSERT INTO Contacts (PersonId, Type, FormattedValue, DigitsValue, IsDeleted, DeleteOrigin, CascadeGroupId) VALUES (?, ?, ?, ?, 0, NULL, NULL)`)
-    .run(personId, c.type, c.formattedValue, c.digitsValue);
+    .prepare(`INSERT INTO Contacts (PersonId, Type, FormattedValue, DigitsValue, IsPrimary, IsDeleted, DeleteOrigin, CascadeGroupId) VALUES (?, ?, ?, ?, ?, 0, NULL, NULL)`)
+    .run(personId, c.type, c.formattedValue, c.digitsValue, c.isPrimary ? 1 : 0);
   const id = Number(info.lastInsertRowid);
   auditInsertFields(operationId, createdAt, personId, "Contacts", id, [
     ["Type", c.type],
@@ -397,10 +478,10 @@ export function insertContact(personId: number, c: CanonicalContact, operationId
 export function insertAddress(personId: number, a: CanonicalAddress, operationId: string, createdAt: string): number {
   const info = db
     .prepare(
-      `INSERT INTO Addresses (PersonId, ZipCode, Street, Number, Complement, Neighborhood, City, State, IsDeleted, DeleteOrigin, CascadeGroupId)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`,
+      `INSERT INTO Addresses (PersonId, ZipCode, Street, Number, Complement, Neighborhood, City, State, IsPrimary, IsDeleted, DeleteOrigin, CascadeGroupId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL)`,
     )
-    .run(personId, a.zipCode, a.street, a.number, a.complement, a.neighborhood, a.city, a.state);
+    .run(personId, a.zipCode, a.street, a.number, a.complement, a.neighborhood, a.city, a.state, a.isPrimary ? 1 : 0);
   const id = Number(info.lastInsertRowid);
   auditInsertFields(operationId, createdAt, personId, "Addresses", id, [
     ["ZipCode", a.zipCode],

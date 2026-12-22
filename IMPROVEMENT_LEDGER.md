@@ -752,7 +752,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05, S06, S07, S08
+- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05, S06, S07, S08, S09
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -778,6 +778,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S06 | os mesmos da S05 (sem freebuff) | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura; delegações a registrar |
 | S07 | Qoder, Kilo, opencode (reserva); Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura; frente de qualidade planejada |
 | S08 | Qoder, Kilo, opencode (reserva); Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura |
+| S09 | Qoder (executor principal, um arquivo por pedido); Kilo e opencode de reserva; Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-22 15:11: abertura |
 
 ### Atribuições
 
@@ -905,6 +906,12 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | e3 | D15-E3 | Executor (Qoder) | linha de comando | S08 | cópia isolada `arena/e3` | VERIFICADA | 2026-12-22 14:39; splitCsvLine exportada e sem o ' anti-fórmula; teste oculto e-unit e3 | Verificada 2026-12-22 14:43: teste oculto passou, suíte 122/122.
 | e2 | D15-E2 | Executor (Qoder) | linha de comando | S08 | cópia isolada `arena/e2` | VERIFICADA | 2026-12-22 14:43; rota /api/export/:kind + filterPersons + auditoria; teste 83 | Verificada 2026-12-22 14:47: 27 s; teste 83; suíte 123/123.
 | e4 | D15-E4 | Executor (Qoder) | linha de comando | S08 | cópia isolada `arena/e4` | VERIFICADA | 2026-12-22 14:47; menu Exportar CSV + rótulos da Auditoria; teste 84 | Verificada 2026-12-22 14:56: 60 s; menu, links e rótulos certos; o painel abria empurrando a barra (o pedido não tinha CSS), corrigido pela coordenadora com `.export-menu__panel` em styles.css; teste 84; suíte 124/124.
+| p1 | D16-P1 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p1` | VERIFICADA | 2026-12-22 15:30; IsPrimary + ensurePrimary + setPrimary em server/db.ts; teste oculto p-banco | Verificada 2026-12-22 15:55: 47 s, 9/9; o preenchimento fazia subconsulta por linha sem índice (100 mil pessoas > 120 s em toda inicialização); a coordenadora trocou por GROUP BY + índice por pessoa (361 ms). Suíte 124/124.
+| p2 | D16-P2 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p2` | VERIFICADA | 2026-12-22 15:55; isPrimary na validação (p2a) e nas rotas (p2b), em sequência; teste 85 | Verificada 2026-12-22 16:25: p2a 21 s, p2b 40 s. Coordenadora: tirou o invólucro personDetailWithPrimary (o GET da ficha ficava sem isPrimary; o campo foi para contactToApi/addressToApi) e criou withPrimary (pessoa nova já entra com a marca; antes a criação ganhava um capítulo "Atualização" e o smoke 8 falhou). Teste 85; suíte 125/125.
+| p3 | D16-P3 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p3` | VERIFICADA | 2026-12-22 16:40; lista com primaryContact e city; teste 86 | Verificada 2026-12-22 17:05: 25 s; teste 86; suíte 126/126.
+| p4 | D16-P4 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p4` | VERIFICADA | 2026-12-22 16:40; coluna principal no CSV de contatos e endereços; teste oculto e-unit e1 | Verificada 2026-12-22 17:05: 23 s; e-unit 8/8; suíte 126/126.
+| p5 | D16-P5 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p5` | VERIFICADA | 2026-12-22 17:05; principal na ficha e na conferência da importação; teste 87 | Verificada 2026-12-22 17:25: 63 s; teste 87; suíte 127/127.
+| p6 | D16-P6 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p6` | VERIFICADA | 2026-12-22 17:25; colunas Contato e Cidade (p6a App.tsx, p6b styles.css, em sequência); teste 88 | Verificada 2026-12-22 17:45: p6a 19 s, p6b 21 s; teste 88; suíte 128/128; prints 1280/375 conferidos.
 | b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações

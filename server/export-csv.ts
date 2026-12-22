@@ -22,6 +22,7 @@ interface ContactExportRow {
   Cpf: string;
   Type: string;
   FormattedValue: string;
+  IsPrimary: number;
 }
 
 interface AddressExportRow {
@@ -34,6 +35,7 @@ interface AddressExportRow {
   Neighborhood: string;
   City: string;
   State: string;
+  IsPrimary: number;
 }
 
 export function csvCell(v: string): string {
@@ -92,12 +94,13 @@ export function buildExportCsv(
       lines.push(line([r.Name, maskCpf(r.Cpf), isoToBr(r.BirthDate), r.AdditionalInfo]));
     }
   } else if (kind === "contatos") {
-    lines.push(line(["cpf", "tipo", "valor"]));
+    lines.push(line(["cpf", "tipo", "valor", "principal"]));
     const byPerson = new Map<number, ContactExportRow[]>();
     for (const block of idBlocks(personIds)) {
       const rows = db
         .prepare(
-          `SELECT c.PersonId AS PersonId, p.Cpf AS Cpf, c.Type AS Type, c.FormattedValue AS FormattedValue
+          `SELECT c.PersonId AS PersonId, p.Cpf AS Cpf, c.Type AS Type, c.FormattedValue AS FormattedValue,
+                  c.IsPrimary AS IsPrimary
            FROM Contacts c
            JOIN Persons p ON p.Id = c.PersonId
            WHERE c.IsDeleted = 0 AND c.PersonId IN (${placeholders(block.length)})
@@ -108,18 +111,18 @@ export function buildExportCsv(
     }
     for (const id of personIds) {
       for (const r of byPerson.get(id) ?? []) {
-        lines.push(line([maskCpf(r.Cpf), CONTACT_TYPE_LABELS[r.Type] ?? r.Type, r.FormattedValue]));
+        lines.push(line([maskCpf(r.Cpf), CONTACT_TYPE_LABELS[r.Type] ?? r.Type, r.FormattedValue, Number(r.IsPrimary) === 1 ? "sim" : ""]));
       }
     }
   } else {
-    lines.push(line(["cpf", "cep", "numero", "complemento", "logradouro", "bairro", "cidade", "uf"]));
+    lines.push(line(["cpf", "cep", "numero", "complemento", "logradouro", "bairro", "cidade", "uf", "principal"]));
     const byPerson = new Map<number, AddressExportRow[]>();
     for (const block of idBlocks(personIds)) {
       const rows = db
         .prepare(
           `SELECT a.PersonId AS PersonId, p.Cpf AS Cpf, a.ZipCode AS ZipCode, a.Number AS Number,
                   a.Complement AS Complement, a.Street AS Street, a.Neighborhood AS Neighborhood,
-                  a.City AS City, a.State AS State
+                  a.City AS City, a.State AS State, a.IsPrimary AS IsPrimary
            FROM Addresses a
            JOIN Persons p ON p.Id = a.PersonId
            WHERE a.IsDeleted = 0 AND a.PersonId IN (${placeholders(block.length)})
@@ -130,7 +133,7 @@ export function buildExportCsv(
     }
     for (const id of personIds) {
       for (const r of byPerson.get(id) ?? []) {
-        lines.push(line([maskCpf(r.Cpf), r.ZipCode, r.Number, r.Complement, r.Street, r.Neighborhood, r.City, r.State]));
+        lines.push(line([maskCpf(r.Cpf), r.ZipCode, r.Number, r.Complement, r.Street, r.Neighborhood, r.City, r.State, Number(r.IsPrimary) === 1 ? "sim" : ""]));
       }
     }
   }

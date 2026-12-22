@@ -18,6 +18,7 @@ export interface CanonicalContact {
   type: string;
   formattedValue: string;
   digitsValue: string | null;
+  isPrimary?: boolean;
 }
 
 export interface CanonicalAddress {
@@ -29,6 +30,7 @@ export interface CanonicalAddress {
   neighborhood: string;
   city: string;
   state: string;
+  isPrimary?: boolean;
 }
 
 export interface CanonicalLink {
@@ -194,6 +196,7 @@ function parseOptionalId(v: unknown, label: string): number | undefined {
 function parseContacts(raw: unknown): CanonicalContact[] {
   if (!Array.isArray(raw) || raw.length < 1) throw new HttpError(400, "Informe ao menos um contato.");
   const seen = new Set<number>();
+  let seenPrimary = false;
   return raw.map((item, idx) => {
     if (!isObj(item)) throw new HttpError(400, "Contato inválido.");
     const type = normalizeContactType(item.type);
@@ -219,13 +222,19 @@ function parseContacts(raw: unknown): CanonicalContact[] {
       seen.add(id);
     }
     void idx;
-    return { id, type, formattedValue, digitsValue };
+    let isPrimary = false;
+    if (item.isPrimary === true && !seenPrimary) {
+      isPrimary = true;
+      seenPrimary = true;
+    }
+    return { id, type, formattedValue, digitsValue, isPrimary };
   });
 }
 
 function parseAddresses(raw: unknown): CanonicalAddress[] {
   if (!Array.isArray(raw) || raw.length < 1) throw new HttpError(400, "Informe ao menos um endereço.");
   const seen = new Set<number>();
+  let seenPrimary = false;
   return raw.map((item) => {
     if (!isObj(item)) throw new HttpError(400, "Endereço inválido.");
     const zipRaw = asString(item.zipCode);
@@ -243,6 +252,11 @@ function parseAddresses(raw: unknown): CanonicalAddress[] {
     const complementRaw = asString(item.complement);
     const complement = complementRaw === null || complementRaw.trim() === "" ? null : complementRaw.trim();
     void complement;
+    let isPrimary = false;
+    if (item.isPrimary === true && !seenPrimary) {
+      isPrimary = true;
+      seenPrimary = true;
+    }
     return {
       id,
       zipCode: zip,
@@ -252,6 +266,7 @@ function parseAddresses(raw: unknown): CanonicalAddress[] {
       neighborhood: requiredTrimmed(item.neighborhood, "Bairro é obrigatório."),
       city: requiredTrimmed(item.city, "Cidade é obrigatória."),
       state,
+      isPrimary,
     };
   });
 }

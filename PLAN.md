@@ -99,6 +99,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 
 - **D14 (usuário, 2026-12-21 S07, grill-me):** próxima frente = qualidade da base, **estendendo a aba Pendências** (sem aba nova). Tipos novos no modelo existente (um item por pessoa, Fingerprint = valor repetido, `IgnoredPending` para "não é problema"): duplicata por e-mail, duplicata por nome+data, sem contato, sem endereço, dado suspeito. Mantidos: telefone repetido, sem e-mail (exclui quem não tem contato nenhum), importado pendente (sem prazo). Ações: Fundir (toda duplicata; abre a ficha com a fusão pré-escolhida), Abrir ficha, Criar acompanhamento ("A fazer"), Ignorar. Cálculo na hora, meta < 1 s com 100 mil pessoas. Local, nada corrigido sozinho. Ignorar e voltar a mostrar passam a gravar na Auditoria (usuário, S07: "incluindo a auditoria do ignorar").
 - **D15 (usuário, 2026-12-22 S08, grill-me):** próxima frente = **saída de dados: exportar a lista de Pessoas em CSV**. Três arquivos no layout do modelo de importação (pessoas; contatos; endereços das pessoas filtradas), cada um com um botão num menu "Exportar CSV" na barra da lista, que mostra antes quantas pessoas vão sair. Exporta todos os resultados do filtro atual (a busca; não só a página), sem as excluídas, gerado no servidor. Separador `;` com BOM (abre no Excel brasileiro; a importação detecta o separador). Nome `pessoas_AAAA-MM-DD_HHMM.csv` (idem `contatos_`, `enderecos_`). Data dd/mm/aaaa; CPF com máscara. Célula que começa com `=`, `+`, `-` ou `@` sai com `'` na frente (anti-fórmula), e a importação passa a tirar esse `'` (não tira hoje; conferido). Cada exportação grava na Auditoria (tipo, quantidade, filtro). Fora: impressão e relatório. Grupo não é filtro da lista hoje (só a busca).
+- **D16 (usuário, 2026-12-22 S09, grill-me):** frente = **conforto**, em duas entregas. (1) **Principal:** no máximo um contato e um endereço principal por pessoa, marcados na ficha (marcar um desmarca o outro); o primeiro cadastrado vira principal sozinho, inclusive na base existente, e se o principal sai o próximo assume (nunca fica pessoa sem principal tendo contatos). A lista ganha as colunas "Contato" (principal) e "Cidade" (do endereço principal); no celular, uma linha a mais no cartão; na ficha, o principal aparece primeiro. Marcar fica na Auditoria como atualização ("Principal: sim/não"). CSV de contatos e de endereços ganha a coluna final opcional `principal` (`sim` ou vazio); sem ela vale a regra do primeiro. Na fusão ficam os principais da pessoa mantida. Busca continua por nome e CPF; CSV de pessoas sem colunas novas. (2) **Modo escuro:** segue `prefers-color-scheme` e tem um seletor no cabeçalho (Sistema, Claro, Escuro) guardado no navegador; é uma segunda versão dos mesmos tokens, definida no `DESIGN.md` antes do código, com contraste AA medido em todas as telas; cobre as cinco abas, formulários, modais e toasts (impressão, quando vier, sempre clara).
 
 ## 4. Etapas (micro-tarefas)
 
@@ -282,6 +283,11 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Exportar CSV (D15, 2026-12-22 14:56):** E1 (export-csv.ts, 8/8 oculto), E3 (importação tira o `'`, 3/3), E2 (rota + auditoria, teste 83), E4 (menu + Auditoria, teste 84), todos pelo Qoder em 24–60 s e na primeira tentativa (um arquivo por pedido). Eu ajustei o painel do menu (suspenso, ancorado no botão; links sem sublinhado) depois de ver os prints a 1280 e 375 px; a Auditoria mostra a exportação num cartão "Exportação" com o capítulo "Lista exportada". Suíte 124/124; banco real intacto. Aprendizado: o servidor de teste usa uma cópia do `dist` feita no prepare; depois de um build, prepare de novo antes de olhar a tela.
 - **Fechamento (2026-12-22 15:05):** S08 entregou teste 81 (desfazer da importação), causa do 6b, crítica de Pendências (25/40) e IMP-104, e a frente D15 (exportar CSV) com commits fc14bc4 e 0fea02e. Suíte 124/124. Kit (crud e C:\Prompts, skill verificar): contraprova que passa por build que não rodou; um arquivo por pedido quando o executor repete o esquecimento. Próxima sessão: escolher a próxima frente (conforto: contato/endereço principal, modo escuro; ou impressão/relatório) ou os achados maiores da crítica (trilho de metrô nos itens, ignorar todas de um tipo).
 
+### S09 — 2026-12-22
+
+- **Abertura (2026-12-22 15:11):** continuação na mesma conversa, depois do fechamento da S08 (f656410). Git em sincronia, sem mudanças de código pendentes; suíte 124/124 na S08. Grill-me da frente conforto → D16; plano na §11.
+- **Principal (D16 parte 1, 2026-12-22 17:45):** P1–P6 pelo Qoder, todos de primeira (19–63 s, um arquivo por pedido). A coordenadora corrigiu três coisas que os testes ou a medição mostraram: preenchimento da base O(n²) sem índice (>120 s com 100 mil pessoas → 361 ms com GROUP BY + índice por pessoa); invólucro que deixava o GET da ficha sem isPrimary (o campo foi para contactToApi/addressToApi); criação que ganhava capítulo "Atualização" na Auditoria (withPrimary: pessoa nova já entra com a marca; smoke 8 pegou). Testes 85–88; suíte 128/128; banco real intacto. Aprendizado: migração que roda em toda inicialização precisa de medição com base grande antes de integrar.
+
 ## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
 
 **Pedido (usuário, 2026-12-21):** "a tela de agenda de contatos pode trabalhar com formato de followup, inserindo registros com status, marcando datas de retornos e visual kanban". Decisões D10 a D12.
@@ -404,3 +410,22 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 | E5 | Verificação final contra D15 + suíte inteira | — | suíte; banco real intacto | E1–E4 |
 
 **Status §10 (2026-12-22 14:56):** E1–E4 VERIFICADAS (testes ocultos e-unit, 83, 84); E5 feita: suíte 124/124, banco real intacto, prints a 1280 e 375 px sem rolagem lateral.
+
+## 11. Plano S09: conforto (D16)
+
+**Contrato do principal:** colunas `IsPrimary INTEGER NOT NULL DEFAULT 0` em `Contacts` e `Addresses` (migração idempotente). `ensurePrimary(personId, operationId, createdAt)` em `server/db.ts`: para contatos e para endereços ativos, se nenhum tem `IsPrimary = 1`, marca o de menor Id; se mais de um, deixa só o de menor Id; cada mudança grava Auditoria Update (`FieldName` `IsPrimary`, valores `0`/`1`). `setPrimary(table: 'Contacts'|'Addresses', personId, recordId, operationId, createdAt)` desmarca os outros e marca este, auditando cada linha que muda (nada se já era). Chamada depois de toda gravação que mexe em contatos ou endereços (criar, editar, excluir, restaurar, fundir, importar) e, na migração, para toda a base (sem auditoria). Na API, contatos e endereços levam `isPrimary: boolean`; o servidor aceita no máximo um `true` por lista (vale o primeiro) e depois chama `ensurePrimary`. `GET /api/persons` devolve também `primaryContact` (valor formatado ou null) e `city` (do endereço principal ou null).
+
+| # | Micro-tarefa | Arquivos | Verificar | Depende |
+|---|---|---|---|---|
+| P1 | Migração `IsPrimary` + `ensurePrimary` + preenchimento da base | server/db.ts | teste oculto de banco | — |
+| P2 | Salvar/ler `isPrimary` na ficha + `ensurePrimary` em criar, editar, excluir, restaurar, fundir | server/index.ts | teste de API | P1 |
+| P3 | Lista devolve `primaryContact` e `city` | server/index.ts | teste de API | P2 |
+| P4 | Coluna `principal` na exportação e na importação | server/export-csv.ts, server/import.ts | teste oculto e ida e volta | P1 |
+| P5 | Ficha: marcar principal (contato e endereço) e mostrá-lo primeiro | client/src/App.tsx | teste de tela | P2 |
+| P6 | Lista: colunas Contato e Cidade (cartão no celular) | client/src/App.tsx | teste de tela + prints 1280/375 | P3, P5 |
+| M1 | Paleta escura no `DESIGN.md` (mesmos tokens) com contraste AA medido | DESIGN.md | cálculo de contraste | — |
+| M2 | Tokens escuros em `styles.css` (`prefers-color-scheme` e `[data-theme]`) | client/src/styles.css | prints nas cinco abas | M1 |
+| M3 | Seletor Sistema/Claro/Escuro no cabeçalho, guardado no navegador | client/src/App.tsx | teste de tela | M2 |
+| V | Verificação final contra D16 + suíte inteira + contraste | — | suíte; banco real intacto | todas |
+
+**Status §11 (2026-12-22 17:45):** P1–P6 VERIFICADAS (p-banco 9/9, e-unit 8/8, testes 85–88, suíte 128/128, prints 1280/375). Falta o modo escuro (M1–M3) e V.

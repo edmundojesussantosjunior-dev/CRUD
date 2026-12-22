@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { db, pad2, withTransaction, checkCpfUnique, applyPersonPayload, insertContact, insertAddress, nowLocalTimestamp, todayLocalIso } from "./db.js";
+import { db, pad2, withTransaction, checkCpfUnique, applyPersonPayload, withPrimary, insertContact, insertAddress, nowLocalTimestamp, todayLocalIso } from "./db.js";
 import { validateCpf, parsePersonPayload } from "./validation.js";
 
 export interface ImportResult {
@@ -830,8 +830,8 @@ export async function confirmImportOnePayload(
     const personId = Number(info.lastInsertRowid);
     
     applyPersonPayload(personId, canonical, operationId, createdAt, true);
-    for (const c of canonical.contacts) insertContact(personId, c, operationId, createdAt);
-    for (const a of canonical.addresses) insertAddress(personId, a, operationId, createdAt);
+    for (const c of withPrimary(canonical.contacts)) insertContact(personId, c, operationId, createdAt);
+    for (const a of withPrimary(canonical.addresses)) insertAddress(personId, a, operationId, createdAt);
     
     importedCount++;
   });

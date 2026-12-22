@@ -254,6 +254,7 @@ interface ContactRow {
   id?: number;
   type: ContactType;
   value: string;
+  isPrimary: boolean;
   saved: boolean;
   touched: boolean;
   fromServer?: boolean;
@@ -269,6 +270,7 @@ interface AddressRow {
   neighborhood: string;
   city: string;
   state: string;
+  isPrimary: boolean;
   saved: boolean;
   searching: boolean;
   touched: boolean;
@@ -306,7 +308,7 @@ function emptyLinkRow(): LinkRow {
 }
 
 function emptyContactRow(): ContactRow {
-  return { key: nextRowKey(), type: 'CellPhone', value: '', saved: false, touched: false };
+  return { key: nextRowKey(), type: 'CellPhone', value: '', isPrimary: false, saved: false, touched: false };
 }
 function emptyAddressRow(): AddressRow {
   return {
@@ -318,6 +320,7 @@ function emptyAddressRow(): AddressRow {
     neighborhood: '',
     city: '',
     state: '',
+    isPrimary: false,
     saved: false,
     searching: false,
     touched: false,
@@ -356,6 +359,7 @@ function sanitizeDraftContactRow(raw: unknown): ContactRow | null {
     ...(r.id !== undefined ? { id: r.id } : {}),
     type: r.type as ContactType,
     value: r.value,
+    isPrimary: r.isPrimary === true,
     saved: r.saved === true,
     touched: r.touched === true,
     fromServer: r.fromServer === true,
@@ -379,6 +383,7 @@ function sanitizeDraftAddressRow(raw: unknown): AddressRow | null {
     neighborhood: r.neighborhood as string,
     city: r.city as string,
     state: r.state as string,
+    isPrimary: r.isPrimary === true,
     saved: r.saved === true,
     searching: false,
     touched: r.touched === true,
@@ -469,7 +474,7 @@ function serializeFormValues(v: FormDraft): string {
     cpf: v.cpf,
     birthDate: v.birthDate,
     additionalInfo: v.additionalInfo,
-    contacts: v.contacts.map((r) => ({ id: r.id ?? null, type: r.type, value: r.value, saved: r.saved })),
+    contacts: v.contacts.map((r) => ({ id: r.id ?? null, type: r.type, value: r.value, isPrimary: r.isPrimary, saved: r.saved })),
     addresses: v.addresses.map((r) => ({
       id: r.id ?? null,
       zipCode: r.zipCode,
@@ -479,6 +484,7 @@ function serializeFormValues(v: FormDraft): string {
       neighborhood: r.neighborhood,
       city: r.city,
       state: r.state,
+      isPrimary: r.isPrimary,
       saved: r.saved,
     })),
     links: v.links.map((r) => ({
@@ -499,11 +505,14 @@ function cleanFormValues(initial: PersonDetail | null): FormDraft {
     additionalInfo: initial?.additionalInfo ?? '',
     contacts:
       initial && initial.contacts.length > 0
-        ? initial.contacts.map((c) => ({ key: nextRowKey(), id: c.id, type: c.type, value: c.value, saved: true, touched: true, fromServer: true }))
+        ? initial.contacts
+            .map((c) => ({ key: nextRowKey(), id: c.id, type: c.type, value: c.value, isPrimary: c.isPrimary === true, saved: true, touched: true, fromServer: true }))
+            .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
         : [emptyContactRow()],
     addresses:
       initial && initial.addresses.length > 0
-        ? initial.addresses.map((a) => ({
+        ? initial.addresses
+            .map((a) => ({
             key: nextRowKey(),
             id: a.id,
             zipCode: maskCep(a.zipCode),
@@ -513,11 +522,13 @@ function cleanFormValues(initial: PersonDetail | null): FormDraft {
             neighborhood: a.neighborhood,
             city: a.city,
             state: a.state,
+            isPrimary: a.isPrimary === true,
             saved: true,
             searching: false,
             touched: true,
             fromServer: true,
           }))
+            .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
         : [emptyAddressRow()],
     links:
       initial && initial.links && initial.links.length > 0
@@ -1095,36 +1106,42 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
   const [contacts, setContacts] = useState<ContactRow[]>(() => {
     if (restoredDraft) return restoredDraft.contacts;
     if (initial && initial.contacts.length > 0) {
-      return initial.contacts.map((c) => ({
-        key: nextRowKey(),
-        id: c.id,
-        type: c.type,
-        value: c.value,
-        saved: true,
-        touched: true,
-        fromServer: true,
-      }));
+      return initial.contacts
+        .map((c) => ({
+          key: nextRowKey(),
+          id: c.id,
+          type: c.type,
+          value: c.value,
+          isPrimary: c.isPrimary === true,
+          saved: true,
+          touched: true,
+          fromServer: true,
+        }))
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
     }
     return [emptyContactRow()];
   });
   const [addresses, setAddresses] = useState<AddressRow[]>(() => {
     if (restoredDraft) return restoredDraft.addresses;
     if (initial && initial.addresses.length > 0) {
-      return initial.addresses.map((a) => ({
-        key: nextRowKey(),
-        id: a.id,
-        zipCode: maskCep(a.zipCode),
-        number: a.number,
-        complement: a.complement ?? '',
-        street: a.street,
-        neighborhood: a.neighborhood,
-        city: a.city,
-        state: a.state,
-        saved: true,
-        searching: false,
-        touched: true,
-        fromServer: true,
-      }));
+      return initial.addresses
+        .map((a) => ({
+          key: nextRowKey(),
+          id: a.id,
+          zipCode: maskCep(a.zipCode),
+          number: a.number,
+          complement: a.complement ?? '',
+          street: a.street,
+          neighborhood: a.neighborhood,
+          city: a.city,
+          state: a.state,
+          isPrimary: a.isPrimary === true,
+          saved: true,
+          searching: false,
+          touched: true,
+          fromServer: true,
+        }))
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
     }
     return [emptyAddressRow()];
   });
@@ -1472,6 +1489,13 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
     patchLink(row.key, { saved: true, touched: true, fromServer: false, observation: row.observation.trim() });
   };
 
+  const setPrimaryContact = (key: number) => {
+    setContacts((rows) => rows.map((r) => ({ ...r, isPrimary: r.key === key })));
+  };
+  const setPrimaryAddress = (key: number) => {
+    setAddresses((rows) => rows.map((r) => ({ ...r, isPrimary: r.key === key })));
+  };
+
   const undoRemovedRow = (snapshot: RemovedRowSnapshot) => {
     if (!formRef.current) return;
     const section: FormSection =
@@ -1738,6 +1762,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         type: r.type,
         value: isPhoneType(r.type) ? formatPhoneInput(r.value) : r.value.trim(),
         digitsValue: isPhoneType(r.type) ? phoneDigits(r.value) : null,
+        isPrimary: r.isPrimary,
       })),
       addresses: addresses.map((r) => ({
         ...(r.id != null ? { id: r.id } : {}),
@@ -1748,6 +1773,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         neighborhood: r.neighborhood.trim(),
         city: r.city.trim(),
         state: r.state.trim().toUpperCase(),
+        isPrimary: r.isPrimary,
       })),
       links: linksPayload,
     };
@@ -2028,6 +2054,15 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                 <button
                   type="button"
                   className="btn btn--secondary"
+                  aria-pressed={row.isPrimary}
+                  aria-label={`Contato ${i + 1} principal`}
+                  onClick={() => setPrimaryContact(row.key)}
+                >
+                  Principal
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
                   onClick={() => (row.saved ? patchContact(row.key, { saved: false }) : saveContactRow(row, i))}
                 >
                   {row.saved ? 'Editar' : 'Confirmar'}
@@ -2232,6 +2267,15 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
                       ? 'Em edição'
                       : 'Aguardando preenchimento'}
                 </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  aria-pressed={row.isPrimary}
+                  aria-label={`Endereço ${i + 1} principal`}
+                  onClick={() => setPrimaryAddress(row.key)}
+                >
+                  Principal
+                </button>
                 <button
                   type="button"
                   className="btn btn--secondary"
@@ -2582,8 +2626,8 @@ function toBrazilUf(raw: string): string {
   const v = raw.trim().toUpperCase();
   return (BRAZIL_UFS as readonly string[]).includes(v) ? v : '';
 }
-interface ImportContactDraft { key: number; type: ContactType | ''; rawType: string; value: string }
-interface ImportAddressDraft { key: number; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string; rawUf: string }
+interface ImportContactDraft { key: number; type: ContactType | ''; rawType: string; value: string; isPrimary: boolean }
+interface ImportAddressDraft { key: number; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string; rawUf: string; isPrimary: boolean }
 interface ImportConfirmError { message: string; targetId: string }
 interface ImportDraft {
   name: string;
@@ -2610,7 +2654,10 @@ const IMPORT_ADDRESS_FIELDS: Partial<Record<keyof ImportAddressDraft, AddressFie
   cidade: 'city',
   uf: 'state',
 };
-const emptyImportAddress = (): ImportAddressDraft => ({ key: nextRowKey(), cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', rawUf: '' });
+const emptyImportAddress = (): ImportAddressDraft => ({ key: nextRowKey(), cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', rawUf: '', isPrimary: false });
+function csvIsPrimary(raw: unknown): boolean {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'sim';
+}
 function importBirthDateError(raw: string): string | undefined {
   if (!raw.trim() || toIsoDateOnly(raw)) return undefined;
   return `A data do arquivo ("${raw}") não é válida. Informe a data correta.`;
@@ -2631,8 +2678,8 @@ function toImportDraft(r: ImportRecord): ImportDraft {
     cpf: normalizeCpfDigits(r.person.cpf).length === 11 ? formatCpf(r.person.cpf) : r.person.cpf,
     birthDate: toIsoDateOnly(r.person.data_nascimento),
     additionalInfo: r.person.informacoes_adicionais,
-    contacts: r.contacts.map((c) => ({ key: nextRowKey(), type: toContactType(c.tipo), rawType: c.tipo, value: c.valor })),
-    addresses: r.addresses.map((a) => ({ key: nextRowKey(), cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: toBrazilUf(a.uf), rawUf: a.uf })),
+    contacts: r.contacts.map((c) => ({ key: nextRowKey(), type: toContactType(c.tipo), rawType: c.tipo, value: c.valor, isPrimary: csvIsPrimary((c as { principal?: string }).principal) })),
+    addresses: r.addresses.map((a) => ({ key: nextRowKey(), cep: a.cep, logradouro: a.logradouro, numero: a.numero, complemento: a.complemento, bairro: a.bairro, cidade: a.cidade, uf: toBrazilUf(a.uf), rawUf: a.uf, isPrimary: csvIsPrimary((a as { principal?: string }).principal) })),
   };
 }
 
@@ -2847,7 +2894,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
       : importBirthDateError(record.person.data_nascimento) ?? validateBirthDate(draft.birthDate);
     if (birthErr) { errors.birthDate = birthErr; items.push({ message: birthErr, targetId: 'imp-birth' }); }
     if (draft.contacts.length === 0) items.push({ message: 'Cadastre ao menos 1 contato válido.', targetId: 'imp-add-contact' });
-    const typedContacts: Array<{ type: ContactType; value: string }> = [];
+    const typedContacts: Array<{ type: ContactType; value: string; isPrimary: boolean }> = [];
     draft.contacts.forEach((c, i) => {
       if (c.type === '') {
         const err = importContactTypeError(c) ?? 'Escolha o tipo do contato.';
@@ -2855,7 +2902,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
         items.push({ message: `Contato ${i + 1}: ${err}`, targetId: `imp-contact-type-${c.key}` });
         return;
       }
-      typedContacts.push({ type: c.type, value: c.value });
+      typedContacts.push({ type: c.type, value: c.value, isPrimary: c.isPrimary });
       const err = validateContact(c.type, c.value, isPhoneType(c.type) ? phoneDigits(c.value) : undefined);
       if (err) { errors.contacts[c.key] = err; items.push({ message: `Contato ${i + 1}: ${err}`, targetId: `imp-contact-value-${c.key}` }); }
     });
@@ -2879,6 +2926,16 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
     setImportErrors(emptyImportErrors());
     clearReportedError();
     setBusy(true);
+    const confirmAddresses = draft.addresses.map((a) => ({
+      zipCode: a.cep,
+      street: a.logradouro,
+      number: a.numero,
+      complement: a.complemento.trim() ? a.complemento : null,
+      neighborhood: a.bairro,
+      city: a.cidade,
+      state: a.uf,
+      isPrimary: a.isPrimary,
+    }));
     try {
       await confirmImportRecord(sessionId, record.lineNumber, {
         name: draft.name,
@@ -2886,15 +2943,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
         birthDate: draft.birthDate,
         additionalInfo: draft.additionalInfo.trim() ? draft.additionalInfo : null,
         contacts: typedContacts,
-        addresses: draft.addresses.map((a) => ({
-          zipCode: a.cep,
-          street: a.logradouro,
-          number: a.numero,
-          complement: a.complemento.trim() ? a.complemento : null,
-          neighborhood: a.bairro,
-          city: a.cidade,
-          state: a.uf,
-        })),
+        addresses: confirmAddresses,
       });
       setConfirmedCount((n) => n + 1);
       applyNext(await nextImportRecord(sessionId));
@@ -3257,7 +3306,7 @@ function ImportWizard({ pushToast, onBackToPeople, onGoConference, onImported }:
                 ))}
               </tbody>
             </table>
-            <button ref={addContactButtonRef} type="button" id="imp-add-contact" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', rawType: '', value: '' }] })}>Adicionar contato</button>
+            <button ref={addContactButtonRef} type="button" id="imp-add-contact" className="btn btn--secondary btn--small" onClick={() => patchDraft({ contacts: [...draft.contacts, { key: nextRowKey(), type: 'CellPhone', rawType: '', value: '', isPrimary: false }] })}>Adicionar contato</button>
           </div>
 
           <div className="form-field">
@@ -5264,6 +5313,8 @@ export default function App() {
                       <th scope="col">Nº</th>
                       <th scope="col">Nome</th>
                       <th scope="col">CPF</th>
+                      <th scope="col">Contato</th>
+                      <th scope="col">Cidade</th>
                       <th scope="col">Nascimento</th>
                       <th scope="col">Idade</th>
                       <th scope="col">Ações</th>
@@ -5272,11 +5323,11 @@ export default function App() {
                   <tbody>
                     {listLoading ? (
                       <tr>
-                        <td colSpan={6}>Carregando pessoas...</td>
+                        <td colSpan={8}>Carregando pessoas...</td>
                       </tr>
                     ) : items.length === 0 ? (
                       <tr>
-                        <td colSpan={6}>
+                        <td colSpan={8}>
                           {search.trim()
                             ? `Nenhuma pessoa encontrada para “${search.trim()}”.`
                             : 'Nenhuma pessoa cadastrada ainda.'}
@@ -5295,6 +5346,8 @@ export default function App() {
                           </td>
                           <td data-label="Nome"><span className="person-name">{item.name}</span></td>
                           <td data-label="CPF">{formatCpf(item.cpf)}</td>
+                          <td data-label="Contato">{item.primaryContact || '—'}</td>
+                          <td data-label="Cidade">{item.city || '—'}</td>
                           <td data-label="Nascimento">{formatDateLocal(item.birthDate)}</td>
                           <td data-label="Idade">{isBirthDateValid(item.birthDate) ? formatAge(calculateAge(item.birthDate)) : '—'}</td>
                           <td data-label="Ações">

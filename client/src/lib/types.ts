@@ -7,6 +7,9 @@ export interface PersonListItem {
   name: string;
   cpf: string;
   birthDate: string;
+  /** Contato principal (valor formatado) e cidade do endereço principal (D16). */
+  primaryContact?: string | null;
+  city?: string | null;
 }
 
 export interface ContactPayload {
@@ -15,6 +18,7 @@ export interface ContactPayload {
   value: string;
   /** Só dígitos (DDI 55 opcional) para telefones; `null` para Email/Other. */
   digitsValue: string | null;
+  isPrimary?: boolean;
 }
 
 export interface AddressPayload {
@@ -26,6 +30,7 @@ export interface AddressPayload {
   neighborhood: string;
   city: string;
   state: string;
+  isPrimary?: boolean;
 }
 
 export type PersonLinkType = 'spouse' | 'parent' | 'child' | 'sibling';
