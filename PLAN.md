@@ -98,6 +98,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **D13 (usuário, 2026-12-21 S06):** busca na Auditoria aprovada (F14): filtra a "História por pessoa" por nome ou CPF na própria tela, sem acento e sem pontuação; o resto da Auditoria não muda. Toasts de 8 s ficam como estão (decisão anterior do usuário no PRODUCT.md); "chips de estado" fica fora por falta de definição.
 
 - **D14 (usuário, 2026-12-21 S07, grill-me):** próxima frente = qualidade da base, **estendendo a aba Pendências** (sem aba nova). Tipos novos no modelo existente (um item por pessoa, Fingerprint = valor repetido, `IgnoredPending` para "não é problema"): duplicata por e-mail, duplicata por nome+data, sem contato, sem endereço, dado suspeito. Mantidos: telefone repetido, sem e-mail (exclui quem não tem contato nenhum), importado pendente (sem prazo). Ações: Fundir (toda duplicata; abre a ficha com a fusão pré-escolhida), Abrir ficha, Criar acompanhamento ("A fazer"), Ignorar. Cálculo na hora, meta < 1 s com 100 mil pessoas. Local, nada corrigido sozinho. Ignorar e voltar a mostrar passam a gravar na Auditoria (usuário, S07: "incluindo a auditoria do ignorar").
+- **D15 (usuário, 2026-12-22 S08, grill-me):** próxima frente = **saída de dados: exportar a lista de Pessoas em CSV**. Três arquivos no layout do modelo de importação (pessoas; contatos; endereços das pessoas filtradas), cada um com um botão num menu "Exportar CSV" na barra da lista, que mostra antes quantas pessoas vão sair. Exporta todos os resultados do filtro atual (a busca; não só a página), sem as excluídas, gerado no servidor. Separador `;` com BOM (abre no Excel brasileiro; a importação detecta o separador). Nome `pessoas_AAAA-MM-DD_HHMM.csv` (idem `contatos_`, `enderecos_`). Data dd/mm/aaaa; CPF com máscara. Célula que começa com `=`, `+`, `-` ou `@` sai com `'` na frente (anti-fórmula), e a importação passa a tirar esse `'` (não tira hoje; conferido). Cada exportação grava na Auditoria (tipo, quantidade, filtro). Fora: impressão e relatório. Grupo não é filtro da lista hoje (só a busca).
 
 ## 4. Etapas (micro-tarefas)
 
@@ -271,6 +272,14 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Kit (2026-12-21 22:08):** skill de verificar ganhou "Todos os arquivos pedidos mudaram?" (entrega com um só dos dois arquivos; seletor por rótulo casando com o grupo de botões), no crud e no C:\Prompts.
 - **Fechamento S07 (2026-12-21 22:09):** entregues e enviados IMP-103 (b1595b9) e a lista de tipos no celular (fea3bcb); suíte 120/120; banco real intacto. Kit (crud e C:\Prompts, iguais): planejar ganhou "procure o que já existe antes de propor"; verificar ganhou "todos os arquivos pedidos mudaram?". Placar: Qoder 4 de 5 de primeira (a quinta sem o CSS), Kilo 1 de 1; Codex 2 de 6 achados úteis. Fica para a próxima: nenhuma pendência de código; sem teste o desfazer da importação com arquivo bloqueado; causa do 6b não confirmada.
 
+### S08 — 2026-12-21
+
+- **Abertura (2026-12-21 22:19):** continuação na mesma conversa. Pedido do usuário: (1) fechar os dois pontos sem verificação, (2) crítica do Impeccable em Pendências, (3) grill-me da próxima frente entre saída de dados e conforto; operação (atalho e backup agendado) retirada. Achado: a "Próxima ação" do STATE estava parada desde a S06 por um padrão errado nos scripts de checkpoint; STATE reescrito.
+- **Pontos sem verificação (2026-12-21 22:26):** teste 81 prova o desfazer da importação com `pessoas.csv` só leitura (contraprova sem o desfazer: a pessoa fica gravada). A primeira contraprova passou por engano: eu chamava `npm run build:server`, script que não existe, com a saída descartada, e o servidor não era recompilado. 6b: a versão antiga falhou 1 em 50 com `page.goto: net::ERR_ABORTED` (aviso de sair da página), a nova 50/50; causa confirmada. Primeira rodada enganada pelo filtro `6b.`, que também pegava o 16b.
+- **Crítica de Pendências (2026-12-21 22:28):** duas avaliações isoladas (A design, B detector/navegador com Haiku). 25/40; veredito: genérica para o sistema (sem trilho/estações). 16 achados (3 P1: item sem a linguagem de metrô, lote antes da lista sem confirmação, Fundir só com a primeira pessoa). Corrigido na leitura: o detalhe já cita os nomes das outras pessoas, então F3 vale só para escolher quando há 3+. Detector: 0 no código (só regex), 1 aviso de easing antigo na URL, que abre em Pessoas.
+- **Ajustes da crítica (IMP-104, 2026-12-21 22:36):** lote depois da lista com concordância, CPF sem quebra, seleção com borda de 2px, tipos zerados discretos (teste 82). Qoder fez de novo só o .tsx e não o .css; devolvido uma vez. Aprendizado: com este executor, um arquivo por pedido. Teste 83 (aba ativa visível) passou antes da mudança: achado descartado. Suíte 122/122.
+- **Grill-me (2026-12-22 14:37):** próxima frente = exportar a lista em CSV (D15; plano na §10). Corrigido na conferência: a importação não tira o `'` anti-fórmula; entrou como micro-tarefa E3. O filtro da lista é só a busca (não há filtro por grupo).
+
 ## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
 
 **Pedido (usuário, 2026-12-21):** "a tela de agenda de contatos pode trabalhar com formato de followup, inserindo registros com status, marcando datas de retornos e visual kanban". Decisões D10 a D12.
@@ -376,3 +385,18 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 | Q-d | Tela: rótulos e ordem dos oito tipos, botões Fundir e Criar acompanhamento chamando as props | client/src/Pending.tsx | contrato | sim |
 | Q-e | Coordenadora: ligar `onMergePerson` (ficha com `presetChoice`) e `onCreateFollowup` (FollowupForm com a pessoa fixa) no App, tipos no cliente | App.tsx, lib/types.ts, lib/pendingApi | Q-a–Q-d | — |
 | Q-f | Verificação final: testes ocultos, testes de tela 79+, suíte inteira, Codex na Q-e | — | Q-e | — |
+
+## 10. Plano S08: exportar a lista em CSV (D15)
+
+**Contrato (vale para todos os prompts):**
+- `server/export-csv.ts` (novo): `csvCell(v: string): string` (prefixa `'` se começa com `= + - @`; põe entre aspas se tem `;`, `"`, quebra de linha, dobrando `"`); `buildExportCsv(kind: 'pessoas'|'contatos'|'enderecos', db, personIds: number[]): string` com BOM, cabeçalho igual ao modelo, separador `;`, linhas `\r\n`; data dd/mm/aaaa e CPF mascarado.
+- `server/index.ts`: o filtro da `GET /api/persons` vira função `filterPersons(search)` reaproveitada; nova `GET /api/export/:kind?search=` responde `text/csv; charset=utf-8` com `Content-Disposition: attachment; filename="<kind>_AAAA-MM-DD_HHMM.csv"`, 400 para kind inválido, e grava na Auditoria (TableName `Export`, FieldName `Export`, valor `<kind>:<N>:<busca>`).
+- Importação: valor de célula que começa com `'` seguido de `= + - @` perde o `'`.
+
+| # | Micro-tarefa | Arquivos | Verificar | Depende |
+|---|---|---|---|---|
+| E1 | `export-csv.ts` (funções puras) | server/export-csv.ts | teste unitário oculto de csvCell e buildExportCsv | — |
+| E2 | Rota de exportação + auditoria + `filterPersons` | server/index.ts | teste de API (cabeçalhos, 400, Auditoria) | E1 |
+| E3 | Importação tira o `'` anti-fórmula | server/import-stream.ts | teste: exportar e reimportar `=1+1` volta igual | — (paralela a E1) |
+| E4 | Menu "Exportar CSV" com contagem na lista | client/src/App.tsx | teste de tela: 3 opções, contagem, download com nome certo | E2 |
+| E5 | Verificação final contra D15 + suíte inteira | — | suíte; banco real intacto | E1–E4 |

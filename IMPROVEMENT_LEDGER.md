@@ -5,13 +5,13 @@
 - **Atualizado em:** 2026-12-21 16:50
 - **Execução ativa:** RUN-20261218-recuperacao
 - **Fase / iteração:** Fase A, iteração 1 de 3
-- **Próximo ID de finding livre:** IMP-104
+- **Próximo ID de finding livre:** IMP-105
 - **Nota:** a tabela reflete o campo `Status` dos blocos formais. IMP-018…025 aparecem como APPROVED no bloco original, mas foram tratados depois em seções de formato antigo (`## IMP-NNN`, status no texto), assim como IMP-026…041: confira lá antes de reabrir. A partir do IMP-042 o formato é o do kit.
 
 | Status | Findings |
 |---|---|
 | IDENTIFIED | - |
-| VERIFIED | IMP-103, IMP-102, IMP-101, IMP-100, IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
+| VERIFIED | IMP-104, IMP-103, IMP-102, IMP-101, IMP-100, IMP-098, IMP-099, IMP-097, IMP-095, IMP-096, IMP-086, IMP-087, IMP-088, IMP-089, IMP-090, IMP-091, IMP-092, IMP-093, IMP-094, IMP-084, IMP-085, IMP-064, IMP-065, IMP-061, IMP-063, IMP-062, IMP-060, IMP-059, IMP-057, IMP-058, IMP-056, IMP-018, IMP-019, IMP-020, IMP-021, IMP-022, IMP-023, IMP-024, IMP-025, IMP-055, IMP-054, IMP-050, IMP-052, IMP-053, IMP-042, IMP-043, IMP-045, IMP-046, IMP-047, IMP-048, IMP-049, IMP-003, IMP-004, IMP-005, IMP-006, IMP-007, IMP-008, IMP-009, IMP-010, IMP-011, IMP-012, IMP-013, IMP-014, IMP-015, IMP-016, IMP-066, IMP-067, IMP-068, IMP-069, IMP-070, IMP-071, IMP-072, IMP-073, IMP-074, IMP-075, IMP-076, IMP-077, IMP-078, IMP-079, IMP-080, IMP-081, IMP-082, IMP-083 |
 | REJECTED | IMP-002, IMP-017, IMP-051, IMP-044, IMP-001 |
 
 | Execução | Estado | Início | Fim |
@@ -752,7 +752,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05, S06, S07
+- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05, S06, S07, S08
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -777,6 +777,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S05 | os mesmos da S04 | os que cada terminal escolher | sim (cópia de `git archive`) | 2026-12-21: só planejamento até aqui; nenhuma delegação nova |
 | S06 | os mesmos da S05 (sem freebuff) | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura; delegações a registrar |
 | S07 | Qoder, Kilo, opencode (reserva); Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura; frente de qualidade planejada |
+| S08 | Qoder, Kilo, opencode (reserva); Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura |
 
 ### Atribuições
 
@@ -899,6 +900,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | qb | IMP-103 | Executor (Qoder) | linha de comando | S07 | cópia isolada `arena/qb` | VERIFICADA | 2026-12-21 21:07; sem contato, sem endereço, suspeitos; 40 s; oculto b 13/13 |
 | qg | IMP-103 | Executor (Qoder) | linha de comando | S07 | cópia isolada `arena/qg` | VERIFICADA | 2026-12-21 21:07; auditoria do ignorar; 20 s; oculto g 17/17 (o teste G da coordenadora estava errado e foi corrigido) |
 | qs | IMP-103 | Executor (Qoder) | linha de comando | S07 | cópia isolada `arena/qs` | PARCIAL | 2026-12-21 21:24; lista de seleção no celular; 25 s; fez o select mas não o CSS pedido; CSS completado pela coordenadora (especificidade `.pending .pending-kind-select` por causa de `.field`); teste 80 |
+| qc | IMP-104 | Executor (Qoder) | linha de comando | S08 | cópia isolada `arena/qc` | VERIFICADA | 2026-12-21 22:36; lote, CPF, seleção, zerados; 31 s só com o .tsx (de novo sem o .css, apesar do pedido); devolvido uma vez, CSS em 17 s; teste 82 |
 | b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações
@@ -1980,3 +1982,15 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | 2026-12-21 20:52 | → IN_PROGRESS | coordenadora (S07) | Q-a e Q-d disparados |
 | 2026-12-21 21:07 | IN_PROGRESS → VERIFIED | coordenadora (S07) | Q-a, Q-b, Q-g (Qoder) e Q-d (Kilo) aprovados de primeira; Q-c e Q-e pela coordenadora. Codex na integração: 6 achados, 2 corrigidos (formulário fechava só ao salvar e ficava aberto ao trocar de aba, agora fecha e devolve o foco; guarda contra fundir consigo), 4 rejeitados com evidência (a aba recarrega ao voltar; criar acompanhamento não resolve pendência; 100 mil pessoas < 1 s medido). Conferência visual: 375 px sem rolagem; Auditoria mostrava 'Cadastro' e 'no-email:' cru, corrigido para 'Pendência ignorada' e o nome do tipo. Teste 79; suíte 119/119; banco real intacto |
 | 2026-12-21 21:24 | VERIFIED (sem mudança) | coordenadora (S07) | melhoria pedida pelo usuário: tipos de pendência como lista de seleção até 560 px (teste 80) |
+
+#### IMP-104 - Ajustes baratos da crítica de Pendências
+
+- **Status:** VERIFIED
+- **Executor:** Qoder, sessão S08
+- **Priority:** MEDIUM
+- **Autor:** crítica do Impeccable (S08), escolha do usuário "corrigir os baratos"
+- **Problema e critérios:** lote acima da lista e "Ignorar as 1"; CPF quebrando a 375 px; tipo selecionado só por cor; tipos zerados com o mesmo peso. Teste 82. Descartados: aba ativa escondida no celular (só ocorre ao redimensionar a janela; o teste 83 passou antes da mudança) e Fundir sem escolha (decisão Q13: a escolha é trocável na tela de fusão).
+- **Historico:**
+| Data/hora | Transição | Quem | Motivo/evidência |
+|---|---|---|---|
+| 2026-12-21 22:36 | → VERIFIED | coordenadora (S08) | teste 82 falhou antes e passa; suíte 122/122; banco real intacto |

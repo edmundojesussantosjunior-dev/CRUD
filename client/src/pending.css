@@ -48,9 +48,13 @@
 .pending .pending-choice[aria-pressed="true"],
 .pending .pending-choice[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--info-bg);
-  border: 1px solid var(--primary-blue);
+  border: 2px solid var(--primary-blue);
   color: var(--ink);
   font-weight: 700;
+}
+.pending .pending-choice[data-empty="true"]:not([aria-pressed="true"]) {
+  color: var(--ink-soft);
+  font-weight: 400;
 }
 .pending-row__text {
   min-width: 0;

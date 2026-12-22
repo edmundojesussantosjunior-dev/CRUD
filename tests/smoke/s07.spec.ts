@@ -1,4 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 /* S07: importação endurecida (codificação, confirmação dupla) e nome atual na Auditoria. */
 const RUN = String(Date.now()).slice(-6);
@@ -124,4 +127,49 @@ test('80. pendências no celular: tipo escolhido numa lista, sem os oito botões
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByRole('button', { name: /^Dado suspeito \(\d+\)$/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(lista).toBeHidden();
+});
+
+test('81. importação: se o arquivo não aceita a marca, a pessoa não fica gravada', async ({ request }) => {
+  const doc = cpf();
+  const id = await sessao(request, `nome;cpf;data_nascimento;informacoes_adicionais\nTrava ${LET};${doc};1990-05-20;\n`);
+  // Mesmo caminho do servidor do smoke (tests/smoke/prepare.mjs): <tmp>/cadastro-smoke-sandbox/importacoes/<sessão>.
+  const arquivo = path.join(os.tmpdir(), 'cadastro-smoke-sandbox', 'importacoes', id, 'pessoas.csv');
+  expect(fs.existsSync(arquivo)).toBe(true);
+  fs.chmodSync(arquivo, 0o444); // só leitura: a troca do arquivo pela versão marcada falha
+  try {
+    const r = await request.post(`/api/import/sessions/${id}/confirm`, { data: { lineNumber: 2, person: payload(`Trava ${LET}`, doc) } });
+    expect(r.status()).toBe(500);
+    expect((await r.json()).message).toContain('nada foi gravado');
+    expect((await (await request.get(`/api/persons?search=${doc}`)).json()).total).toBe(0);
+  } finally {
+    fs.chmodSync(arquivo, 0o666);
+  }
+  const ok = await request.post(`/api/import/sessions/${id}/confirm`, { data: { lineNumber: 2, person: payload(`Trava ${LET}`, doc) } });
+  expect(ok.status(), await ok.text()).toBe(201);
+  expect((await (await request.get(`/api/persons?search=${doc}`)).json()).total).toBe(1);
+});
+
+test('82. pendências: lote depois da lista e com concordância, CPF inteiro, seleção e tipos zerados visíveis', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Pendências' }).click();
+  await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false');
+  const linhas = page.locator('.pending-row');
+  await expect(linhas.first()).toBeVisible();
+  const n = await linhas.count();
+  const lote = page.getByRole('button', { name: n === 1 ? 'Ignorar esta pendência' : `Ignorar as ${n} desta página` });
+  await expect(lote).toBeVisible();
+  // O lote vem depois da lista, não acima dela.
+  expect(await lote.evaluate((b) => !!(document.querySelector('ul.restore-list')!.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  // CPF num trecho que não quebra.
+  const cpf = linhas.first().locator('.nowrap');
+  await expect(cpf).toContainText(/CPF \d{3}\.\d{3}\.\d{3}-\d{2}/);
+  expect(await cpf.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe('nowrap');
+  // Tipo selecionado com borda mais grossa; tipo zerado discreto.
+  const ativo = page.locator('.pending-kind-group .pending-choice[aria-pressed="true"]');
+  expect(await ativo.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('2px');
+  const zerado = page.locator('.pending-kind-group .pending-choice[data-empty="true"]').first();
+  await expect(zerado).toHaveText(/\(0\)$/);
+  const corZero = await zerado.evaluate((e) => getComputedStyle(e).color);
+  const corAtivo = await ativo.evaluate((e) => getComputedStyle(e).color);
+  expect(corZero).not.toBe(corAtivo);
 });

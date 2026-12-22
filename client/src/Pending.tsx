@@ -256,6 +256,7 @@ export function Pending(props: PendingProps) {
             type="button"
             className="btn pending-choice"
             aria-pressed={kind === k}
+            data-empty={(countFor(k)?.open ?? 0) === 0 ? 'true' : undefined}
             onClick={() => changeKind(k)}
           >
             {KIND_LABELS[k]} ({countFor(k)?.open ?? 0})
@@ -284,27 +285,11 @@ export function Pending(props: PendingProps) {
 
       {loadError ? <InlineReadError message={loadError} onRetry={() => void loadAllRef.current()} /> : null}
 
-      {!ignored && items.length > 0 ? (
-        <button
-          type="button"
-          className="btn btn--secondary btn--small"
-          disabled={saving}
-          onClick={() =>
-            void toggleIgnoredMany(
-              items.map((item) => ({ kind: item.kind, personId: item.personId, fingerprint: item.fingerprint })),
-              true,
-            )
-          }
-        >
-          Ignorar as {items.length} desta página
-        </button>
-      ) : null}
-
       <ul className="restore-list" ref={listRef} aria-busy={loading}>
         {items.map((item, index) => (
           <li key={`${item.kind}-${item.personId}-${item.fingerprint}`} className="restore-row pending-row">
             <span className="pending-row__text">
-              <strong>{item.personName}</strong> — CPF {item.cpf}
+              <strong>{item.personName}</strong> — <span className="nowrap">CPF {item.cpf}</span>
               <span className="pending-row__detail">{item.detail}</span>
             </span>
             <div className="row-actions">
@@ -353,6 +338,22 @@ export function Pending(props: PendingProps) {
           </li>
         ))}
       </ul>
+
+      {!ignored && items.length > 0 ? (
+        <button
+          type="button"
+          className="btn btn--secondary btn--small"
+          disabled={saving}
+          onClick={() =>
+            void toggleIgnoredMany(
+              items.map((item) => ({ kind: item.kind, personId: item.personId, fingerprint: item.fingerprint })),
+              true,
+            )
+          }
+        >
+          {items.length === 1 ? 'Ignorar esta pendência' : `Ignorar as ${items.length} desta página`}
+        </button>
+      ) : null}
 
       {loading && items.length === 0 ? (
         <p className="empty-note">Carregando pendências…</p>

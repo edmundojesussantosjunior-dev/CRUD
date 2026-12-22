@@ -2,30 +2,33 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-21 22:09
-- **Sessão:** S07
+- **Atualizado em:** 2026-12-22 14:37
+- **Sessão:** S08
 - **Modo:** MULTIAGENTE
-- **Estado:** PAUSADO
+- **Estado:** AGUARDANDO_USUÁRIO
 
 ## Objetivo
 
-Recuperar um estado confiável do cadastro de pessoas e entregar a importação por CPF. Detalhe em `PLAN.md` → "Plano atual — S01".
+Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo usuário. Histórico em `PLAN.md` (§8 S05, §9 S07 e Diário).
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S07 fechada
+- **Etapa ou fase atual:** S08: plano do usuário em ordem — (1) teste do desfazer com arquivo bloqueado e investigação do 6b, (2) crítica do Impeccable na aba Pendências, (3) grill-me da próxima frente entre saída de dados e conforto (operação ficou fora, decisão do usuário).
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-101 VERIFIED; suíte 115/115; banco real intacto.
+- **Última coisa concluída *e verificada*:** IMP-104 (ajustes da crítica) e teste 81; suíte 122/122; banco real intacto.
+
 ## Próxima ação
-Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras da crítica (CPF a 375 px, toasts de 8 s, seleção em lote em Grupos) e F14 (busca na Auditoria).
+
+Com o OK do usuário: commit do IMP-104/teste 81/registros e disparo de E1 e E3 em paralelo (PLAN.md §10), com testes ocultos escritos antes.
+
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
 |---|---|---|---|---|
 
 ## Aguardando o usuário
 
-- Nada pendente.
+- OK para commit e para disparar E1 e E3 (D15).
 
 ## Bloqueios e riscos ativos
 
@@ -33,8 +36,10 @@ Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Não testado: desfazer a gravação quando o arquivo de pessoas está bloqueado.
-- Teste 6b: correção provável (espera a ficha fechar antes de navegar); a falha não foi reproduzida nem com a versão antiga (12/12), então a causa segue sem confirmação.
+- Sem commit: teste 81, IMP-104 e os registros da S08.
+- O script `build:server` não existe no package.json; só `npm run build` recompila o servidor. Verificações finais sempre usaram `npm run build`.
+- O `STATE.md` ficou com a "Próxima ação" desatualizada de S06 a S07: os scripts de checkpoint procuravam a seção com linha em branco e não a encontravam; corrigido nesta reescrita.
+
 - Ao subir o app real, a tabela Followups será criada no database.sqlite real (além das de Grupos e Pendências).
 - Ao subir o app real, as tabelas Groups, GroupMembers e IgnoredPending e dois índices de Contacts serão criados no database.sqlite real.
 - IMP-085: as correções posteriores à revisão do Codex foram conferidas só pela coordenadora (teste 44 e suíte); a transição não foi vista em Firefox, Safari nem em celular real.
@@ -47,7 +52,7 @@ Na próxima sessão, perguntar ao usuário a próxima frente; candidatas: sobras
 
 ## Arquivos do projeto
 
-- `PLAN.md` — objetivo, critérios, decisões, etapas e diário (plano vigente: "Plano atual — S01")
-- `IMPROVEMENT_LEDGER.md` — findings IMP-001…099
+- `PLAN.md` — objetivo, critérios, decisões, etapas e diário
+- `IMPROVEMENT_LEDGER.md` — findings IMP-001…103
 - `PRODUCT.md` e `DESIGN.md` — verdade do produto e sistema visual
 - `client/`, `server/`, `tests/smoke/` — aplicação e suíte
