@@ -2,7 +2,7 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-22 14:37
+- **Atualizado em:** 2026-12-22 14:56
 - **Sessão:** S08
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -16,11 +16,11 @@ Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo us
 - **Etapa ou fase atual:** S08: plano do usuário em ordem — (1) teste do desfazer com arquivo bloqueado e investigação do 6b, (2) crítica do Impeccable na aba Pendências, (3) grill-me da próxima frente entre saída de dados e conforto (operação ficou fora, decisão do usuário).
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** IMP-104 (ajustes da crítica) e teste 81; suíte 122/122; banco real intacto.
+- **Última coisa concluída *e verificada*:** D15 exportar CSV (E1–E5): suíte 124/124, banco real intacto, prints conferidos.
 
 ## Próxima ação
 
-Com o OK do usuário: commit do IMP-104/teste 81/registros e disparo de E1 e E3 em paralelo (PLAN.md §10), com testes ocultos escritos antes.
+Pedir OK de commit e push da exportação (server/export-csv.ts, server/index.ts, server/import-stream.ts, client/src/App.tsx, client/src/styles.css, tests/smoke/s07.spec.ts e registros); depois, fechamento da sessão quando o usuário pedir.
 
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
@@ -28,7 +28,7 @@ Com o OK do usuário: commit do IMP-104/teste 81/registros e disparo de E1 e E3 
 
 ## Aguardando o usuário
 
-- OK para commit e para disparar E1 e E3 (D15).
+- OK de commit e push da exportação em CSV.
 
 ## Bloqueios e riscos ativos
 
@@ -36,7 +36,7 @@ Com o OK do usuário: commit do IMP-104/teste 81/registros e disparo de E1 e E3 
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Sem commit: teste 81, IMP-104 e os registros da S08.
+- Sem commit: exportação em CSV (6 arquivos de código e teste) e registros da S08.
 - O script `build:server` não existe no package.json; só `npm run build` recompila o servidor. Verificações finais sempre usaram `npm run build`.
 - O `STATE.md` ficou com a "Próxima ação" desatualizada de S06 a S07: os scripts de checkpoint procuravam a seção com linha em branco e não a encontravam; corrigido nesta reescrita.
 

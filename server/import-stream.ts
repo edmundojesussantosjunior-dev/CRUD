@@ -27,8 +27,9 @@ export interface OrphanReport {
 }
 
 // Parser de linha/registro CSV com aspas "" (aceita quebra de linha interna via \n).
-function splitCsvLine(line: string, delim: string): string[] {
+export function splitCsvLine(line: string, delim: string): string[] {
   const out: string[] = [];
+  const unquoteGuard = (f: string) => (f.length >= 2 && f[0] === "'" && '=+-@'.includes(f[1]) ? f.slice(1) : f);
   let cur = '';
   let quoted = false;
   for (let i = 0; i < line.length; i++) {
@@ -48,13 +49,13 @@ function splitCsvLine(line: string, delim: string): string[] {
       quoted = true;
       cur = '';
     } else if (c === delim) {
-      out.push(cur);
+      out.push(unquoteGuard(cur));
       cur = '';
     } else {
       cur += c;
     }
   }
-  out.push(cur);
+  out.push(unquoteGuard(cur));
   return out;
 }
 

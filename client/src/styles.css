@@ -271,6 +271,51 @@ input:disabled, select:disabled, textarea:disabled {
   align-items: flex-end;
   margin-bottom: 14px;
 }
+.export-menu {
+  position: relative;
+}
+.export-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.export-menu > summary::-webkit-details-marker {
+  display: none;
+}
+/* Painel suspenso ancorado no botão: não empurra a barra nem a lista. */
+.export-menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 320px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-overlay);
+}
+.export-menu__panel p {
+  margin: 0 0 10px;
+  color: var(--ink-soft);
+}
+.export-menu__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.export-menu__links a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+@media (max-width: 560px) {
+  .export-menu__panel {
+    left: 0;
+    right: auto;
+    width: 100%;
+  }
+}
 .table-wrap {
   background: var(--surface);
   border: 1px solid var(--border);

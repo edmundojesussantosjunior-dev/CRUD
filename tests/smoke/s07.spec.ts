@@ -173,3 +173,48 @@ test('82. pendências: lote depois da lista e com concordância, CPF inteiro, se
   const corAtivo = await ativo.evaluate((e) => getComputedStyle(e).color);
   expect(corZero).not.toBe(corAtivo);
 });
+
+test('83. exportar: CSV da busca com nome datado, auditoria e ida e volta na importação', async ({ request }) => {
+  const doc = cpf();
+  const nome = `Exporta ${LET}`;
+  const r = await request.post('/api/persons', { data: { ...payload(nome, doc), additionalInfo: '=1+1' } });
+  expect(r.ok(), await r.text()).toBe(true);
+  const ruim = await request.get('/api/export/planilha?search=x');
+  expect(ruim.status()).toBe(400);
+  const res = await request.get(`/api/export/pessoas?search=${encodeURIComponent(nome)}`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('text/csv');
+  expect(res.headers()['content-disposition']).toMatch(/attachment; filename="pessoas_\d{4}-\d{2}-\d{2}_\d{4}\.csv"/);
+  const csv = await res.text();
+  const linhas = csv.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+  expect(linhas).toEqual(['nome;cpf;data_nascimento;informacoes_adicionais', `${nome};${doc.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')};20/05/1990;'=1+1`]);
+  const cont = await (await request.get(`/api/export/contatos?search=${encodeURIComponent(nome)}`)).text();
+  expect(cont).toContain(';email;');
+  const audit = await (await request.get('/api/audit')).json();
+  expect(audit.some((a: { tableName: string; newValue: string }) => a.tableName === 'Export' && a.newValue === `pessoas:1:${nome}`)).toBe(true);
+  const id = await sessao(request, csv);
+  const next = await (await request.get(`/api/import/sessions/${id}/next`)).json();
+  expect(next.record?.person?.informacoes_adicionais).toBe('=1+1');
+});
+
+test('84. exportar: menu na lista com a contagem e registro legível na Auditoria', async ({ page, request }) => {
+  const nome = `Menu ${LET}`;
+  const r = await request.post('/api/persons', { data: payload(nome, cpf()) });
+  expect(r.ok(), await r.text()).toBe(true);
+  await page.goto('/');
+  await page.getByLabel('Busca (nome ou CPF)').fill(nome);
+  await expect(page.locator('.people-view').getByText(nome)).toBeVisible();
+  await page.getByText('Exportar CSV', { exact: true }).click();
+  const menu = page.locator('.export-menu');
+  await expect(menu).toContainText('1 pessoa da busca atual');
+  const link = menu.getByRole('link', { name: 'Pessoas' });
+  await expect(menu.getByRole('link')).toHaveText(['Pessoas', 'Contatos', 'Endereços']);
+  expect(await link.getAttribute('href')).toBe(`/api/export/pessoas?search=${encodeURIComponent(nome)}`);
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  expect(download.suggestedFilename()).toMatch(/^pessoas_\d{4}-\d{2}-\d{2}_\d{4}\.csv$/);
+  await page.getByRole('tab', { name: 'Auditoria' }).click();
+  await page.getByLabel('Buscar na história').fill('Exportação');
+  await page.locator('.person-timelines').getByRole('button').first().click();
+  await expect(page.getByText('Lista exportada').first()).toBeVisible();
+  await expect(page.getByText(`Pessoas: 1 pessoa, busca "${nome}"`).first()).toBeVisible();
+});

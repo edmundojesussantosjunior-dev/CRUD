@@ -3513,6 +3513,7 @@ const FIELD_LABELS: Record<string, string> = {
   vínculo: 'Vínculo',
   'tipo de vínculo': 'Tipo de vínculo',
   observação: 'Observação',
+  export: 'Exportação',
 };
 
 function fieldLabel(fieldName: string): string {
@@ -3541,6 +3542,17 @@ function auditValue(fieldName: string, value: string | null): string {
     const label = PENDING_KIND_LABELS[kind] ?? kind;
     const key = rest.join(':');
     return key && !/^(birth-|zip-no-street)/.test(key) ? `${label} (${key})` : label;
+  }
+  if (f === 'export') {
+    const [kind, countRaw, ...rest] = value.split(':');
+    const label =
+      kind === 'pessoas' ? 'Pessoas' : kind === 'contatos' ? 'Contatos' : kind === 'enderecos' ? 'Endereços' : kind;
+    const count = Number.parseInt(countRaw, 10);
+    const countText = Number.isFinite(count)
+      ? `${count.toLocaleString('pt-BR')} ${count === 1 ? 'pessoa' : 'pessoas'}`
+      : countRaw;
+    const search = rest.join(':').trim();
+    return `${label}: ${countText}${search ? `, busca "${search}"` : ', sem busca'}`;
   }
   /* IMP-022(3): CEP cru de 8 dígitos sai mascarado 00000-000 (como CPF/telefone);
      valor já formatado é exibido como está, sem dupla máscara. */
@@ -3594,6 +3606,7 @@ const TABLE_LABELS: Record<string, string> = {
   GroupMembers: 'Participação em grupo',
   Followups: 'Acompanhamento',
   IgnoredPending: 'Pendência',
+  Export: 'Exportação',
   AuditLogs: 'Auditoria',
 };
 
@@ -3758,6 +3771,8 @@ function chapterLabel(group: AuditGroup): string {
   if (memberOnly) return group.operation === 'Insert' ? 'Entrada em grupo' : 'Saída de grupo';
   const pendingOnly = group.records.length > 0 && group.records.every((record) => record.tableName === 'IgnoredPending');
   if (pendingOnly) return group.operation === 'Insert' ? 'Pendência ignorada' : 'Pendência voltou a aparecer';
+  const exportOnly = group.records.length > 0 && group.records.every((record) => record.tableName === 'Export');
+  if (exportOnly) return 'Lista exportada';
   switch (group.operation) {
     case 'Insert':
       return linkOnly ? 'Criação de vínculo' : 'Cadastro';
@@ -5115,6 +5130,42 @@ export default function App() {
                 >
                   Importar
                 </button>
+                <details className="export-menu">
+                  <summary className="btn btn--secondary">Exportar CSV</summary>
+                  {(() => {
+                    const trimmedSearch = search.trim();
+                    const count = total.toLocaleString('pt-BR');
+                    return (
+                      <div className="export-menu__panel">
+                        <p>
+                          {`${count} ${total === 1 ? 'pessoa' : 'pessoas'} ${
+                            trimmedSearch === '' ? 'da lista inteira' : 'da busca atual'
+                          }`}
+                        </p>
+                        {total === 0 ? (
+                          <p>Nada para exportar.</p>
+                        ) : (
+                          <div className="export-menu__links">
+                            {([
+                              { kind: 'pessoas', label: 'Pessoas' },
+                              { kind: 'contatos', label: 'Contatos' },
+                              { kind: 'enderecos', label: 'Endereços' },
+                            ] as const).map(({ kind, label }) => (
+                              <a
+                                key={kind}
+                                className="btn btn--secondary btn--small"
+                                href={`/api/export/${kind}?search=${encodeURIComponent(trimmedSearch)}`}
+                                download
+                              >
+                                {label}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </details>
                 {pendingImport.length > 0 ? (
                   <button
                     type="button"

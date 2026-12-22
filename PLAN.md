@@ -279,6 +279,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Crítica de Pendências (2026-12-21 22:28):** duas avaliações isoladas (A design, B detector/navegador com Haiku). 25/40; veredito: genérica para o sistema (sem trilho/estações). 16 achados (3 P1: item sem a linguagem de metrô, lote antes da lista sem confirmação, Fundir só com a primeira pessoa). Corrigido na leitura: o detalhe já cita os nomes das outras pessoas, então F3 vale só para escolher quando há 3+. Detector: 0 no código (só regex), 1 aviso de easing antigo na URL, que abre em Pessoas.
 - **Ajustes da crítica (IMP-104, 2026-12-21 22:36):** lote depois da lista com concordância, CPF sem quebra, seleção com borda de 2px, tipos zerados discretos (teste 82). Qoder fez de novo só o .tsx e não o .css; devolvido uma vez. Aprendizado: com este executor, um arquivo por pedido. Teste 83 (aba ativa visível) passou antes da mudança: achado descartado. Suíte 122/122.
 - **Grill-me (2026-12-22 14:37):** próxima frente = exportar a lista em CSV (D15; plano na §10). Corrigido na conferência: a importação não tira o `'` anti-fórmula; entrou como micro-tarefa E3. O filtro da lista é só a busca (não há filtro por grupo).
+- **Exportar CSV (D15, 2026-12-22 14:56):** E1 (export-csv.ts, 8/8 oculto), E3 (importação tira o `'`, 3/3), E2 (rota + auditoria, teste 83), E4 (menu + Auditoria, teste 84), todos pelo Qoder em 24–60 s e na primeira tentativa (um arquivo por pedido). Eu ajustei o painel do menu (suspenso, ancorado no botão; links sem sublinhado) depois de ver os prints a 1280 e 375 px; a Auditoria mostra a exportação num cartão "Exportação" com o capítulo "Lista exportada". Suíte 124/124; banco real intacto. Aprendizado: o servidor de teste usa uma cópia do `dist` feita no prepare; depois de um build, prepare de novo antes de olhar a tela.
 
 ## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
 
@@ -400,3 +401,5 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 | E3 | Importação tira o `'` anti-fórmula | server/import-stream.ts | teste: exportar e reimportar `=1+1` volta igual | — (paralela a E1) |
 | E4 | Menu "Exportar CSV" com contagem na lista | client/src/App.tsx | teste de tela: 3 opções, contagem, download com nome certo | E2 |
 | E5 | Verificação final contra D15 + suíte inteira | — | suíte; banco real intacto | E1–E4 |
+
+**Status §10 (2026-12-22 14:56):** E1–E4 VERIFICADAS (testes ocultos e-unit, 83, 84); E5 feita: suíte 124/124, banco real intacto, prints a 1280 e 375 px sem rolagem lateral.

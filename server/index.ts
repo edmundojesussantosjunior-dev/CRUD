@@ -57,6 +57,7 @@ import { registerFollowupRoutes } from "./followups-routes.js";
 import { registerPendingRoutes } from "./pending-routes.js";
 import { listOrphans, nextPending, markImported, reopenSkipped, readCsvHeader, lineState } from "./import-stream.js";
 import { normalizeCsvEncoding, CsvEncodingError } from "./csv-encoding.js";
+import { buildExportCsv } from "./export-csv.js";
 
 const app = express();
 /* MT-05: 4mb p/ upload de anexo em base64 (teto de 2 MiB binário) e p/ os
@@ -440,6 +441,30 @@ async function importConfirmOnePayload(person: { name: string; cpf: string; birt
   return confirmImportOnePayload(person);
 }
 
+type PersonFilterRow = { Id: number; Name: string; Cpf: string; BirthDate: string };
+function filterPersons(searchRaw: string): PersonFilterRow[] {
+  const rows = db.prepare(`SELECT Id, Name, Cpf, BirthDate FROM Persons WHERE IsDeleted = 0`).all() as unknown as PersonFilterRow[];
+  const needleNorm = normalizeText(searchRaw);
+  const hasLetter = /\p{L}/u.test(needleNorm);
+  const needleDigits = hasLetter ? "" : searchRaw.replace(/\D/g, "");
+  const filtered = rows.filter((r) => {
+    if (!needleNorm && !needleDigits) return true;
+    if (needleNorm && normalizeText(r.Name).includes(needleNorm)) return true;
+    if (needleDigits && r.Cpf.replace(/\D/g, "").includes(needleDigits)) return true;
+    return false;
+  });
+  filtered.sort((a, b) => {
+    const an = normalizeText(a.Name);
+    const bn = normalizeText(b.Name);
+    if (an < bn) return -1;
+    if (an > bn) return 1;
+    if (a.Cpf < b.Cpf) return -1;
+    if (a.Cpf > b.Cpf) return 1;
+    return a.Id - b.Id;
+  });
+  return filtered;
+}
+
 // GET /api/persons?search=&page=1
 app.get("/api/persons", (req, res) => {
   try {
@@ -447,27 +472,7 @@ app.get("/api/persons", (req, res) => {
     const pageRaw = Number(req.query.page ?? 1);
     const page = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
     const pageSize = 10;
-    const rows = db.prepare(`SELECT Id, Name, Cpf, BirthDate FROM Persons WHERE IsDeleted = 0`).all() as unknown as Array<{
-      Id: number; Name: string; Cpf: string; BirthDate: string;
-    }>;
-    const needleNorm = normalizeText(searchRaw);
-    const hasLetter = /\p{L}/u.test(needleNorm);
-    const needleDigits = hasLetter ? "" : searchRaw.replace(/\D/g, "");
-    const filtered = rows.filter((r) => {
-      if (!needleNorm && !needleDigits) return true;
-      if (needleNorm && normalizeText(r.Name).includes(needleNorm)) return true;
-      if (needleDigits && r.Cpf.replace(/\D/g, "").includes(needleDigits)) return true;
-      return false;
-    });
-    filtered.sort((a, b) => {
-      const an = normalizeText(a.Name);
-      const bn = normalizeText(b.Name);
-      if (an < bn) return -1;
-      if (an > bn) return 1;
-      if (a.Cpf < b.Cpf) return -1;
-      if (a.Cpf > b.Cpf) return 1;
-      return a.Id - b.Id;
-    });
+    const filtered = filterPersons(searchRaw);
     const total = filtered.length;
     const slice = filtered.slice((page - 1) * pageSize, page * pageSize);
     res.json({
@@ -1149,6 +1154,40 @@ app.get("/api/export", (_req, res) => {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Content-Disposition", "attachment; filename=\"cadastro-exportacao.json\"");
     res.send(JSON.stringify(payload, null, 2));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// GET /api/export/:kind?search= -> CSV das pessoas filtradas (pessoas, contatos ou enderecos)
+app.get("/api/export/:kind", (req, res) => {
+  try {
+    const rawKind = req.params.kind;
+    if (rawKind !== "pessoas" && rawKind !== "contatos" && rawKind !== "enderecos") {
+      throw new HttpError(400, "Tipo de exportação inválido.");
+    }
+    const kind = rawKind;
+    const search = typeof req.query.search === "string" ? req.query.search : "";
+    const ids = filterPersons(search).map((r) => r.Id);
+    const csv = buildExportCsv(kind, db, ids);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    logAudit({
+      operationId: randomUUID(),
+      operation: "Insert",
+      origin: null,
+      personId: null,
+      tableName: "Export",
+      recordId: 0,
+      fieldName: "Export",
+      oldValue: null,
+      newValue: `${kind}:${ids.length}:${search}`,
+      createdAt: nowLocalTimestamp(),
+    });
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${kind}_${stamp}.csv"`);
+    res.send(csv);
   } catch (err) {
     sendError(res, err);
   }
