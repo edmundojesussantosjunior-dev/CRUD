@@ -752,7 +752,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 
 - **Estado:** EM_ANDAMENTO
 - **Início:** 2026-12-18 15:05 · **Fim:** —
-- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05, S06, S07, S08, S09
+- **Sessões que trabalharam nesta execução:** S01, S02, S03, S04, S05, S06, S07, S08, S09, S10
 - **Tarefa-alvo:** continuar o projeto pelos novos prompts, com subagente Haiku (esforço baixo)
 - **Objetivo e definição de pronto:** ver `PLAN.md` → "Plano atual — S01" §1
 - **Critérios gerais de aceitação:** ver `PLAN.md` → "Plano atual — S01" §2 (C1…C3)
@@ -779,6 +779,7 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | S07 | Qoder, Kilo, opencode (reserva); Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura; frente de qualidade planejada |
 | S08 | Qoder, Kilo, opencode (reserva); Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-21: abertura |
 | S09 | Qoder (executor principal, um arquivo por pedido); Kilo e opencode de reserva; Codex só leitura | os que cada terminal escolher | sim (cópia da árvore de trabalho) | 2026-12-22 15:11: abertura |
+| S10 | Haiku pela ferramenta Agent (usuário curioso, testes de tela com Playwright); Qoder para código | haiku | sim (cópia de teste na porta 3970) | pedido do usuário |
 
 ### Atribuições
 
@@ -914,6 +915,10 @@ Revisor `ses_d89b6f741ffe1sIlTODtoNpjtw`, conclusão própria registrada em 2026
 | p6 | D16-P6 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/p6` | VERIFICADA | 2026-12-22 17:25; colunas Contato e Cidade (p6a App.tsx, p6b styles.css, em sequência); teste 88 | Verificada 2026-12-22 17:45: p6a 19 s, p6b 21 s; teste 88; suíte 128/128; prints 1280/375 conferidos.
 | m2 | D16-M2 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/m2` | VERIFICADA | 2026-12-22 18:10; tokens no lugar de cores soltas (m2a) e valores escuros (m2b) em styles.css; teste 89 | Verificada 2026-12-22 18:40: m2a 35 s, m2b 20 s; teste 89; suíte 129/129 (folga de 43,99 px no teste 88 corrigida no teste); prints escuros das abas, ficha e 375 conferidos.
 | m3 | D16-M3 | Executor (Qoder) | linha de comando | S09 | cópia isolada `arena/m3` | VERIFICADA | 2026-12-22 18:40; seletor de tema (m3a App.tsx, m3b styles.css); teste 90 | Verificada 2026-12-22 19:00: m3a 24 s, m3b 17 s; teste 90; suíte 130/130; prints do cabeçalho claro e escuro a 375. A coordenadora acrescentou no index.html o script que aplica o tema antes da primeira pintura.
+| h1 | S10-QUEBRAR | Testador (Haiku) | Agent | S10 | cópia de teste porta 3970; .revisao/haiku/ | VERIFICADA | 2026-12-22 16:15; tentar quebrar o sistema como usuário curioso, 15 min | Relatório recebido 2026-12-22 (7 min, estourou o timebox por conta própria): nenhum achado alto; média: API aceita < e > em rua, cidade, contato e informações (o nome recusa) — a coordenadora conferiu que nenhuma tela insere HTML cru (só aviso.js, com ícones fixos e textContent), então sem XSS; baixas: Esc não fecha a ficha (não é modal), recarregar perde o rascunho (não conferido). Não testou excluir/restaurar nem trocar principal (cobertos pelos testes 85–86).
+| i1 | S10-IMPRIMIR | Executor (Qoder) | linha de comando | S10 | cópia isolada `arena/i1` | VERIFICADA | 2026-12-22 16:35; impressão da ficha (i1a botão em App.tsx, i1b @media print em styles.css); teste 92 | Verificada: i1a 23 s, i1b 21 s; coordenadora trocou body #ffffff por var(--bg) (teste 89); teste 92 corrigido duas vezes (painel da aba Auditoria; ficha abre tudo expandido). Parte s06–s09 26/26.
+| t1 | S10-TRILHO | Executor (Qoder) | linha de comando | S10 | cópia isolada `arena/t1` | VERIFICADA | 2026-12-22 17:00; trilho de metrô nos itens de Pendências (t1a Pending.tsx, t1b pending.css); teste 93 | Verificada: t1a 16 s, t1b 24 s, sem ajuste; teste 93 (a coordenadora fez o teste criar duas pessoas sem e-mail, porque com um item só o trilho some); suíte 133/133; prints 1280/375.
+| c1 | S10-SINAIS | Coordenadora | direto | S10 | server/validation.ts | VERIFICADA | 2026-12-22 16:32; recusa de < e > em todo texto livre; teste 94; suíte 134/134 |
 | b-front | IMP-099 | Executor (opencode + freellmapi) | `opencode run`, freellmapi/auto | S04 | cópia isolada `arena/b-front` | SUBSTITUÍDA | 2026-12-21 16:50; sorteio; timebox 15 min; estourou 1080 s; entrega fora do contrato (rótulos, contagens, Abrir ficha); passada ao qwen |
 
 ### Log de iterações

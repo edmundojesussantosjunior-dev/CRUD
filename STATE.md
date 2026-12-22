@@ -2,8 +2,8 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-22 19:15
-- **Sessão:** S09
+- **Atualizado em:** 2026-12-22 16:32
+- **Sessão:** S10
 - **Modo:** MULTIAGENTE
 - **Estado:** CONCLUÍDO
 
@@ -13,14 +13,14 @@ Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo us
 
 ## Onde parei
 
-- **Etapa ou fase atual:** S08: plano do usuário em ordem — (1) teste do desfazer com arquivo bloqueado e investigação do 6b, (2) crítica do Impeccable na aba Pendências, (3) grill-me da próxima frente entre saída de dados e conforto (operação ficou fora, decisão do usuário).
+- **Etapa ou fase atual:** S10: plano do usuário em ordem — (1) subir com o banco real e conferir no Playwright, mais um Haiku tentando quebrar o sistema numa cópia; (2) impressão da ficha; (3) trilho de metrô em Pendências.
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** D16 completa (principal e modo escuro): testes 85–90, suíte 130/130, prints conferidos.
+- **Última coisa concluída *e verificada*:** S10 completa: destaque do Principal, impressão, trilho em Pendências, recusa de < e > na API; testes 91–94; suíte 134/134.
 
 ## Próxima ação
 
-Na S10: escolher com o usuário a próxima frente (rodar o grill-me se ele pedir).
+Na S11: escolher com o usuário a próxima frente.
 
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
@@ -36,7 +36,8 @@ Na S10: escolher com o usuário a próxima frente (rodar o grill-me se ele pedir
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Sem commit: nada além de dados-exemplo/ e scripts/ (fora do git por regra). O banco real ganha IsPrimary e índices na próxima vez que o servidor subir.
+- Sem commit: só dados-exemplo/, scripts/ e .revisao/haiku/ (fora do git de propósito).
+- Os horários de 17:25 a 19:15 nos registros da S09 foram estimados, não lidos do relógio (o real era antes das 16:07); corrigido no Diário da S10.
 - O script `build:server` não existe no package.json; só `npm run build` recompila o servidor. Verificações finais sempre usaram `npm run build`.
 - O `STATE.md` ficou com a "Próxima ação" desatualizada de S06 a S07: os scripts de checkpoint procuravam a seção com linha em branco e não a encontravam; corrigido nesta reescrita.
 

@@ -63,6 +63,8 @@ Eventos:
 - antes de uma operação longa ou arriscada;
 - antes de encerrar ou pausar a sessão.
 
+Todo horário escrito num checkpoint, no Diário ou no Ledger vem do relógio (`Get-Date` ou `date`) no momento de escrever. Horário estimado se acumula e sai adiantado.
+
 O teste é: **uma sessão nova, só com `STATE.md`, sabe qual é a próxima ação concreta?** Se não sabe, o checkpoint está incompleto. Depois de cada checkpoint, rode `python tools/checar_estado.py` até sair `OK`.
 
 ## Fim da sessão (ou pausa)

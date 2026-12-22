@@ -125,3 +125,91 @@ test('90. seletor de tema no cabeçalho: Sistema, Claro e Escuro, guardado no na
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test('91. principal: o marcado se distingue na tela, não só para o leitor de tela', async ({ page, request }) => {
+  const p = await criar(request, [ct(`v1${RUN}@x.com`), ct(`v2${RUN}@x.com`)], [end('1', 'Santos')]);
+  await page.goto('/');
+  await page.getByLabel('Busca (nome ou CPF)').fill(p.name);
+  await page.locator('.people-view').getByRole('button', { name: /^Editar/ }).first().click();
+  const estilo = (n: string) => page.getByRole('button', { name: n }).evaluate((e) => {
+    const s = getComputedStyle(e); const b = getComputedStyle(e, '::before');
+    return { borda: s.borderTopWidth, peso: s.fontWeight, fundo: s.backgroundColor, marca: b.content };
+  });
+  const sim = await estilo('Contato 1 principal');
+  const nao = await estilo('Contato 2 principal');
+  expect(sim.borda).toBe('2px');
+  expect(Number(sim.peso)).toBeGreaterThanOrEqual(700);
+  expect(sim.fundo).not.toBe(nao.fundo);
+  expect(sim.marca).toContain('✓');
+  expect(nao.marca).not.toContain('✓');
+});
+
+test('92. impressão da ficha: botão na edição, sempre clara, sem controles e com as seções fechadas abertas', async ({ page, request }) => {
+  const p = await criar(request, [ct(`i1${RUN}@x.com`)], [end('1', 'Santos')]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByLabel('Busca (nome ou CPF)').fill(p.name);
+  await page.locator('.people-view').getByRole('button', { name: /^Editar/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Imprimir ficha' })).toBeVisible();
+  await page.locator('form .accordion__trigger', { hasText: 'Dados pessoais' }).click();
+  const fechada = page.locator('form .accordion__panel[hidden]').first();
+  await expect(fechada).toHaveCount(1);
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await expect(page.locator('.app-header')).toBeHidden();
+  await expect(page.locator('.tabs')).toBeHidden();
+  await expect(page.getByRole('button', { name: /Salvar pessoa/ })).toBeHidden();
+  await expect(page.locator('.merge')).toBeHidden();
+  await expect(fechada).toBeVisible();
+  await expect(page.getByLabel('Valor do contato 1 *')).toHaveCSS('border-top-style', 'none');
+  await expect(page.getByLabel('Valor do contato 1 *')).toBeVisible();
+});
+
+test('93. Pendências: cada item é uma estação numerada ligada pelo trilho, também no celular', async ({ page, request }) => {
+  const tel = (n: string) => ({ type: 'CellPhone', value: `(11) 9${RUN.slice(0, 4)}-${n}${RUN.slice(-3)}`, digitsValue: `119${RUN.slice(0, 4)}${n}${RUN.slice(-3)}` });
+  await criar(request, [tel('1')], [end('1', 'Santos')]);
+  await criar(request, [tel('2')], [end('2', 'Santos')]);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Pendências' }).click();
+  await page.getByRole('button', { name: /^Sem e-mail/ }).click();
+  await expect.poll(() => page.locator('.pending-row').count()).toBeGreaterThanOrEqual(2);
+  const linhas = page.locator('.pending-row');
+  await linhas.first().waitFor();
+  await expect(linhas.first().locator('.station-node')).toHaveText('01');
+  await expect(linhas.first().locator('.station-node')).toHaveAttribute('aria-hidden', 'true');
+  const trilho = await linhas.first().evaluate((e) => {
+    const b = getComputedStyle(e, '::before'); return { w: b.width, pos: b.position, cor: b.backgroundColor };
+  });
+  expect(trilho.w).toBe('3px');
+  expect(trilho.pos).toBe('absolute');
+  const azul = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary-blue').trim());
+  expect(azul).toBe('#1f4e9c');
+  expect(trilho.cor).toBe('rgb(31, 78, 156)');
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const n = await linhas.first().locator('.station-node').boundingBox();
+  const t = await linhas.first().locator('.pending-row__text').boundingBox();
+  expect(n!.x + n!.width).toBeLessThanOrEqual(t!.x);
+});
+
+test('94. a API recusa "<" e ">" em todo texto livre, como já faz no nome', async ({ request }) => {
+  let seq = 90;
+  const base = () => ({ name: `Sinal ${LET}`, cpf: cpf(), birthDate: '1990-01-01', contacts: [ct(`s${++seq}${RUN}@x.com`)], addresses: [end('1', 'Santos')] });
+  const casos: [string, (b: any) => void][] = [
+    ['Logradouro', (b) => { b.addresses[0].street = 'Rua <b>'; }],
+    ['Número', (b) => { b.addresses[0].number = '1>'; }],
+    ['Complemento', (b) => { b.addresses[0].complement = '<i>'; }],
+    ['Bairro', (b) => { b.addresses[0].neighborhood = 'Centro<'; }],
+    ['Cidade', (b) => { b.addresses[0].city = '<img src=x onerror=alert(1)>'; }],
+    ['Contato', (b) => { b.contacts = [{ type: 'Other', value: '<svg onload=alert(1)>', digitsValue: null }]; }],
+    ['Informações adicionais', (b) => { b.additionalInfo = '<script>x=1</script>'; }],
+  ];
+  for (const [campo, mexe] of casos) {
+    const b = base(); mexe(b);
+    const r = await request.post('/api/persons', { data: b });
+    expect(r.status(), campo).toBe(400);
+    expect((await r.json()).message, campo).toContain('"<" ou ">"');
+  }
+  const ok = base(); ok.addresses[0].complement = 'fundos & 2º andar';
+  expect((await request.post('/api/persons', { data: ok })).status()).toBe(201);
+});

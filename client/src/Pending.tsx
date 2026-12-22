@@ -288,6 +288,7 @@ export function Pending(props: PendingProps) {
       <ul className="restore-list" ref={listRef} aria-busy={loading}>
         {items.map((item, index) => (
           <li key={`${item.kind}-${item.personId}-${item.fingerprint}`} className="restore-row pending-row">
+            <span className="station-node pending-row__station" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
             <span className="pending-row__text">
               <strong>{item.personName}</strong> — <span className="nowrap">CPF {item.cpf}</span>
               <span className="pending-row__detail">{item.detail}</span>

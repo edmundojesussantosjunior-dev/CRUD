@@ -354,6 +354,15 @@ input, select, textarea { caret-color: var(--primary-blue); }
   color: var(--danger);
 }
 .btn--danger-outline:hover:not(:disabled) { background: var(--error-bg); color: var(--danger); border-color: var(--error-border); }
+/* Principal marcado (D16): mesmo tratamento da escolha em Pendências; não depende só de cor. */
+.btn--secondary[aria-pressed="true"],
+.btn--secondary[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--info-bg);
+  border: 2px solid var(--primary-blue);
+  color: var(--ink);
+  font-weight: 700;
+}
+.btn--secondary[aria-pressed="true"]::before { content: "✓ "; }
 .btn--small { min-height: 44px; padding: 4px 10px; }
 
 input[type="text"],
@@ -1199,3 +1208,59 @@ input[type="file"]::file-selector-button {
 }
 input[type="file"]:not(:disabled)::file-selector-button:hover { background: var(--surface-alt); border-color: var(--primary-blue); color: var(--primary-blue); }
 input[type="file"]:disabled::file-selector-button { opacity: 0.55; cursor: not-allowed; }
+
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    --bg: #ffffff !important;
+    --surface: #ffffff !important;
+    --surface-alt: #f7f9fc !important;
+    --ink: #16222e !important;
+    --ink-soft: #43536a !important;
+    --accent: #1f4e9c !important;
+    --primary-blue: #1f4e9c !important;
+    --info-border: #1f4e9c !important;
+    --accent-ink: #ffffff !important;
+    --border: #808a97 !important;
+    --border-strong: #6e7a89 !important;
+    --top-stripe: #1b2a52 !important;
+    --success-bg: #eef6f1 !important;
+    --success-border: #1e7a46 !important;
+    --dark-green: #1e7a46 !important;
+    --success-ink: #14532d !important;
+    --error-bg: #fbeae8 !important;
+    --error-border: #b42318 !important;
+    --danger: #b42318 !important;
+    --error-ink: #7a1c14 !important;
+    --warning-bg: #fff8e6 !important;
+    --warning-border: #9a6b00 !important;
+    --amber: #9a6b00 !important;
+    --warning-ink: #6b4708 !important;
+    --info-bg: #eef3fb !important;
+    --info-ink: #1b2a52 !important;
+    color-scheme: light;
+  }
+  body { background: var(--bg); }
+  .app-header,
+  .tabs,
+  .btn,
+  .attachments,
+  .merge,
+  .form-footer,
+  .form-required-legend,
+  .accordion__chevron { display: none !important; }
+  .accordion__panel[hidden] { display: block !important; }
+  input,
+  select,
+  textarea {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    appearance: none;
+    padding-left: 0;
+    color: var(--ink) !important;
+  }
+  * { box-shadow: none !important; transition: none !important; }
+  :focus, :focus-visible { outline: none !important; }
+}
+@page { margin: 15mm; }

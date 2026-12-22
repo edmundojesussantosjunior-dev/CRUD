@@ -193,6 +193,12 @@ function parseOptionalId(v: unknown, label: string): number | undefined {
   return n;
 }
 
+/** Texto livre não aceita "<" nem ">" (mesma regra do nome). */
+function semSinais<T extends string | null>(v: T, campo: string): T {
+  if (v !== null && /[<>]/.test(v)) throw new HttpError(400, `${campo} não pode conter "<" ou ">".`);
+  return v;
+}
+
 function parseContacts(raw: unknown): CanonicalContact[] {
   if (!Array.isArray(raw) || raw.length < 1) throw new HttpError(400, "Informe ao menos um contato.");
   const seen = new Set<number>();
@@ -213,7 +219,7 @@ function parseContacts(raw: unknown): CanonicalContact[] {
       formattedValue = validateEmail(valueRaw);
       digitsValue = null;
     } else {
-      formattedValue = requiredTrimmed(valueRaw, "Contato (Outro) não pode ser vazio.");
+      formattedValue = semSinais(requiredTrimmed(valueRaw, "Contato (Outro) não pode ser vazio."), "O contato");
       digitsValue = null;
     }
     const id = parseOptionalId(item.id, "Contato");
@@ -250,7 +256,7 @@ function parseAddresses(raw: unknown): CanonicalAddress[] {
       seen.add(id);
     }
     const complementRaw = asString(item.complement);
-    const complement = complementRaw === null || complementRaw.trim() === "" ? null : complementRaw.trim();
+    const complement = semSinais(complementRaw === null || complementRaw.trim() === "" ? null : complementRaw.trim(), "O complemento");
     void complement;
     let isPrimary = false;
     if (item.isPrimary === true && !seenPrimary) {
@@ -260,11 +266,11 @@ function parseAddresses(raw: unknown): CanonicalAddress[] {
     return {
       id,
       zipCode: zip,
-      street: requiredTrimmed(item.street, "Logradouro é obrigatório."),
-      number: requiredTrimmed(item.number, "Número é obrigatório."),
+      street: semSinais(requiredTrimmed(item.street, "Logradouro é obrigatório."), "O logradouro"),
+      number: semSinais(requiredTrimmed(item.number, "Número é obrigatório."), "O número"),
       complement,
-      neighborhood: requiredTrimmed(item.neighborhood, "Bairro é obrigatório."),
-      city: requiredTrimmed(item.city, "Cidade é obrigatória."),
+      neighborhood: semSinais(requiredTrimmed(item.neighborhood, "Bairro é obrigatório."), "O bairro"),
+      city: semSinais(requiredTrimmed(item.city, "Cidade é obrigatória."), "A cidade"),
       state,
       isPrimary,
     };
@@ -305,7 +311,7 @@ function parseLinks(raw: unknown): CanonicalLink[] {
       if (s === null) throw new HttpError(400, "Observação do vínculo inválida.");
       const trimmed = s.trim();
       if (trimmed.length > 255) throw new HttpError(400, "Observação do vínculo deve ter no máximo 255 caracteres.");
-      observation = trimmed === "" ? null : trimmed;
+      observation = semSinais(trimmed === "" ? null : trimmed, "A observação do vínculo");
     }
     return { id, otherPersonId: otherN, type: normalizeLinkType(item.type), observation };
   });
@@ -322,7 +328,7 @@ export function parsePersonPayload(body: unknown): CanonicalPerson {
   if (body.additionalInfo !== undefined && body.additionalInfo !== null) {
     const s = asString(body.additionalInfo);
     if (s === null) throw new HttpError(400, "Informações adicionais inválidas.");
-    additionalInfo = s.trim() === "" ? null : s;
+    additionalInfo = semSinais(s.trim() === "" ? null : s, "As informações adicionais");
   }
   return {
     name,

@@ -1863,6 +1863,7 @@ function PersonForm({ initial, pushToast, onCancel, onSaved, isPendingImport = f
         {station ? <span className="station-node form-station" aria-hidden="true">{station}</span> : null}
         <h2>{isEdit ? 'Editar pessoa' : 'Nova pessoa'}</h2>
         {initial ? <p className="form-person-name">{initial.name}</p> : null}
+        {isEdit ? <button type="button" className="btn btn--secondary form-print" onClick={() => window.print()}>Imprimir ficha</button> : null}
       </div>
       <p className="form-required-legend">* obrigatórios</p>
 
