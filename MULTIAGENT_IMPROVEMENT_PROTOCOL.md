@@ -204,6 +204,26 @@ O kit não prefere modelo nem harness. **O usuário escolhe** qual modelo faz ca
 - **Compare com a mesma régua.** Ao experimentar executores, registre em "Mecanismos de delegação verificados" o tempo, se a entrega veio completa e quanto ajuste exigiu. Uma tarefa só não define um modelo: o mesmo executor pode ir bem numa rodada e falhar na seguinte.
 - **Modelo indisponível** (cota esgotada, 429, timeouts repetidos): avise o usuário e use o modelo alternativo que ele indicar, ou instâncias do próprio harness. Registre a troca em "Mecanismos de delegação verificados".
 
+**Receita da cópia isolada** (bash; adapte nomes e a CLI). Guarde os scripts numa pasta de trabalho fora do projeto e registre o caminho em `PLAN.md` §3, porque pasta temporária some.
+
+```bash
+# 1. Cópia: só o versionado mais o novo que não é dado pessoal; sem banco, backups, estado nem o teste oculto.
+{ git ls-files; git ls-files -o --exclude-standard; } | grep -vE '<dados pessoais|backups|banco|STATE.md|PLAN.md|IMPROVEMENT_LEDGER.md|teste-oculto>' > lista.txt
+D=<pasta-de-trabalho>/<frente>          # uma pasta NOVA por frente; reaproveitar traz histórico velho
+mkdir -p "$D" && tar -cf - -T lista.txt | tar -xf - -C "$D"
+cp -r node_modules "$D"/ 2>/dev/null    # ou o equivalente da stack, para a checagem rodar
+(cd "$D" && git init -q && git add -A && git -c user.name=x -c user.email=x@x commit -qm base)
+# 2. Chamada: em segundo plano, com tempo-limite, stdin fechado e só o arquivo permitido liberado.
+(cd "$D" && timeout 600 <cli> <libera só arquivo e checagem> -p "$(cat prompt.txt)" < /dev/null > ../saida.txt 2>&1; echo "exit=$?")
+# 3. Conferência: o que mudou e se é só o permitido.
+(cd "$D" && git status --short && git diff HEAD --stat)
+# 4. Integração: patch contra a base da cópia, aplicado no projeto; depois checagem, teste oculto e suíte.
+(cd "$D" && git diff HEAD -- <pastas do código>) > frente.patch
+git apply --ignore-whitespace frente.patch
+```
+
+Duas partes no mesmo executor (ex.: tela e CSS) rodam **em sequência na mesma cópia**, uma por pedido; o patch final compara com a base (`git diff HEAD` antes de qualquer commit intermediário, ou com o primeiro commit da cópia nova). Teste oculto que precisa de base de dados roda numa pasta temporária própria, nunca no banco do projeto.
+
 O **conselheiro** é opcional e chamado **só para opinar**, em momentos definidos:
 
 - revisar o plano e a quebra em micro-tarefas (fim do §2), antes da Fase A;

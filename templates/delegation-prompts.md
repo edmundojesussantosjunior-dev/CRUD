@@ -216,6 +216,20 @@ Verifique cada critério geral (C1…Cn) contra a entrega como um todo e procure
 
 ---
 
+## Prompt de Testador exploratório ("usuário curioso")
+
+Use quando o usuário pedir para "tentar quebrar" o sistema, depois de uma entrega grande. Rode contra uma **cópia de teste** (servidor numa porta própria, base descartável), nunca contra a base real. Os achados voltam como hipóteses: a coordenadora reproduz cada um antes de corrigir (skill de verificação).
+
+```text
+Você é um subagente. Faça só esta tarefa, em até <15> minutos.
+TAREFA: aja como um usuário curioso e tente quebrar o sistema em <URL da cópia de teste>. Pode criar, editar, excluir e importar à vontade nela.
+Ferramenta: <automação de navegador do projeto, ex.: Playwright>; scripts em <pasta de rascunho do testador>; prints em <pasta de prints>.
+O sistema tem: <abas, telas e ações principais em 2 ou 3 linhas>.
+Tente: textos enormes, emojis, HTML e script em campos, valores inválidos ou repetidos, datas absurdas, clique duplo em salvar, cancelar no meio, voltar e recarregar com formulário aberto, tela de 320 px, só teclado (Tab, Enter, Esc), trocar tema no meio, excluir e restaurar, busca com caracteres especiais, API com dados malformados.
+PROIBIDO: abrir dados pessoais, a base real, backups ou importações; editar arquivos fora da pasta de rascunho; outra porta; matar processos; instalar pacotes.
+RELATÓRIO (português): achados do mais grave ao menos grave, cada um com passos exatos, o esperado, o que aconteceu (mensagem, print, status HTTP) e a gravidade (alta: perde ou corrompe dado, trava ou expõe; média: comportamento errado; baixa: visual ou texto). Depois, o que tentou e funcionou, e o que não conseguiu testar. Não declare achado que não reproduziu.
+```
+
 ## 5. Prompt de Conselheiro (só opina; modelo escolhido pelo usuário)
 
 Usado nos momentos definidos em "Subagentes externos e conselheiro" (§4 do protocolo). Chamada: a CLI do modelo escolhido, em modo somente leitura quando houver, com `timeout 600` e `< /dev/null`. Não use o bloco comum: o conselheiro não executa nada.
