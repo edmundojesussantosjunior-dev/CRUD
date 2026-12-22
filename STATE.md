@@ -2,7 +2,7 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-22 16:32
+- **Atualizado em:** 2026-12-22 17:50
 - **Sessão:** S10
 - **Modo:** MULTIAGENTE
 - **Estado:** CONCLUÍDO
@@ -20,7 +20,7 @@ Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo us
 
 ## Próxima ação
 
-Na S11: escolher com o usuário a próxima frente.
+Na S11: escolher com o usuário a próxima frente do crud (o usuário está testando o kit num projeto novo).
 
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
