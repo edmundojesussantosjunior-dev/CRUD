@@ -26,6 +26,8 @@ Executa uma tarefa uma etapa por vez, com a menor mudança que cumpre o pedido. 
 - **Preserve os originais.** Arquivos enviados pelo usuário ficam intactos: trabalhe em uma cópia e devolva o resultado.
 - **Calcule, não estime.** Leve os dados para arquivos e rode as contas em código. Número estimado em prosa parece certo e pode estar errado.
 - **Arquivos longos em estágios.** Primeiro a estrutura, depois as seções.
+- **O que roda em toda inicialização se mede com base grande.** Migração, preenchimento ou índice criado no arranque parece instantâneo numa base de teste e pode levar minutos numa base real (subconsulta correlacionada sem índice é O(n²)). Antes de integrar, rode contra uma base do tamanho esperado e cronometre.
+- **Refatore sem mudar, depois mude.** Para trocar um comportamento espalhado (tema, idioma, formato), primeiro centralize o que existe sem alterar o resultado e confirme com os testes; só então mude os valores no ponto central. Um teste que impede o valor solto de voltar mantém a centralização.
 - **Rascunho cedo.** Assim que algo já for útil, mostre, para o usuário redirecionar antes do fim.
 
 Se houver uma lista de tarefas, marque cada etapa ao concluí-la; é por ela que o usuário acompanha o progresso.

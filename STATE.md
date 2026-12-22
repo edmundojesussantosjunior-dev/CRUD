@@ -2,10 +2,10 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-22 19:00
+- **Atualizado em:** 2026-12-22 19:15
 - **Sessão:** S09
 - **Modo:** MULTIAGENTE
-- **Estado:** AGUARDANDO_USUÁRIO
+- **Estado:** CONCLUÍDO
 
 ## Objetivo
 
@@ -20,7 +20,7 @@ Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo us
 
 ## Próxima ação
 
-Com o OK do usuário: commit e push do modo escuro; depois o fechamento da S09 (aprendizados para o kit).
+Na S10: escolher com o usuário a próxima frente (rodar o grill-me se ele pedir).
 
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
@@ -28,7 +28,7 @@ Com o OK do usuário: commit e push do modo escuro; depois o fechamento da S09 (
 
 ## Aguardando o usuário
 
-- OK de commit e push do modo escuro (D16 parte 2).
+- Nada pendente.
 
 ## Bloqueios e riscos ativos
 
@@ -36,7 +36,7 @@ Com o OK do usuário: commit e push do modo escuro; depois o fechamento da S09 (
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Sem commit: D16 parte 2 (DESIGN.md, client/src/styles.css, client/src/App.tsx, index.html, tests/smoke/s09.spec.ts) e registros da S09.
+- Sem commit: nada além de dados-exemplo/ e scripts/ (fora do git por regra). O banco real ganha IsPrimary e índices na próxima vez que o servidor subir.
 - O script `build:server` não existe no package.json; só `npm run build` recompila o servidor. Verificações finais sempre usaram `npm run build`.
 - O `STATE.md` ficou com a "Próxima ação" desatualizada de S06 a S07: os scripts de checkpoint procuravam a seção com linha em branco e não a encontravam; corrigido nesta reescrita.
 
