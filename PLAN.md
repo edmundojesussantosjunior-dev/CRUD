@@ -287,6 +287,7 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 
 - **Abertura (2026-12-22 15:11):** continuação na mesma conversa, depois do fechamento da S08 (f656410). Git em sincronia, sem mudanças de código pendentes; suíte 124/124 na S08. Grill-me da frente conforto → D16; plano na §11.
 - **Principal (D16 parte 1, 2026-12-22 17:45):** P1–P6 pelo Qoder, todos de primeira (19–63 s, um arquivo por pedido). A coordenadora corrigiu três coisas que os testes ou a medição mostraram: preenchimento da base O(n²) sem índice (>120 s com 100 mil pessoas → 361 ms com GROUP BY + índice por pessoa); invólucro que deixava o GET da ficha sem isPrimary (o campo foi para contactToApi/addressToApi); criação que ganhava capítulo "Atualização" na Auditoria (withPrimary: pessoa nova já entra com a marca; smoke 8 pegou). Testes 85–88; suíte 128/128; banco real intacto. Aprendizado: migração que roda em toda inicialização precisa de medição com base grande antes de integrar.
+- **Modo escuro (D16 parte 2, 2026-12-22 19:00):** paleta escura no DESIGN.md (tabela de tokens com contraste medido; menor par: borda 3,3:1) antes do código; M2 em duas partes (cores soltas viraram tokens sem mudar o claro; depois os valores escuros por prefers-color-scheme e [data-theme]); M3 seletor Sistema/Claro/Escuro no cabeçalho, guardado no navegador, mais script no index.html contra o clarão. Testes 89 (tema e CSS só com tokens fora da faixa do topo) e 90 (seletor). Suíte 130/130; banco intacto. Impressão: não existe tela de impressão hoje, nada a fazer.
 
 ## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
 
@@ -429,3 +430,5 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 | V | Verificação final contra D16 + suíte inteira + contraste | — | suíte; banco real intacto | todas |
 
 **Status §11 (2026-12-22 17:45):** P1–P6 VERIFICADAS (p-banco 9/9, e-unit 8/8, testes 85–88, suíte 128/128, prints 1280/375). Falta o modo escuro (M1–M3) e V.
+
+**Status §11 (2026-12-22 19:00):** D16 completa. P1–P6, M1–M3 e V VERIFICADAS: testes 85–90, suíte 130/130, prints claro/escuro das cinco abas, ficha e 375 px, contraste AA calculado para todos os pares do DESIGN.md.

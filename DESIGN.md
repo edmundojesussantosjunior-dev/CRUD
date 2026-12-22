@@ -225,6 +225,33 @@ Paleta de sinalização de trânsito sobre papel branco: esmalte profundo, um az
 - **Borda** (#808a97, valor atual de `--border`) e **borda forte** (#6e7a89, `--border-strong`): hairlines de tabela, cards e inputs.
 - Semânticos: sucesso fundo `#eef6f1` / tinta `#14532d`; erro fundo `#fbeae8` / borda `#b42318` / tinta `#7a1c14`; aviso fundo `#fff8e6` / tinta `#6b4708`; informação fundo `#eef3fb`; perigo `#b42318` (hover `#8f1d14`).
 
+### Modo escuro (D16)
+
+Mesmo mapa de metrô à noite: papel vira esmalte escuro, a linha azul clareia para continuar legível como tinta, e os semânticos trocam fundo claro por fundo profundo com tinta clara. Só os tokens mudam; nenhum componente ganha cor própria. Liga por `prefers-color-scheme: dark` ou por `[data-theme="dark"]` no `<html>`; `[data-theme="light"]` força o claro.
+
+| Token | Claro | Escuro | Contraste no escuro |
+|---|---|---|---|
+| `--bg` | #ffffff | #0f1722 | tinta 15,3:1 |
+| `--surface` | #ffffff | #16202d | tinta 13,9:1; tinta suave 8,0:1 |
+| `--surface-alt` | #f7f9fc | #1c2836 | tinta 12,7:1; suave 7,3:1 |
+| `--ink` / `--ink-soft` | #16222e / #43536a | #e6edf5 / #a9b6c6 | ver acima |
+| `--primary-blue`, `--accent`, `--info-border` | #1f4e9c | #8ab4f8 | sobre superfície 7,8:1 |
+| `--accent-ink` (texto sobre o azul) | #ffffff | #0b1320 | 8,8:1 |
+| `--border` / `--border-strong` | #808a97 / #6e7a89 | #647184 / #7a8799 | 3,3:1 / 4,5:1 |
+| `--top-stripe` (esmalte do topo) | #1b2a52 | #0b1320 | texto branco 15,8:1 |
+| sucesso fundo / borda / tinta | #eef6f1 / #1e7a46 / #14532d | #10261a / #4fbf7f / #9fe0b8 | tinta 10,5:1 |
+| erro fundo / borda (`--danger`) / tinta | #fbeae8 / #b42318 / #7a1c14 | #2e1412 / #f07a6e / #ffb4ab | tinta 10,1:1 |
+| aviso fundo / borda (`--amber`) / tinta | #fff8e6 / #9a6b00 / #6b4708 | #2a2108 / #e0b040 / #f5d48a | tinta 11,1:1 |
+| informação fundo / tinta | #eef3fb / #1b2a52 | #13233d / #cfe0fb | tinta 11,8:1 |
+| `--row-hover` / `--row-focus` (linha da tabela, gatilho de acordeão) | #f2f6fc / #eef3fb | #1f2c3c / #223349 | tinta 12,0:1 / 10,9:1 |
+| `--selection` | #cfe0f7 | #2a4a7a | tinta 7,5:1 |
+| `--primary-hover` | #194382 | #a8c7fa | texto 10,8:1 |
+| `--danger-hover` / `--on-danger` (texto do botão de perigo) | #8f1d14 / #ffffff | #f59a90 / #1a0a08 | 9,1:1 (sobre `--danger` 7,1:1) |
+| `--backdrop` (véu do modal) | rgba(27,42,82,.45) | rgba(0,0,0,.6) | — |
+| sombras | tinta 6–40% | preto 30–60% | — |
+
+**The Night Line Rule.** No escuro, o azul da linha é tinta clara (#8ab4f8) e quem fica sobre ele (aba ativa, botão primário, nó de estação) usa `--accent-ink` escuro; nunca branco sobre o azul claro. A impressão, quando existir, é sempre clara.
+
 ### Named Rules
 
 **The Border Floor Rule.** Toda borda estrutural ou de foco atende ≥3:1 sobre o fundo onde aparece; no build, `--border` (#808a97) e `--border-strong` (#6e7a89) medem 3,50 e 4,37 sobre branco — nunca clarear a hairline abaixo desse piso.

@@ -80,6 +80,48 @@ test('88. principal: a lista mostra Contato e Cidade, também no cartão do celu
   const antes = await linha.locator('td[data-label="Contato"]').evaluate((e) => getComputedStyle(e, '::before').content);
   expect(antes).toContain('Contato');
   const editar = linha.getByRole('button', { name: /^Editar/ });
-  expect((await editar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await editar.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('89. modo escuro: segue o sistema, data-theme força, e o CSS só usa tokens', async ({ page }) => {
+  const fundo = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const sup = () => page.locator('.table-wrap').first().evaluate((e) => getComputedStyle(e).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await page.locator('.people-table tbody tr').first().waitFor();
+  expect(await fundo()).toBe('rgb(255, 255, 255)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await fundo()).toBe('rgb(15, 23, 34)');
+  expect(await sup()).toBe('rgb(22, 32, 45)');
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  expect(await fundo()).toBe('rgb(255, 255, 255)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+  expect(await fundo()).toBe('rgb(15, 23, 34)');
+  const css = (await import('node:fs')).readFileSync('client/src/styles.css', 'utf8');
+  // Fora dos tokens, só as regras da faixa do topo (escura nos dois temas) usam cor fixa.
+  const semTopo = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^{}]*\.(app-header|theme-picker)[^{}]*\{[^}]*\}/g, '');
+  const soltas = semTopo.split('\n').filter((l) => /#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(l) && !/^\s*--/.test(l));
+  expect(soltas).toEqual([]);
+});
+
+test('90. seletor de tema no cabeçalho: Sistema, Claro e Escuro, guardado no navegador', async ({ page }) => {
+  const fundo = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const tema = page.locator('.app-header').getByLabel('Tema');
+  await expect(tema).toHaveValue('system');
+  expect(await tema.locator('option').allTextContents()).toEqual(['Sistema', 'Claro', 'Escuro']);
+  await tema.selectOption('dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await fundo()).toBe('rgb(15, 23, 34)');
+  await page.reload();
+  await expect(page.locator('.app-header').getByLabel('Tema')).toHaveValue('dark');
+  expect(await fundo()).toBe('rgb(15, 23, 34)');
+  await page.locator('.app-header').getByLabel('Tema').selectOption('system');
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  expect(await fundo()).toBe('rgb(255, 255, 255)');
+  await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });

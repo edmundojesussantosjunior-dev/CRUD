@@ -2,7 +2,7 @@
 > Fonte única de "onde parei". Este arquivo é **reescrito** a cada checkpoint e não acumula histórico.
 > O histórico fica no Diário de `PLAN.md` e em `IMPROVEMENT_LEDGER.md`.
 > Teste de qualidade: uma sessão nova, lendo só este arquivo, sabe qual é a próxima ação concreta.
-- **Atualizado em:** 2026-12-22 17:45
+- **Atualizado em:** 2026-12-22 19:00
 - **Sessão:** S09
 - **Modo:** MULTIAGENTE
 - **Estado:** AGUARDANDO_USUÁRIO
@@ -16,11 +16,11 @@ Manter o cadastro de pessoas confiável e evoluí-lo por frentes pedidas pelo us
 - **Etapa ou fase atual:** S08: plano do usuário em ordem — (1) teste do desfazer com arquivo bloqueado e investigação do 6b, (2) crítica do Impeccable na aba Pendências, (3) grill-me da próxima frente entre saída de dados e conforto (operação ficou fora, decisão do usuário).
 - **Iteração:** 1 de 3
 - **Execução no Ledger:** RUN-20261218-recuperacao
-- **Última coisa concluída *e verificada*:** D16 parte 1 (principal) P1–P6: testes 85–88, suíte 128/128, prints conferidos.
+- **Última coisa concluída *e verificada*:** D16 completa (principal e modo escuro): testes 85–90, suíte 130/130, prints conferidos.
 
 ## Próxima ação
 
-Com o OK do usuário: commit e push do principal; depois M1 (paleta escura no DESIGN.md com contraste AA medido), M2 e M3.
+Com o OK do usuário: commit e push do modo escuro; depois o fechamento da S09 (aprendizados para o kit).
 
 ## Em andamento (pode estar incompleto)
 | Item | Responsável (tipo + ID + sessão) | Arquivos / worktree / branch | Desde | O que se sabe |
@@ -28,7 +28,7 @@ Com o OK do usuário: commit e push do principal; depois M1 (paleta escura no DE
 
 ## Aguardando o usuário
 
-- OK de commit e push do principal (D16 parte 1).
+- OK de commit e push do modo escuro (D16 parte 2).
 
 ## Bloqueios e riscos ativos
 
@@ -36,7 +36,7 @@ Com o OK do usuário: commit e push do principal; depois M1 (paleta escura no DE
 - Dependência circular `server/db.ts` ↔ `server/validation.ts` (só usada dentro de funções; a suíte passa).
 ## Não confiar sem checar
 
-- Sem commit: D16 parte 1 (server/db.ts, server/index.ts, server/validation.ts, server/import.ts, server/export-csv.ts, client/src/App.tsx, client/src/styles.css, client/src/lib/types.ts, tests/smoke/s09.spec.ts) e registros da S09. O banco real ganha as colunas IsPrimary (com índice) na próxima vez que o servidor subir.
+- Sem commit: D16 parte 2 (DESIGN.md, client/src/styles.css, client/src/App.tsx, index.html, tests/smoke/s09.spec.ts) e registros da S09.
 - O script `build:server` não existe no package.json; só `npm run build` recompila o servidor. Verificações finais sempre usaram `npm run build`.
 - O `STATE.md` ficou com a "Próxima ação" desatualizada de S06 a S07: os scripts de checkpoint procuravam a seção com linha em branco e não a encontravam; corrigido nesta reescrita.
 

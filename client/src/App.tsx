@@ -4570,6 +4570,27 @@ function markRowForMorph(row: HTMLElement | null, on: boolean): void {
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('pessoas');
+  const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() => {
+    try {
+      const stored = localStorage.getItem('theme');
+      return stored === 'light' || stored === 'dark' ? stored : 'system';
+    } catch {
+      return 'system';
+    }
+  });
+  useEffect(() => {
+    try {
+      if (theme === 'system') {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.removeItem('theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', theme);
+        localStorage.setItem('theme', theme);
+      }
+    } catch {
+      /* armazenamento indisponível: segue sem persistir */
+    }
+  }, [theme]);
   /* IMP-017R/B: pedido "Restaurar em Auditoria" como nonce consumido pelo AuditPanel (0 = nenhum). */
   const [restoreTotalRequest, setRestoreTotalRequest] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -5049,6 +5070,14 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1>Cadastro de Pessoas</h1>
+        <label className="theme-picker">
+          Tema{' '}
+          <select value={theme} onChange={(e) => setTheme(e.target.value as 'system' | 'light' | 'dark')}>
+            <option value="system">Sistema</option>
+            <option value="light">Claro</option>
+            <option value="dark">Escuro</option>
+          </select>
+        </label>
       </header>
 
       <ToastViewport toasts={toasts} dismiss={dismissToast} />
