@@ -63,3 +63,47 @@ test('78. auditoria: cartão mostra o nome atual depois de renomear', async ({ p
   await expect(hist.locator('.accordion__trigger', { hasText: novo }).first()).toBeVisible();
   await expect(hist.locator('.accordion__trigger', { hasText: antigo })).toHaveCount(0);
 });
+
+test('79. pendências: e-mail repetido abre a fusão já escolhida e cria acompanhamento', async ({ page, request }) => {
+  const [d1, d2] = [cpf(), cpf()];
+  const mail = `dup${RUN}${LET}@x.com`;
+  const p1 = { ...payload(`Pen${LET} Um`, d1), contacts: [{ type: 'Email', value: mail, digitsValue: null }] };
+  const p2 = { ...payload(`Pen${LET} Dois`, d2), contacts: [{ type: 'Email', value: mail.toUpperCase(), digitsValue: null }] };
+  const ids: number[] = [];
+  for (const p of [p1, p2]) { const r = await request.post('/api/persons', { data: p }); expect(r.ok(), await r.text()).toBe(true); ids.push((await r.json()).id); }
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Pendências' }).click();
+  await page.getByRole('button', { name: /^E-mail repetido \(\d+\)$/ }).click();
+  const linha = page.locator('.pending-row').filter({ has: page.locator('strong', { hasText: `Pen${LET} Dois` }) });
+  await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.pending-row').first()).toBeVisible();
+  while (!(await linha.count())) { await page.getByRole('button', { name: /Próxima/ }).click(); await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false'); }
+  await expect(linha).toContainText(`também está em Pen${LET} Um`);
+  await linha.getByRole('button', { name: `Fundir Pen${LET} Dois com outra pessoa` }).click();
+  await expect(page.locator('#person-merge-heading')).toBeVisible();
+  await expect(page.locator('.field__read-only', { hasText: `Pen${LET} Um` })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancelar' }).first().click();
+  await expect(page.getByRole('tab', { name: 'Pendências' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: /^E-mail repetido \(\d+\)$/ }).click();
+  await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.pending-row').first()).toBeVisible();
+  while (!(await linha.count())) { await page.getByRole('button', { name: /Próxima/ }).click(); await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false'); }
+  await linha.getByRole('button', { name: `Criar acompanhamento para Pen${LET} Dois` }).click();
+  await expect(page.getByLabel('Título *')).toBeVisible();
+  await page.getByRole('tab', { name: 'Pessoas' }).click();
+  await page.getByRole('tab', { name: 'Pendências' }).click();
+  await expect(page.getByLabel('Título *')).toHaveCount(0);
+  await page.getByRole('button', { name: /^E-mail repetido \(\d+\)$/ }).click();
+  await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.pending-row').first()).toBeVisible();
+  while (!(await linha.count())) { await page.getByRole('button', { name: /Próxima/ }).click(); await expect(page.locator('ul.restore-list')).toHaveAttribute('aria-busy', 'false'); }
+  await linha.getByRole('button', { name: `Criar acompanhamento para Pen${LET} Dois` }).click();
+  await page.getByLabel('Título *').fill(`Conferir ${LET}`);
+  await page.getByRole('button', { name: /Salvar/ }).click();
+  await expect.poll(async () => ((await (await request.get(`/api/persons/${ids[1]}/followups`)).json()).items as Array<{ title: string }>).some((x) => x.title === `Conferir ${LET}`)).toBe(true);
+  const items = (await (await request.get(`/api/persons/${ids[1]}/followups`)).json()).items as Array<{ title: string; status: string; personName: string }>;
+  const c = items.find((x) => x.title === `Conferir ${LET}`);
+  await expect(linha.getByRole('button', { name: `Criar acompanhamento para Pen${LET} Dois` })).toBeFocused();
+  expect(c?.status).toBe('todo');
+  expect(c?.personName).toBe(`Pen${LET} Dois`);
+});

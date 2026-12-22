@@ -17,17 +17,35 @@ export interface PendingProps {
   pushToast: PushToast;
   /** Abre a ficha da pessoa; ao fechar, o sistema volta para esta aba. */
   onOpenPerson: (id: number) => void;
+  /** Funde a pessoa com outra pessoa duplicada. */
+  onMergePerson: (personId: number, otherId: number) => void;
+  /** Cria um acompanhamento para a pessoa. */
+  onCreateFollowup: (personId: number, personName: string) => void;
 }
 
-const KIND_ORDER: PendingKind[] = ['duplicate-phone', 'no-email', 'import-pending'];
+const KIND_ORDER: PendingKind[] = [
+  'duplicate-phone',
+  'duplicate-email',
+  'duplicate-name',
+  'import-pending',
+  'no-contact',
+  'no-address',
+  'no-email',
+  'suspicious',
+];
 const KIND_LABELS: Record<PendingKind, string> = {
   'duplicate-phone': 'Telefone repetido',
-  'no-email': 'Sem e-mail',
+  'duplicate-email': 'E-mail repetido',
+  'duplicate-name': 'Mesmo nome e nascimento',
   'import-pending': 'Importado não conferido',
+  'no-contact': 'Sem contato',
+  'no-address': 'Sem endereço',
+  'no-email': 'Sem e-mail',
+  'suspicious': 'Dado suspeito',
 };
 
 export function Pending(props: PendingProps) {
-  const { active, pushToast, onOpenPerson } = props;
+  const { active, pushToast, onOpenPerson, onMergePerson, onCreateFollowup } = props;
   const [kind, setKind] = useState<PendingKind>('duplicate-phone');
   const [ignored, setIgnored] = useState(false);
   const [page, setPage] = useState(1);
@@ -282,6 +300,25 @@ export function Pending(props: PendingProps) {
                 onClick={() => onOpenPerson(item.personId)}
               >
                 Abrir ficha
+              </button>
+              {(['duplicate-phone', 'duplicate-email', 'duplicate-name'].includes(item.kind) &&
+                item.otherPersonIds.length > 0) && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--small"
+                  aria-label={`Fundir ${item.personName} com outra pessoa`}
+                  onClick={() => void onMergePerson(item.personId, item.otherPersonIds[0])}
+                >
+                  Fundir
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--secondary btn--small"
+                aria-label={`Criar acompanhamento para ${item.personName}`}
+                onClick={() => void onCreateFollowup(item.personId, item.personName)}
+              >
+                Criar acompanhamento
               </button>
               <button
                 type="button"

@@ -204,3 +204,8 @@ Emenda ao "sem atendimentos/protocolos" da V2: entra um **acompanhamento simples
 - Sem ordem manual dentro da coluna, sem colunas editáveis, sem lembrete por e-mail ou notificação, sem responsável.
 - Auditado como o resto do cadastro, incluído na exportação; a fusão de duplicadas leva os acompanhamentos para a pessoa que fica.
 
+## Qualidade da base na aba Pendências (emenda D14, S07)
+
+- Oito tipos, nesta ordem: telefone repetido, e-mail repetido, mesmo nome e nascimento, importado não conferido, sem contato, sem endereço, sem e-mail (só para quem tem algum contato), dado suspeito (nascimento no futuro ou há mais de 110 anos; CEP sem logradouro).
+- Em cada item: Abrir ficha, Criar acompanhamento (cartão "A fazer") e Ignorar; nas duplicatas também Fundir, que abre a ficha com a outra pessoa já escolhida na fusão.
+- Ignorar e voltar a mostrar ficam na Auditoria ("Pendência ignorada" / "Pendência voltou a aparecer"). Nada é corrigido sozinho.

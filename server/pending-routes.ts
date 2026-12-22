@@ -44,7 +44,7 @@ function parseItems(body: unknown): { kind: PendingKind; personId: number; finge
     if (typeof personId !== "number" || !Number.isInteger(personId) || personId <= 0) {
       throw new HttpError(400, "Pendência inválida.");
     }
-    if (typeof fingerprint !== "string" || fingerprint.length > 40) {
+    if (typeof fingerprint !== "string" || fingerprint.length > 300) {
       throw new HttpError(400, "Pendência inválida.");
     }
     return { kind: kind as PendingKind, personId, fingerprint };

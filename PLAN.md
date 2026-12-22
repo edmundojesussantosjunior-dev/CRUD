@@ -97,6 +97,8 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **D12 (premissas da coordenadora, S05):** sem ordem manual dentro da coluna (ordena por data de retorno, sem data no fim, depois pela última mudança); Concluído mostra os 50 mais recentes; cada coluna traz no máximo 100 cartões e o total; atrasado = data de retorno antes de hoje e coluna diferente de Concluído; excluir é reversível com Desfazer; tudo auditado com a pessoa do cartão.
 - **D13 (usuário, 2026-12-21 S06):** busca na Auditoria aprovada (F14): filtra a "História por pessoa" por nome ou CPF na própria tela, sem acento e sem pontuação; o resto da Auditoria não muda. Toasts de 8 s ficam como estão (decisão anterior do usuário no PRODUCT.md); "chips de estado" fica fora por falta de definição.
 
+- **D14 (usuário, 2026-12-21 S07, grill-me):** próxima frente = qualidade da base, **estendendo a aba Pendências** (sem aba nova). Tipos novos no modelo existente (um item por pessoa, Fingerprint = valor repetido, `IgnoredPending` para "não é problema"): duplicata por e-mail, duplicata por nome+data, sem contato, sem endereço, dado suspeito. Mantidos: telefone repetido, sem e-mail (exclui quem não tem contato nenhum), importado pendente (sem prazo). Ações: Fundir (toda duplicata; abre a ficha com a fusão pré-escolhida), Abrir ficha, Criar acompanhamento ("A fazer"), Ignorar. Cálculo na hora, meta < 1 s com 100 mil pessoas. Local, nada corrigido sozinho. Ignorar e voltar a mostrar passam a gravar na Auditoria (usuário, S07: "incluindo a auditoria do ignorar").
+
 ## 4. Etapas (micro-tarefas)
 
 | # | Etapa | Arquivos permitidos | Verificar | Depende de | Paralelo? | Status | Responsável | Evidência / onde |
@@ -260,6 +262,12 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Fechamento S04 (2026-12-21 18:28):** commit c2ee5ea com as correções da crítica. Kit evoluído no crud e levado a C:\Prompts (origem conferida antes: só diferia no fim de linha): micro-tarefa com poucos requisitos e pedido curto (AGENTS.md); nota por entrega, regra de troca e estados válidos das Atribuições (protocolo e templates/ledger.md); nota de tamanho de prompt (delegation-prompts.md); as três skills com contrato antes e etapa pequena, regra que muda leva os testes, pronto pelo teste e olhar a evidência antes de culpar; checador passa a recusar Estado inválido nas Atribuições (testado com um valor inventado); `tools/` e `.claude/skills/` entram explicitamente na evolução do kit.
 - **Ficou para a próxima:** terceira evolução (acompanhamento de contatos com kanban, D10, exige emenda ao PRODUCT.md); sobras da crítica (CPF a 375 px, toasts de 8 s, lote em Grupos, chips de estado).
 
+### S07 — 2026-12-21
+
+- **Abertura (2026-12-21 20:49):** continuação direta da S06 na mesma conversa; fechamento da S06 enviado (5a0cacb). Grill-me da próxima frente → D14; plano na §9.
+- **Disparo (2026-12-21 20:52):** auditoria do ignorar incluída (Q-g, Q7). Teste oculto `q-banco.mts` conferido falhando (15 de 17) no código atual. Tipos do cliente e limite da chave nas rotas feitos pela coordenadora. Q-a → Qoder, Q-d → Kilo, em cópias.
+- **Entrega IMP-103 (2026-12-21 21:07):** os oito tipos na aba Pendências, Fundir com a outra pessoa já escolhida, Criar acompanhamento, Ignorar auditado e legível na Auditoria. Qoder 52/40/20 s, Kilo 198 s, todos aprovados de primeira; dois erros de teste da coordenadora (G contava auditoria de antes; 79 corria com a lista carregando). Codex: 2 de 6 achados procediam. Suíte 119/119. Barra de oito botões empilhada a 375 px funciona, mas ocupa a primeira tela inteira no celular (melhoria possível: lista de seleção).
+
 ## 8. Plano S05: acompanhamento de contatos (follow-up com kanban)
 
 **Pedido (usuário, 2026-12-21):** "a tela de agenda de contatos pode trabalhar com formato de followup, inserindo registros com status, marcando datas de retornos e visual kanban". Decisões D10 a D12.
@@ -326,3 +334,42 @@ Levantamento independente de **gaps materiais novos** no sistema cadastro-pessoa
 - **Garimpo do Ledger (2026-12-21 20:17):** 85 findings (83 VERIFIED, 2 DEFERRED: IMP-002 e IMP-017; 3 REJECTED). Delegações com falha: S02 7/22 (pedidos longos, 15 min), S04 2/8 (pedido de 6,7 mil caracteres), S05–S06 1/12 (pedido curto com arquivo-modelo). Temas que mais voltaram: importação (20 títulos), foco (10), avisos (11), Auditoria (8). Erros dos testes da coordenadora superaram os das entregas (S04: 6, S05: 2, S06: 2). Kit: "Pedido curto" com checklist de tela em delegation-prompts.md e "teste o teste antes de mandar" na skill de verificar (crud e C:\\Prompts iguais). Sem commit.
 - **Importação endurecida e adiados (IMP-102):** revisão adversária do Codex (7 achados; 4 confirmados no código, 3 descartados). Corrigidos: codificação Latin-1/UTF-16 convertida no upload (UTF-16 corrompido recusado), separador contado fora de aspas, confirmação recusa linha já importada/pulada (409), desfazer a gravação se a marca no arquivo falhar; nome atual no cartão da Auditoria. Executores: Kilo 95 s, Qoder 27 s, opencode 463 s, todos aprovados de primeira com o pedido curto. IMP-002 e IMP-017 encerrados como REJECTED (já resolvidos ou só organização). Suíte 118/118. Sem teste: desfazer com arquivo bloqueado; arquivo inteiro lido na memória (até 200 MB) aceito.
 - **Fechamento S06 (2026-12-21 20:41):** entregues e enviados IMP-101 (0a8248a) e IMP-102 (73cb21e); suíte 118/118; banco real intacto. Kit evoluído no crud e no C:\Prompts (iguais): pedido curto com checklist de tela, "teste o teste antes de mandar", "achado de revisor é hipótese" e "código da coordenadora também passa por revisor". Fica para a próxima: nenhuma pendência de código; sem teste o desfazer com arquivo bloqueado; causa do 6b não confirmada.
+
+## 9. Plano S07: qualidade da base (aba Pendências)
+
+**Pedido (usuário, 2026-12-21):** grill-me "arquitetar a próxima frente de acordo com o que já existe" → D14.
+
+**Pronto quando:** a aba Pendências mostra os oito tipos na ordem combinada, cada um com contador, lista paginada, Ignorar/Voltar a mostrar, Abrir ficha, Criar acompanhamento e, nas duplicatas, Fundir com a outra pessoa pré-escolhida; 100 mil pessoas carregam o resumo em menos de 1 s.
+
+**Critérios:**
+- Q1 Tipos e regras exatamente como no contrato; quem não tem contato não aparece em "Sem e-mail". → teste oculto de banco.
+- Q2 Detalhe de duplicata cita as outras pessoas ("também está em …") e devolve `otherPersonIds`. → teste oculto de banco.
+- Q3 Ignorar e voltar a mostrar funcionam em todos os tipos novos. → teste oculto de banco.
+- Q4 Rotas aceitam os tipos novos e recusam tipo desconhecido com 400. → teste oculto de rotas.
+- Q5 Fundir abre a ficha da pessoa do item com a outra já escolhida na fusão; Criar acompanhamento cria cartão "A fazer". → teste de tela.
+- Q6 `pendingSummary()` com 100 mil pessoas em menos de 1 s. → medição no teste oculto.
+- Q7 Ignorar e voltar a mostrar gravam na Auditoria, uma operação por chamada, só para o que mudou; a Auditoria mostra o rótulo "Pendência ignorada". → teste oculto de banco + tela.
+
+**Contrato (copiar nos prompts):**
+- `PendingKind` passa a ser, nesta ordem (`PENDING_KINDS`): `duplicate-phone`, `duplicate-email`, `duplicate-name`, `import-pending`, `no-contact`, `no-address`, `no-email`, `suspicious`.
+- Só pessoas e contatos/endereços com `IsDeleted = 0`.
+- `duplicate-email`: contato `Type = 'Email'`; Fingerprint = `lower(trim(FormattedValue))`; o mesmo valor em 2+ pessoas distintas; um item por pessoa e valor. Detalhe: `<e-mail> também está em <nomes>` (mesmo `formatOtherNames`).
+- `duplicate-name`: Fingerprint = `normalizeText(Name) + '|' + BirthDate`, só pessoas com `BirthDate` preenchida; 2+ pessoas distintas. Agrupamento em JS (normalizeText é JS). Detalhe: `Mesmo nome e nascimento que <nomes>`.
+- `no-contact`: nenhum contato ativo. Detalhe `Ficha sem contato`. `no-address`: nenhum endereço ativo. Detalhe `Ficha sem endereço`.
+- `no-email`: como hoje, mas só para quem tem pelo menos um contato ativo.
+- `suspicious`: Fingerprint = motivo: `birth-future` (BirthDate > hoje local), `birth-old` (BirthDate < hoje − 110 anos), `zip-no-street:<AddressId>` (ZipCode preenchido e Street vazia). Uma pessoa pode ter mais de um item. Detalhes: `Nascimento no futuro`, `Nascimento há mais de 110 anos`, `CEP <cep formatado> sem logradouro`.
+- `PendingItem` ganha `otherPersonIds: number[]` (outras pessoas do mesmo valor, ordem de nome; vazio nos tipos que não são duplicata).
+- Índices novos se a medição pedir: `Contacts(Type, Value)` parcial ativo, `Addresses(PersonId)`.
+- Tela (`Pending.tsx`): rótulos `Telefone repetido` (já existe), `E-mail repetido`, `Mesmo nome e nascimento`, `Importado pendente` (já existe), `Sem contato`, `Sem endereço`, `Sem e-mail` (já existe), `Dado suspeito`. Botões novos por item: `Fundir` (só duplicatas; `aria-label="Fundir <nome> com outra pessoa"`) e `Criar acompanhamento` (`aria-label="Criar acompanhamento para <nome>"`). Props novas: `onMergePerson(personId, otherId)` e `onCreateFollowup(personId, personName)`; a ligação delas é da integração.
+
+**Micro-tarefas:**
+
+| # | Etapa | Arquivos | Depende | Paralelo? |
+|---|---|---|---|---|
+| Q-a | Banco: tipos duplicate-email e duplicate-name, `otherPersonIds` | server/pending-db.ts | contrato | não (mesmo arquivo de Q-b) |
+| Q-b | Banco: no-contact, no-address, suspicious, no-email ajustado, índices | server/pending-db.ts | Q-a | não |
+| Q-c | Rotas: aceitam os tipos novos via `PENDING_KINDS`; só o limite da chave sobe de 40 para 300 (feito pela coordenadora) | server/pending-routes.ts | contrato | VERIFICADA |
+| Q-g | Banco: `setIgnored` audita (Insert/Delete, tabela `IgnoredPending`, campo `Pending`, valor `<kind>:<fingerprint>`, uma operação por chamada) | server/pending-db.ts | Q-b | não |
+| Q-d | Tela: rótulos e ordem dos oito tipos, botões Fundir e Criar acompanhamento chamando as props | client/src/Pending.tsx | contrato | sim |
+| Q-e | Coordenadora: ligar `onMergePerson` (ficha com `presetChoice`) e `onCreateFollowup` (FollowupForm com a pessoa fixa) no App, tipos no cliente | App.tsx, lib/types.ts, lib/pendingApi | Q-a–Q-d | — |
+| Q-f | Verificação final: testes ocultos, testes de tela 79+, suíte inteira, Codex na Q-e | — | Q-e | — |

@@ -74,6 +74,7 @@ import { Accordion, InlineReadError, errorMessage, useModalFocusTrap, type PushT
 import { Groups } from './Groups';
 import { Pending } from './Pending';
 import { Followups } from './Followups';
+import { FollowupForm } from './FollowupForm';
 import { PersonFollowups } from './PersonFollowups';
 import './followups.css';
 
@@ -3484,6 +3485,7 @@ function ConferenceView({ pending, loadError, selected, setSelected, focusPerson
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'Nome',
+  pending: 'Pendência',
   cpf: 'CPF',
   birthdate: 'Data de nascimento',
   additionalinfo: 'Informações adicionais',
@@ -3533,6 +3535,13 @@ function auditValue(fieldName: string, value: string | null): string {
     };
     if (map[value]) return map[value];
   }
+  // Pendência ignorada: "<tipo>:<chave>" vira o nome do tipo, com a chave quando houver.
+  if (f === 'pending') {
+    const [kind, ...rest] = value.split(':');
+    const label = PENDING_KIND_LABELS[kind] ?? kind;
+    const key = rest.join(':');
+    return key && !/^(birth-|zip-no-street)/.test(key) ? `${label} (${key})` : label;
+  }
   /* IMP-022(3): CEP cru de 8 dígitos sai mascarado 00000-000 (como CPF/telefone);
      valor já formatado é exibido como está, sem dupla máscara. */
   if (f === 'zipcode' && /^\d{8}$/.test(value.trim())) {
@@ -3565,6 +3574,17 @@ interface AuditGroup {
   records: AuditRecordRow[];
 }
 
+const PENDING_KIND_LABELS: Record<string, string> = {
+  'duplicate-phone': 'Telefone repetido',
+  'duplicate-email': 'E-mail repetido',
+  'duplicate-name': 'Mesmo nome e nascimento',
+  'import-pending': 'Importado não conferido',
+  'no-contact': 'Sem contato',
+  'no-address': 'Sem endereço',
+  'no-email': 'Sem e-mail',
+  suspicious: 'Dado suspeito',
+};
+
 const TABLE_LABELS: Record<string, string> = {
   Persons: 'Pessoa',
   Contacts: 'Contato',
@@ -3573,6 +3593,7 @@ const TABLE_LABELS: Record<string, string> = {
   Groups: 'Grupo',
   GroupMembers: 'Participação em grupo',
   Followups: 'Acompanhamento',
+  IgnoredPending: 'Pendência',
   AuditLogs: 'Auditoria',
 };
 
@@ -3735,6 +3756,8 @@ function chapterLabel(group: AuditGroup): string {
     group.records.every((record) => record.tableName.trim().toLowerCase() === 'personlinks');
   const memberOnly = group.records.length > 0 && group.records.every((record) => record.tableName === 'GroupMembers');
   if (memberOnly) return group.operation === 'Insert' ? 'Entrada em grupo' : 'Saída de grupo';
+  const pendingOnly = group.records.length > 0 && group.records.every((record) => record.tableName === 'IgnoredPending');
+  if (pendingOnly) return group.operation === 'Insert' ? 'Pendência ignorada' : 'Pendência voltou a aparecer';
   switch (group.operation) {
     case 'Insert':
       return linkOnly ? 'Criação de vínculo' : 'Cadastro';
@@ -4487,6 +4510,17 @@ export default function App() {
   const [restoreTotalRequest, setRestoreTotalRequest] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [formSession, setFormSession] = useState<FormSession | null>(null);
+  const [pendingFollowupFor, setPendingFollowupFor] = useState<{ id: number; name: string } | null>(null);
+  // Sair da aba Pendências descarta o formulário de acompanhamento aberto lá.
+  useEffect(() => { if (tab !== 'pendencias') setPendingFollowupFor(null); }, [tab]);
+  const pendingFollowupOriginRef = useRef<HTMLElement | null>(null);
+  // Fecha o formulário de acompanhamento aberto em Pendências e devolve o foco ao botão que o abriu.
+  const closePendingFollowup = () => {
+    setPendingFollowupFor(null);
+    const origin = pendingFollowupOriginRef.current;
+    pendingFollowupOriginRef.current = null;
+    window.setTimeout(() => { if (origin?.isConnected) origin.focus(); }, 0);
+  };
   const [openingEditId, setOpeningEditId] = useState<number | null>(null);
   /* IMP-041b: telas de importação/conferência substituem o conteúdo de Pessoas (abas permanecem). */
   const [screen, setScreen] = useState<'people' | 'import' | 'conference'>('people');
@@ -4913,7 +4947,7 @@ export default function App() {
 
   /* Abre a ficha a partir de Grupos ou Pendências e volta para lá ao fechar.
      Ficha ou importação já aberta não é trocada: teria dados por salvar. */
-  const openFromTab = async (id: number, from: TabId) => {
+  const openFromTab = async (id: number, from: TabId, mergeWithId?: number) => {
     if (formSession || screen === 'import') {
       setTab('pessoas');
       pushToast('warning', formSession ? 'Já existe uma ficha aberta. Salve ou cancele antes de abrir outra.' : 'Termine a importação antes de abrir uma ficha.');
@@ -4921,9 +4955,15 @@ export default function App() {
     }
     try {
       const detail = await getPerson(id);
+      // Fundir a partir de Pendências: a ficha abre com a outra pessoa já escolhida na fusão.
+      let mergePreset: PendingImportDuplicate | null = null;
+      if (mergeWithId !== undefined && mergeWithId !== id) {
+        const other = await getPerson(mergeWithId);
+        mergePreset = { id: other.id, name: other.name, cpf: other.cpf };
+      }
       returnTabRef.current = from;
       formLauncherRef.current = { kind: 'edit', id };
-      setFormSession({ kind: 'edit', person: detail });
+      setFormSession({ kind: 'edit', person: detail, mergePreset });
       setTab('pessoas');
       window.scrollTo(0, 0);
     } catch (err) {
@@ -5293,7 +5333,24 @@ export default function App() {
         </section>
 
         <section role="tabpanel" id="panel-pendencias" aria-labelledby="tab-pendencias" hidden={tab !== 'pendencias'}>
-          <Pending active={tab === 'pendencias'} pushToast={pushToast} onOpenPerson={(id) => void openFromTab(id, 'pendencias')} />
+          {pendingFollowupFor ? (
+            <FollowupForm
+              fixedPerson={pendingFollowupFor}
+              pushToast={pushToast}
+              onSaved={closePendingFollowup}
+              onCancel={closePendingFollowup}
+            />
+          ) : null}
+          <Pending
+            active={tab === 'pendencias'}
+            pushToast={pushToast}
+            onOpenPerson={(id) => void openFromTab(id, 'pendencias')}
+            onMergePerson={(id, otherId) => void openFromTab(id, 'pendencias', otherId)}
+            onCreateFollowup={(id, name) => {
+              pendingFollowupOriginRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              setPendingFollowupFor({ id, name });
+            }}
+          />
         </section>
 
         <section

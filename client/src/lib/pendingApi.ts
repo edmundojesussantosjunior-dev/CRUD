@@ -1,8 +1,10 @@
 import { request } from './api';
 
-export type PendingKind = 'duplicate-phone' | 'no-email' | 'import-pending';
+export type PendingKind =
+  | 'duplicate-phone' | 'duplicate-email' | 'duplicate-name' | 'import-pending'
+  | 'no-contact' | 'no-address' | 'no-email' | 'suspicious';
 export interface PendingKey { kind: PendingKind; personId: number; fingerprint: string }
-export interface PendingItem extends PendingKey { personName: string; cpf: string; detail: string }
+export interface PendingItem extends PendingKey { personName: string; cpf: string; detail: string; otherPersonIds: number[] }
 export interface PendingPage { total: number; page: number; pageSize: number; items: PendingItem[] }
 export interface PendingCount { kind: PendingKind; open: number; ignored: number }
 
