@@ -176,7 +176,7 @@ Subagentes podem travar ou rodar por horas sem entregar. Por isso, toda delegaç
    - exceção: se o código ficou pronto e só faltou a verificação (teste em sandbox, por exemplo), não quebre a tarefa. Mande o finding para `REVIEW_PENDING` e inclua a verificação que faltou no prompt do revisor.
 4. **Limite de quebras.** Se a mesma tarefa estourar o timebox depois de **duas quebras**, pare e pergunte ao usuário, listando o que foi tentado. Pode haver um bloqueio que não se resolve dividindo.
 
-Estados de uma atribuição: `ATRIBUÍDA` → `ENTREGUE` → `VERIFICADA`, ou `PARCIAL` / `ABORTADA` / `ÓRFÃ`, que levam a uma quebra ou reatribuição.
+Estados de uma atribuição: `ATRIBUÍDA` → `ENTREGUE` → `VERIFICADA` (revisão que pede ajuste: `DEVOLVIDA`; trabalho aceito sem revisão própria: `CONCLUÍDA`), ou `PARCIAL` / `ABORTADA` / `ÓRFÃ`, que levam a uma quebra ou reatribuição, e `SUBSTITUÍDA` quando outra atribuição assume a frente. A lista completa está em "Estados da tabela Atribuições", abaixo.
 
 ### Subagentes externos e conselheiro
 

@@ -36,8 +36,6 @@ MUDANÇA MÍNIMA (criar, alterar ou corrigir):
 - Nunca corte: validação nas fronteiras, tratamento de erro que evita perda de dados, segurança, acessibilidade, nem o que foi pedido.
 - No relatório, diga em uma linha o que deixou de fora e o que não conferiu.
 
-> Para a coordenadora: o prompt inteiro deve ser curto. Um pedido de um parágrafo com o local exato (arquivo, linha, trecho) acerta mais que uma especificação longa; acima de uns cinco requisitos, divida a tarefa. Diga de qual arquivo do projeto copiar o estilo ("no estilo de `x.ts`") e quais funções e tipos já existem para usar; o subagente não deve adivinhar o padrão da casa.
-
 TIMEBOX: 15 MINUTOS.
 - Primeira ação: anote a hora de início com um comando real (`date` ou `Get-Date`).
 - A cada passo, confira o tempo. Ao passar de 15 minutos OU de cerca de 25 chamadas de ferramenta, PARE na hora, mesmo no meio, e devolva o "Relatório Parcial" abaixo, em vez do relatório normal.
@@ -56,6 +54,8 @@ Projeto: <nome>
 Objetivo do projeto: <1–2 linhas de PLAN.md §1>
 Critérios gerais de aceitação: <lista C1…Cn de PLAN.md §2, com "como verificar">
 ```
+
+> Para a coordenadora: o prompt inteiro deve ser curto. Um pedido de um parágrafo com o local exato (arquivo, linha, trecho) acerta mais que uma especificação longa; acima de uns cinco requisitos, divida a tarefa. Diga de qual arquivo do projeto copiar o estilo ("no estilo de `x.ts`") e quais funções e tipos já existem para usar; o subagente não deve adivinhar o padrão da casa.
 
 ---
 
@@ -241,10 +241,10 @@ Projeto: <nome> — objetivo: <1–2 linhas>
 Momento: <revisão do plano | triagem difícil | divergência executor×revisor | timebox estourado 2x | revisão final>
 O que a coordenadora quer decidir: <pergunta objetiva>
 Material: <trechos ou caminhos exatos: PLAN.md §2–§4, finding IMP-NNN, relatórios>
-```
 
 ## Parecer do Conselheiro
 - Recomendação: <uma frase>
 - Por quê: <até 3 pontos, com referência ao material>
 - Riscos que a coordenadora pode estar subestimando: <lista ou "nenhum">
 - Se a tarefa estourou o timebox: divisão sugerida em micro-tarefas menores, ou "o problema não se resolve dividindo porque…"
+```

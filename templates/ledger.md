@@ -13,6 +13,7 @@
 
 | Status | Findings |
 |---|---|
+| IDENTIFIED | <IDs> |
 | APPROVED | <IDs> |
 | IN_PROGRESS | <IDs> |
 | REVIEW_PENDING | <IDs> |
